@@ -1,0 +1,16 @@
+.staff-create { margin-bottom: 1rem; }
+.staff-create summary { font-weight: 700; cursor: pointer; }
+.staff-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; }
+.staff-filters label { display: grid; gap: .35rem; flex: 1 1 11rem; min-width: 0; }
+.staff-filters label:first-child { flex-basis: 18rem; }
+.staff-directory-list { list-style: none; padding: 0; }
+.staff-directory-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem; padding: .85rem .25rem; border-top: 1px solid var(--dash-border); }
+.staff-directory-list li > div:first-child { display: grid; gap: .2rem; min-width: 0; overflow-wrap: anywhere; }
+.staff-directory-action { display: flex; gap: .65rem; align-items: center; flex-wrap: wrap; }
+.staff-access-dialog { width: min(46rem, calc(100vw - 2rem)); max-height: 90dvh; padding: 1rem; border: 1px solid var(--dash-border); border-radius: .75rem; background: var(--dash-surface); color: var(--dash-text); }
+.staff-access-dialog::backdrop { background: rgb(0 0 0 / 58%); }
+.staff-access-dialog header { display: flex; justify-content: space-between; align-items: start; gap: .75rem; }
+.staff-workspace-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .75rem; }
+.staff-workspace-list fieldset { min-width: 0; border: 1px solid var(--dash-border); border-radius: .4rem; }
+.staff-workspace-list legend { font-weight: 700; }
+.staff-workspace-list :is(label, small) { display: block; padding-block: .25rem; }

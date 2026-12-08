@@ -1,0 +1,138 @@
+.dashboard-refresh {
+  --dash-accent: #244ed3;
+  --dash-soft: #edf2ff;
+  --dash-bg: #f4f7fc;
+  --dash-surface: #fff;
+  --dash-border: #dce4ef;
+  --dash-text: #17243b;
+  --dash-muted: #52617a;
+  --dash-nav: #101e39;
+  color: var(--dash-text);
+  background: var(--dash-bg);
+}
+
+:root[data-theme="dark"] .dashboard-refresh {
+  --dash-accent: #a9bdff;
+  --dash-soft: #24365d;
+  --dash-bg: #0d1526;
+  --dash-surface: #151f34;
+  --dash-border: #30405d;
+  --dash-text: #ecf2ff;
+  --dash-muted: #aebbd3;
+  --dash-nav: #0b1426;
+}
+
+.dashboard-refresh .dashboard-sidebar {
+  background: var(--dash-nav);
+  padding-inline: 12px;
+  scrollbar-width: thin;
+}
+.dashboard-refresh .dashboard-sidebar .brand { padding-inline: 12px; }
+.dashboard-refresh .dashboard-sidebar .brand-role { color: #bfcdec; }
+.dashboard-refresh .sidebar-link {
+  min-height: 40px;
+  border: 0;
+  border-radius: 9px;
+  margin-block: 2px;
+  padding: 8px 12px;
+  color: #d9e3f6;
+}
+.dashboard-refresh .sidebar-link:hover { background: #27395b; color: #fff; }
+.dashboard-refresh .sidebar-link.active { background: var(--dash-soft); color: var(--dash-accent); font-weight: 700; }
+.dashboard-refresh .dashboard-signout { width: 100%; background: transparent; text-align: left; }
+
+.dashboard-refresh .dashboard-topbar {
+  align-items: center;
+  background: var(--dash-surface);
+  border-color: var(--dash-border);
+}
+.dashboard-refresh .dashboard-topbar-title {
+  color: var(--dash-text) !important;
+  font-size: clamp(1rem, 2vw, 1.2rem);
+}
+.dashboard-refresh .dashboard-user-name { color: var(--dash-muted); }
+.dashboard-refresh .dashboard-content { max-width: 1580px; margin-inline: auto; }
+.dashboard-refresh .dashboard-content :is(.page-header h2, .stat-value, .portal-stat-value, .campus-facility h2) {
+  color: var(--dash-text);
+  letter-spacing: -.025em;
+}
+.dashboard-refresh .dashboard-content :is(.page-header p, .stat-label, .portal-stat-label) { color: var(--dash-muted); }
+.dashboard-refresh .dashboard-content :is(.stat-card, .portal-stat-card, .portal-quick-card, .campus-facility section) {
+  background: var(--dash-surface);
+  color: var(--dash-text);
+  border-color: var(--dash-border);
+  border-radius: 15px;
+  box-shadow: 0 4px 14px rgb(15 28 52 / 6%);
+}
+.dashboard-refresh .dashboard-content .portal-welcome {
+  background: var(--dash-soft);
+  border-color: var(--dash-border);
+  color: var(--dash-text);
+}
+.dashboard-refresh .dashboard-content .portal-quick-card:hover { border-color: var(--dash-accent); }
+.dashboard-refresh :is(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--dash-accent);
+  outline-offset: 3px;
+}
+.dashboard-refresh .dashboard-sidebar :focus-visible { outline-color: #fff; outline-offset: -3px; }
+.dashboard-refresh .mobile-bottom-nav { background: var(--dash-surface); border-color: var(--dash-border); }
+.dashboard-refresh .mobile-bottom-link { color: var(--dash-muted); }
+.dashboard-refresh .mobile-bottom-link.active { color: var(--dash-accent); }
+@media (max-width: 560px) {
+  .dashboard-refresh .dashboard-content { padding-inline: 14px; }
+  .dashboard-refresh .dashboard-topbar { padding-inline: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-refresh :is(.dashboard-sidebar, .sidebar-link, .portal-quick-card) { transition: none; }
+  .dashboard-refresh .portal-quick-card:hover { transform: none; }
+}
+
+.dashboard-refresh .sidebar-group-label {
+  color: #dbe7ff;
+  font-size: .82rem;
+  font-weight: 700;
+  margin: 1rem .75rem .35rem;
+}
+
+.dashboard-refresh .dashboard-skip {
+  position: fixed;
+  z-index: 10000;
+  top: .75rem;
+  inset-inline-start: .75rem;
+  padding: .65rem .9rem;
+  color: #10224d;
+  background: #fff;
+  border: 2px solid currentColor;
+  border-radius: .5rem;
+  transform: translateY(calc(-100% - 1rem));
+}
+
+.dashboard-refresh .dashboard-skip:focus { transform: translateY(0); }
+
+.dashboard-refresh .dashboard-sidebar { overscroll-behavior-y: contain; }
+.dashboard-refresh .sidebar-group-label { margin: .85rem .25rem .15rem; }
+.dashboard-refresh .sidebar-group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  width: 100%;
+  min-height: 40px;
+  padding: .45rem .6rem;
+  border: 1px solid transparent;
+  border-radius: .5rem;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.dashboard-refresh .sidebar-group-toggle:is(:hover, .has-active) { background: #27395b; }
+.dashboard-refresh .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

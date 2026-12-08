@@ -1,0 +1,52 @@
+{
+  "name": "campus-saas-backend",
+  "version": "1.0.0",
+  "description": "Multi-tenant SaaS API for college management",
+  "type": "commonjs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "seed": "node seed.js",
+    "test": "node --test tests/*.test.js tests/postgres/*.test.js",
+    "create-platform-admin": "node scripts/create-platform-admin.js",
+    "e2e": "node scripts/e2e-smoke.mjs",
+    "db:generate": "prisma generate",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:studio": "prisma studio",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate:dev": "prisma migrate dev",
+    "prisma:deploy": "prisma migrate deploy",
+    "db:validate": "prisma validate",
+    "test:postgres:auth": "node --test tests/postgres/authRepository.test.js",
+    "test:postgres:academics": "node --test tests/postgres/academicContracts.test.js",
+    "test:postgres:teaching": "node --test tests/postgres/teachingContracts.test.js",
+    "test:postgres:fees": "node --test tests/postgres/feeContracts.test.js",
+    "test:postgres:online": "node --test tests/postgres/onlineSettlement.test.js",
+    "test:postgres:staging": "node --test tests/postgres/staging.integration.js",
+    "test:postgres:campus": "node --test tests/postgres/campus.integration.js"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.0",
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.6",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-async-handler": "^1.2.0",
+    "express-validator": "^7.1.0",
+    "google-auth-library": "^11.3.1",
+    "jsonwebtoken": "^9.0.2",
+    "morgan": "^1.10.0",
+    "multer": "^1.4.5-lts.1",
+    "pdfkit": "^0.15.0",
+    "pg": "^8.16.3",
+    "qrcode": "^1.5.4",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.4",
+    "prisma": "^6.19.0"
+  }
+}

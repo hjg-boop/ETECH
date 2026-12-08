@@ -1,0 +1,61 @@
+.timetable-builder { min-width: 0; }
+.timetable-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 1rem; margin: .75rem 0; padding: 1rem; border: 1px solid var(--dash-border); }
+.timetable-fields legend { padding-inline: .3rem; font-weight: 700; }
+.timetable-fields label, .timetable-day label { display: grid; gap: .35rem; font-weight: 600; }
+.timetable-fields :is(input, select), .timetable-day select { min-width: 0; min-height: 2.75rem; }
+.timetable-editor { padding: 1rem; margin-bottom: 1rem; }
+.timetable-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+.timetable-tools { margin: 1rem 0; }
+.timetable-cell { display: grid; gap: .15rem; align-content: center; width: 100%; min-height: 3.25rem; padding: .4rem; border: 1px solid var(--dash-border); border-radius: .4rem; background: var(--dash-surface); color: var(--dash-text); cursor: pointer; text-align: start; }
+.timetable-cell:hover { border-color: var(--dash-accent); }
+.timetable-cell small { color: var(--dash-muted); }
+.timetable-week caption { text-align: start; padding: .75rem; font-weight: 700; }
+.timetable-day { display: none; padding: 1rem; }
+.timetable-day ol { padding-inline-start: 1.5rem; }
+.timetable-day li { margin-block: .5rem; }
+@media screen and (max-width: 900px) {
+  .timetable-week { display: none; }
+  .timetable-day { display: block; }
+}
+@media print {
+  body:has(.timetable-builder) :is(.dashboard-sidebar, .dashboard-topbar, .mobile-bottom-nav, .timetable-fields, .timetable-editor, .timetable-tools, .timetable-day) { display: none; }
+  .timetable-week { display: block; }
+  .timetable-cell { color: #000; border: 0; box-shadow: none; background: #fff; }
+  .timetable-cell small { color: #222; }
+}
+
+.timetable-toolbar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.timetable-toolbar .timetable-fields { padding: 0; border: 0; margin: 0; flex: 1 1 520px; gap: 10px; }
+.timetable-toolbar .timetable-tools { margin: 0; }
+.timetable-toolbar .timetable-fields label { color: var(--dash-muted); font-size: .82rem; }
+.timetable-week .data-table { table-layout: fixed; }
+.timetable-week .data-table th:first-child { width: 132px; }
+.timetable-week .data-table :is(th, td) { border-inline-end: 1px solid var(--dash-border); padding: 7px; vertical-align: middle; }
+.timetable-week .data-table thead th { padding-block: 14px; text-align: center; }
+.timetable-week .data-table thead th:first-child { text-align: start; }
+.timetable-week .data-table tbody th { background: var(--dash-surface); text-align: start; }
+.timetable-week .data-table tbody th small { display: block; color: var(--dash-muted); margin-top: 4px; }
+.timetable-week td > .timetable-cell + .timetable-cell { margin-top: 4px; }
+.timetable-cell { border-radius: 8px; min-height: 64px; overflow-wrap: anywhere; }
+.timetable-cell[data-tone] { border-color: transparent; }
+.timetable-cell[data-tone="mint"] { background: #d9f3eb; }
+.timetable-cell[data-tone="lilac"] { background: #eae3fa; }
+.timetable-cell[data-tone="sand"] { background: #fbefc9; }
+.timetable-cell[data-tone="rose"] { background: #f8e0ea; }
+:root[data-theme="dark"] .timetable-cell[data-tone="mint"] { background: #173c3b; }
+:root[data-theme="dark"] .timetable-cell[data-tone="lilac"] { background: #34294e; }
+:root[data-theme="dark"] .timetable-cell[data-tone="sand"] { background: #49391f; }
+:root[data-theme="dark"] .timetable-cell[data-tone="rose"] { background: #4c2b3d; }
+.timetable-cell:not(button) { cursor: default; }
+.timetable-day .timetable-cell { padding-inline: 9px; }
+@media screen and (min-width: 901px) and (max-width: 1080px) {
+  .timetable-week .data-table th:first-child { width: 95px; }
+}
+@media print {
+  .timetable-toolbar { display: none; }
+  .timetable-week .data-table { min-width: 0; }
+  .timetable-week .data-table th:first-child { width: 110px; }
+  .timetable-cell[data-tone] { print-color-adjust: exact; }
+}
+
+.timetable-week .timetable-time-repeated { display: none; }

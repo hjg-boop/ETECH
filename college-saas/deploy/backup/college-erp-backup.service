@@ -1,0 +1,18 @@
+[Unit]
+Description=College ERP logical PostgreSQL backup
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=college-backup
+Group=college-backup
+UMask=0077
+EnvironmentFile=/etc/college-erp/backup.env
+ExecStart=/opt/college-erp/backend/scripts/backup/dump.sh
+StateDirectory=college-erp-backups
+StateDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

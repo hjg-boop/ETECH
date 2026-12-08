@@ -1,0 +1,21 @@
+const express = require("express");
+const router = express.Router();
+
+const controller = require("../controllers/postgres/feeController");
+const { authorize } = require("../middleware/authMiddleware");
+const { protectPostgres } = require("../middleware/postgresAuthMiddleware");
+router.use(protectPostgres);
+router.get("/mine", authorize("student"), controller.getMyFeeAccounts);
+router.get("/mine/payments", authorize("student"), controller.getPaymentHistory);
+router.get("/students", authorize("accountant", "admin"), controller.listStudentFees);
+router.get("/accounts/student/:studentId", authorize("accountant", "admin"), controller.getStudentAccount);
+router.put("/accounts/:id/services", authorize("accountant", "admin"), controller.updateServices);
+router.post("/accounts/:id/other-fees", authorize("accountant", "admin"), controller.addOtherFeeToAccount);
+router.put("/accounts/:id/heads/:headId", authorize("accountant", "admin"), controller.updateHeadAmount);
+router.delete("/accounts/:id/heads/:headId", authorize("accountant", "admin"), controller.removeOtherFee);
+router.post("/payments", authorize("accountant", "admin"), controller.collectPayment);
+router.get("/payments", authorize("accountant", "admin"), controller.getAllPayments);
+router.get("/payments/:id/receipt", authorize("student", "accountant", "admin"), controller.getReceiptPdf);
+router.get("/payments/student/:studentId", authorize("accountant", "admin"), controller.getPaymentHistory);
+router.get("/reports", authorize("admin", "hod"), controller.getFeeReport);
+module.exports = router;

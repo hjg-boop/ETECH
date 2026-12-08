@@ -1,0 +1,142 @@
+import React, { useEffect, useState } from "react";
+import DashboardLayout from "../../layouts/DashboardLayout";
+import { useAuth } from "../../context/AuthContext";
+import api, { apiErrorMessage } from "../../services/api";
+import "../../styles/campus-facilities.css";
+
+const path = "/academic-duties";
+const date = (value) => new Date(value).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
+
+export default function AcademicDuties() {
+  const { user } = useAuth();
+  const manage = user.role === "admin" || user.role === "hod";
+  const student = user.role === "student";
+  const heading = student ? "My Mentor" : "Mentors and Lab Duties";
+  const [kind, setKind] = useState("mentor");
+  const [faculty, setFaculty] = useState([]);
+  const [facultyId, setFacultyId] = useState("");
+  const [search, setSearch] = useState("");
+  const [matches, setMatches] = useState([]);
+  const [showEnded, setShowEnded] = useState(false);
+  const [offset, setOffset] = useState(0);
+  const [ending, setEnding] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [rows, setRows] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get(path, { params: { offset, state: showEnded ? "all" : "active" }, signal: controller.signal })
+      .then(({ data }) => setRows(data.data))
+      .catch((failure) => { if (!controller.signal.aborted) setError(apiErrorMessage(failure)); });
+    return () => controller.abort();
+  }, [offset, showEnded, revision]);
+
+  useEffect(() => {
+    if (!manage) return;
+    const controller = new AbortController();
+    api.get("/faculty", { signal: controller.signal })
+      .then(({ data }) => setFaculty(data.data.filter(({ user: account }) => account?.status === "active")))
+      .catch((failure) => { if (!controller.signal.aborted) setError(apiErrorMessage(failure)); });
+    return () => controller.abort();
+  }, [manage]);
+
+  useEffect(() => {
+    if (!manage || kind !== "mentor" || !search.trim()) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => api.get(`${path}/students`, { params: { search }, signal: controller.signal })
+      .then(({ data }) => setMatches(data.data))
+      .catch((failure) => { if (!controller.signal.aborted) setError(apiErrorMessage(failure)); }), 250);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [manage, kind, search]);
+
+  async function save(work, success) {
+    if (busy) return;
+    setBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      await work();
+      setMessage(success);
+      setEnding("");
+      setOffset(0);
+      setRevision((value) => value + 1);
+    } catch (failure) { setError(apiErrorMessage(failure)); }
+    finally { setBusy(false); }
+  }
+
+  const department = faculty.find((row) => row._id === facultyId)?.department?._id;
+  const choices = matches.filter((candidate) => candidate.branch.departmentId === department);
+  return <DashboardLayout title={heading}>
+    <div className="campus-facility">
+      <header className="page-header"><div><h2>{heading}</h2></div></header>
+      {message && <p role="status">{message}</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {manage && <section className="card campus-panel">
+        <h3>Assign a duty</h3>
+        <fieldset disabled={busy}>
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const fields = Object.fromEntries(new FormData(form));
+            save(async () => {
+              await api.post(path, { ...fields, kind, facultyId });
+              form.reset();
+              setFacultyId("");
+              setSearch("");
+              setMatches([]);
+            }, "Academic duty assigned.");
+          }}>
+            <label>Duty type<select value={kind} onChange={(event) => setKind(event.target.value)}>
+              <option value="mentor">Student mentor</option><option value="lab">Lab responsibility</option>
+            </select></label>
+            <label>Faculty<select required value={facultyId} onChange={(event) => setFacultyId(event.target.value)}>
+              <option value="">Choose a faculty member</option>
+              {faculty.map((row) => <option key={row._id} value={row._id}>{row.user.name} · {row.department?.code || row.employeeId}</option>)}
+            </select></label>
+            {kind === "mentor" ? <>
+              <label>Find a student<input type="search" value={search} maxLength={100} placeholder="Name or roll number"
+                onChange={(event) => { setSearch(event.target.value); setMatches([]); }} /></label>
+              <label>Student<select key={`${facultyId}/${search}`} name="studentId" required defaultValue="">
+                <option value="">Select a student in the same department</option>
+                {choices.map((row) => <option key={row.id} value={row.id}>{row.rollNumber} · {row.user.name}</option>)}
+              </select></label>
+            </> : <label>Lab name or room<input name="label" required maxLength={120} /></label>}
+            <label>Assignment details<textarea name="instruction" maxLength={500} rows={2} /></label>
+            <button type="submit" className="btn btn-primary">Assign duty</button>
+          </form>
+        </fieldset>
+      </section>}
+      <section className="card campus-panel">
+        <h3>{student ? "Assigned mentor" : "Assignments"}</h3>
+        {!student && <label><span><input type="checkbox" checked={showEnded}
+          onChange={(event) => { setShowEnded(event.target.checked); setOffset(0); }} /> Include ended duties</span></label>}
+        {!rows && !error && <p role="status">Loading assignments…</p>}
+        {rows?.items.length === 0 && <p>{student ? "No mentor is currently assigned." : "No duties match this view."}</p>}
+        {rows?.items.map((row) => <article key={row.id} className="campus-row">
+          <strong>{student ? row.faculty.user.name : row.kind === "lab" ? row.label : `${row.student.rollNumber} · ${row.student.user.name}`}</strong>
+          <p>{[row.kind === "lab" ? "Lab responsibility" : "Student mentor", !student && row.faculty.user.name,
+            row.department.code, date(row.createdAt), row.endedAt && `Ended ${date(row.endedAt)}`].filter(Boolean).join(" · ")}</p>
+          {row.instruction && <p>{row.instruction}</p>}
+          {manage && !row.endedAt && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setEnding(ending === row.id ? "" : row.id)}>
+            {ending === row.id ? "Cancel" : "End assignment"}
+          </button>}
+          {manage && ending === row.id && <form onSubmit={(event) => {
+            event.preventDefault();
+            const body = Object.fromEntries(new FormData(event.currentTarget));
+            save(() => api.patch(`${path}/${row.id}/end`, body), "Academic duty ended.");
+          }}>
+            <label>End reason<input name="reason" maxLength={240} required disabled={busy} /></label>
+            <button type="submit" className="btn btn-danger" disabled={busy}>Confirm end</button>
+          </form>}
+        </article>)}
+        <div className="campus-actions">
+          {offset > 0 && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setOffset(offset - 25)}>Previous</button>}
+          {rows?.hasMore && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setOffset(offset + 25)}>Next</button>}
+        </div>
+      </section>
+    </div>
+  </DashboardLayout>;
+}

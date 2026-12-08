@@ -1,0 +1,229 @@
+require("dotenv").config({ path: require("path").join(__dirname, "..", ".env") });
+// also support a backend-local .env for convenience
+require("dotenv").config();
+
+
+
+const express = require("express");
+const cors = require("cors");
+const morgan = require("morgan");
+
+const cookieParser = require("cookie-parser");
+
+const { notFound, errorHandler } = require("./middleware/errorMiddleware");
+
+const authRoutes = require("./routes/authRoutes");
+const studentRoutes = require("./routes/studentRoutes");
+const facultyRoutes = require("./routes/facultyRoutes");
+const departmentRoutes = require("./routes/departmentRoutes");
+const branchRoutes = require("./routes/branchRoutes");
+const subjectRoutes = require("./routes/subjectRoutes");
+const documentRoutes = require("./routes/documentRoutes");
+const noticeRoutes = require("./routes/noticeRoutes");
+const assignmentRoutes = require("./routes/assignmentRoutes");
+const dashboardRoutes = require("./routes/dashboardRoutes");
+const userRoutes = require("./routes/userRoutes");
+const searchRoutes = require("./routes/searchRoutes");
+const activityLogRoutes = require("./routes/activityLogRoutes");
+const notificationRoutes = require("./routes/notificationRoutes");
+const sectionRoutes = require("./routes/sectionRoutes");
+const facultyAssignmentRoutes = require("./routes/facultyAssignmentRoutes");
+const feeHeadRoutes = require("./routes/feeHeadRoutes");
+const settingsRoutes = require("./routes/settingsRoutes");
+const academicYearRoutes = require("./routes/academicYearRoutes");
+const timetableRoutes = require("./routes/timetableRoutes");
+const attendanceRoutes = require("./routes/attendanceRoutes");
+const examRoutes = require("./routes/examRoutes");
+const marksRoutes = require("./routes/marksRoutes");
+const onlineExamRoutes = require("./routes/onlineExamRoutes");
+const certificateRoutes = require("./routes/certificateRoutes");
+const idCardRoutes = require("./routes/idCardRoutes");
+const feeRoutes = require("./routes/feeRoutes");
+const transportRoutes = require("./routes/transportRoutes");
+const hostelRoutes = require("./routes/hostelRoutes");
+const libraryRoutes = require("./routes/libraryRoutes");
+const securityHeaders = require("./middleware/securityHeaders");
+const tenantRoutes = require("./routes/tenantRoutes");
+const enquiryRoutes = require("./routes/enquiryRoutes");
+const midResultRoutes = require("./routes/midResultRoutes");
+const messagingRoutes = require("./routes/messagingRoutes");
+const parentRoutes = require("./routes/parentRoutes");
+const insightsRoutes = require("./routes/insightsRoutes");
+const onlineFeeRoutes = require("./routes/onlineFeeRoutes");
+const academicDocRoutes = require("./routes/academicDocRoutes");
+const parentAdminRoutes = require("./routes/parentAdminRoutes");
+const platformRoutes = require("./routes/platformRoutes");
+const billingRoutes = require("./routes/billingRoutes");
+const { tenantContext } = require("./middleware/tenantMiddleware");
+const { findPostgresTenant } = require("./services/db/tenantDirectory");
+const { signUploadResponses, serveUploads, serveCloudFile } = require("./middleware/uploadAccess");
+
+const app = express();
+
+// ---- Core middleware ----
+// Behind Render/Vercel/any proxy: without this every client shares the proxy's IP,
+// which breaks the per-IP rate limiters.
+app.set("trust proxy", 1);
+
+// CORS: explicit CLIENT_URL list + the marketing site + any <slug>.ROOT_DOMAIN
+// + any tenant custom domain registered in the database.
+const staticOrigins = (process.env.CLIENT_URL || "http://localhost:5173").split(",").map((s) => s.trim());
+const ROOT = process.env.ROOT_DOMAIN;
+const isAllowedOrigin = async (origin) => {
+  if (staticOrigins.includes(origin)) return true;
+  let host;
+  try {host = new URL(origin).hostname;} catch {return false;}
+  if (ROOT && (host === ROOT || host === `www.${ROOT}` || host.endsWith(`.${ROOT}`))) return true;
+  const customDomain = host.toLowerCase();
+  return (
+    Boolean(await findPostgresTenant({ customDomain })));
+
+};
+app.use(
+  cors({
+    origin: (origin, cb) => {
+      if (!origin) return cb(null, true); // curl, server-to-server, webhooks
+      isAllowedOrigin(origin).then((ok) => cb(null, ok), () => cb(null, false));
+    },
+    credentials: true
+  })
+);
+app.use(securityHeaders);
+app.use(
+  express.json({
+    limit: "1mb",
+    // The billing webhook signature is computed over the exact bytes received.
+    verify: (req, res, buf) => {if (req.originalUrl.startsWith("/api/billing/webhook") || req.originalUrl.startsWith("/api/online-fees/webhook")) req.rawBody = buf;}
+  })
+);
+app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+app.use(cookieParser());
+if (process.env.NODE_ENV !== "production") {
+  app.use(morgan("dev"));
+}
+
+// Serve uploaded files statically (local storage mode)
+app.get("/cloud-files/*", serveCloudFile);
+app.get("/uploads/*", serveUploads); // signed links only (public/ folders excepted) - see middleware/uploadAccess.js
+
+// ---- Health check ----
+app.get("/api/health", (req, res) => {
+  res.json({ success: true, message: "Campus SaaS API is running", data: {} });
+});
+
+// Render uses readiness so a broken database connection or missing schema stops deployment.
+app.get("/api/ready", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    await require("./services/db/prisma").tenant.findFirst({ select: { id: true } });
+    return res.json({ success: true, message: "PostgreSQL is ready" });
+  } catch {
+    return res.status(503).json({ success: false, message: "PostgreSQL is unavailable" });
+  }
+});
+
+// ---- Tenant resolution: everything under /api below runs inside ONE college's context ----
+app.use("/api", tenantContext);
+app.use("/api", signUploadResponses); // every upload URL in an API response gets a fresh, tenant-bound signature
+
+// ---- SaaS control plane ----
+app.use("/api/tenants", tenantRoutes);
+app.use("/api/platform", platformRoutes);
+app.use("/api/billing", billingRoutes);
+
+// ---- API routes (tenant-scoped) ----
+app.use("/api/auth", authRoutes);
+app.use("/api/enquiries", enquiryRoutes);
+app.use("/api/mid-results", midResultRoutes);
+app.use("/api/exam-cell-results", midResultRoutes);
+app.use("/api/messaging", messagingRoutes);
+app.use("/api/parent", parentRoutes);
+app.use("/api/payroll", require("./routes/payrollRoutes"));
+app.use("/api/payroll-filings", require("./routes/payrollFilingRoutes"));
+app.use("/api/insights", insightsRoutes);
+app.use("/api/online-fees", onlineFeeRoutes);
+app.use("/api/academic-docs", academicDocRoutes);
+app.use("/api/documents", documentRoutes);
+app.use("/api/parents", parentAdminRoutes);
+app.use("/api/students", studentRoutes);
+app.use("/api/faculty", facultyRoutes);
+app.use("/api/departments", departmentRoutes);
+app.use("/api/branches", branchRoutes);
+app.use("/api/subjects", subjectRoutes);
+app.use("/api/notices", noticeRoutes);
+app.use("/api/assignments", assignmentRoutes);
+app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/users", userRoutes);
+app.use("/api/search", searchRoutes);
+app.use("/api/activity-logs", activityLogRoutes);
+app.use("/api/notifications", notificationRoutes);
+app.use("/api/sections", sectionRoutes);
+app.use("/api/faculty-assignments", facultyAssignmentRoutes);
+app.use("/api/fee-heads", feeHeadRoutes);
+app.use("/api/settings", settingsRoutes);
+app.use("/api/academic-years", academicYearRoutes);
+app.use("/api/timetable", timetableRoutes);
+app.use("/api/attendance", attendanceRoutes);
+app.use("/api/exams", examRoutes);
+app.use("/api/exam-cell-exams", examRoutes);
+app.use("/api/marks", marksRoutes);
+app.use("/api/online-exams", onlineExamRoutes);
+app.use("/api/certificates", certificateRoutes);
+app.use("/api/id-card", idCardRoutes);
+app.use("/api/fees", feeRoutes);
+app.use("/api/transport", transportRoutes);
+app.use("/api/hostel", hostelRoutes);
+app.use("/api/hiring", require("./routes/hiringRoutes"));
+app.use("/api/employment-exits", require("./routes/employmentExitRoutes"));
+app.use("/api/employment-terms", require("./routes/employmentActionRoutes"));
+app.use("/api/college-governance", require("./routes/governanceRoutes"));
+app.use("/api/teaching-records", require("./routes/teachingRecordsRoutes"));
+app.use("/api/academic-duties", require("./routes/academicDutiesRoutes"));
+app.use("/api/college-roles", require("./routes/collegeRoleRoutes"));
+app.use("/api/staff-access", require("./routes/staffAccessRoutes"));
+app.use("/api/leadership", require("./routes/leadershipRoutes"));
+app.use("/api/advanced-campus", require("./routes/advancedCampusRoutes"));
+app.use("/api/extended-operations", require("./routes/extendedOperationsRoutes"));
+app.use("/api/campus-operations", require("./routes/campusOperationsRoutes"));
+app.use("/api/result-reviews", require("./routes/resultReviewRoutes"));
+app.use("/api/library", libraryRoutes);
+
+// ---- Error handling (must be last) ----
+app.use(notFound);
+app.use(errorHandler);
+
+// Listen + connect only when run directly (`node server.js`); tests import `app`.
+async function start() {
+  try {
+    const database = process.env.DATABASE_URL || "";
+    if (!/^postgres(?:ql)?:\/\//i.test(database)) throw new Error("Set DATABASE_URL to a PostgreSQL connection URL.");
+    const secret = process.env.JWT_SECRET?.trim();
+    if (!secret) throw new Error("Set JWT_SECRET before starting the API.");
+    if (process.env.NODE_ENV === "production" && Buffer.byteLength(secret) < 32) {
+      throw new Error("Use a JWT_SECRET of at least 32 bytes in production.");
+    }
+    require("./utils/secretBox").validateEncryptionKey();
+    require("./services/fileStorage").validateStorageConfig();
+  } catch (error) {
+    error.name = "StartupConfigurationError";
+    throw error;
+  }
+  await require("./services/db/prisma").$connect();
+
+  const port = process.env.PORT || 5000;
+  const server = app.listen(port, () => console.log(`Server running on port ${port}`));
+  require("./services/postgres/campusReminders").startCampusReminders(server);
+  require("./services/postgres/timetableDrafts").startScheduledTimetables(server);
+  return server;
+}
+
+function run() {
+  return start().catch((error) => {
+    console.error("Application startup failed:", error.name === "StartupConfigurationError" ? error.message : error.code || error.name);
+    process.exitCode = 1;
+  });
+}
+
+if (require.main === module) run();
+app.startServer = run;
+module.exports = app;

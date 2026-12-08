@@ -1,0 +1,118 @@
+const asyncHandler = require("express-async-handler");
+const bcrypt = require("bcryptjs");
+const prisma = require("../db/prisma");
+const { newId } = require("../db/id");
+const { limitsFor } = require("../../config/plans");
+const { fail, reply, serializable } = require("./operations");
+const { sendTemplate, readRows } = require("./spreadsheetImport");
+
+const columns = ["Name", "Email", "TemporaryPassword", "Role", "DepartmentCode", "EmployeeId", "Phone", "Designation"];
+const rowLimit = 100;
+const roles = new Set(["faculty", "hod", "staff", "accountant"]);
+const clean = (value) => String(value ?? "").trim();
+const key = (value) => clean(value).toLowerCase();
+
+const template = asyncHandler(async (req, res) => {
+  sendTemplate(res, req.params.format, columns, "staff-account-import", "Staff");
+});
+
+function parse({ line, cells }) {
+  const [name, email, , role, department, employeeId, phone, designation] = columns.map((_, index) => clean(cells[index]));
+  const password = cells[2];
+  const row = { line, name, email: key(email), role: key(role), department: key(department), employeeId, phone, designation };
+  let error;
+  if (!name || name.length > 120) error = "Enter a name of up to 120 characters.";
+  else if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) error = "Enter a valid email address.";
+  else if (typeof password !== "string" || password.trim().length < 10 || Buffer.byteLength(password) > 72) error = "Use a text password with at least 10 characters and no more than 72 bytes.";
+  else if (!roles.has(row.role)) error = "Choose faculty, hod, staff or accountant.";
+  else if (["faculty", "hod"].includes(row.role) && !department) error = "DepartmentCode is required for faculty and HOD.";
+  else if (row.role === "faculty" && !employeeId) error = "EmployeeId is required for faculty.";
+  else if (row.role !== "faculty" && (employeeId || designation)) error = "EmployeeId and Designation apply to faculty accounts.";
+  else if (department.length > 80 || employeeId.length > 80 || phone.length > 40 || designation.length > 120) error = "Check the length of department, employee ID, phone or designation.";
+  return { ...row, password, error };
+}
+
+async function validate(db, tenantId, rows) {
+  const emails = [...new Set(rows.filter((row) => !row.error).map((row) => row.email))];
+  const employeeIds = [...new Set(rows.filter((row) => !row.error && row.role === "faculty").map((row) => row.employeeId))];
+  const [tenant, accounts, faculty, departments, used] = await Promise.all([
+    db.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { plan: true, limitOverrides: true } }),
+    db.user.findMany({ where: { tenantId, email: { in: emails } }, select: { email: true } }),
+    db.faculty.findMany({ where: { tenantId, employeeId: { in: employeeIds } }, select: { employeeId: true } }),
+    db.department.findMany({ where: { tenantId }, select: { id: true, code: true } }),
+    db.faculty.count({ where: { tenantId } }),
+  ]);
+  const seenEmail = new Set(accounts.map(({ email }) => email));
+  const seenEmployeeId = new Set(faculty.map(({ employeeId }) => employeeId));
+  const departmentIds = new Map(departments.map(({ id, code }) => [key(code), id]));
+  const limit = limitsFor(tenant).faculty;
+  let slots = limit == null ? Infinity : Math.max(0, limit - used);
+
+  return rows.map((row) => {
+    const departmentId = departmentIds.get(row.department) || null;
+    let error = row.error;
+    if (!error && row.department && !departmentId) error = "Department code does not exist in this college.";
+    if (!error && seenEmail.has(row.email)) error = "Email already exists in this college or spreadsheet.";
+    if (!error && row.role === "faculty") {
+      if (seenEmployeeId.has(row.employeeId)) error = "Faculty employee ID already exists in this college or spreadsheet.";
+      else if (slots < 1) error = "The college has reached its faculty limit.";
+    }
+    if (!error) {
+      seenEmail.add(row.email);
+      if (row.role === "faculty") {
+        seenEmployeeId.add(row.employeeId);
+        slots -= 1;
+      }
+    }
+    return { ...row, departmentId, error };
+  });
+}
+
+const bulk = asyncHandler(async (req, res) => {
+  const { action } = req.params;
+  if (!["preview", "import"].includes(action)) throw fail(404, "Choose preview or import");
+  if (!req.file) throw fail(400, "Choose a CSV or Excel file");
+  const { tenantId, id: userId, name: userName, role } = req.user;
+  const rows = readRows(req.file.buffer, columns, rowLimit).map(parse);
+  const preview = await validate(prisma, tenantId, rows);
+  let results = preview;
+  if (action === "import") {
+    const hashes = new Map();
+    for (const row of preview) {
+      if (!row.error) hashes.set(row.line, await bcrypt.hash(row.password, 10));
+    }
+    try {
+      results = await serializable(async (tx) => {
+        const checked = await validate(tx, tenantId, rows);
+        const valid = checked.filter((row) => !row.error);
+        if (valid.some((row) => !hashes.has(row.line))) throw fail(409, "Staff records changed. Preview the spreadsheet again.");
+        if (!valid.length) return checked;
+        const accounts = valid.map((row) => ({
+          id: newId(), tenantId, name: row.name, email: row.email, password: hashes.get(row.line),
+          role: row.role, departmentId: row.departmentId, phone: row.phone || null,
+        }));
+        await tx.user.createMany({ data: accounts });
+        const profiles = valid.flatMap((row, index) => row.role === "faculty" ? [{
+          id: newId(), tenantId, userId: accounts[index].id, departmentId: row.departmentId,
+          employeeId: row.employeeId, designation: row.designation || "Assistant Professor",
+        }] : []);
+        if (profiles.length) await tx.faculty.createMany({ data: profiles });
+        await tx.auditLog.create({ data: {
+          id: newId(), tenantId, userId, userName, role, action: "Imported staff accounts", module: "staff_access",
+          entityType: "User", meta: { accounts: accounts.length, faculty: profiles.length },
+        } });
+        return checked;
+      });
+    } catch (error) {
+      if (error.code === "P2002" || error.code === "P2003") throw fail(409, "Staff records changed. Preview the spreadsheet again.");
+      throw error;
+    }
+  }
+  const valid = results.filter((row) => !row.error).length;
+  reply(res, action === "preview" ? "Preview ready" : "Staff import finished", {
+    valid, imported: action === "import" ? valid : 0,
+    rows: results.map(({ line, name, email, role, error }) => ({ line, name, email, role, error })),
+  });
+});
+
+module.exports = { template, bulk };

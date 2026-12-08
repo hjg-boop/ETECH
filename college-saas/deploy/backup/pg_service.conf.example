@@ -1,0 +1,17 @@
+[erp-backup]
+host=managed-postgres.example.invalid
+port=5432
+dbname=college_erp
+user=erp_backup
+sslmode=verify-full
+sslrootcert=/etc/college-erp/provider-ca.pem
+connect_timeout=15
+
+[erp-restore-test]
+host=isolated-postgres.example.invalid
+port=5432
+dbname=college_erp_restore_drill
+user=erp_restore
+sslmode=verify-full
+sslrootcert=/etc/college-erp/provider-ca.pem
+connect_timeout=15

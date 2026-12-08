@@ -1,0 +1,303 @@
+import ConfirmDialog from "../../components/ConfirmDialog";
+import StaffBulkImport from "../../components/StaffBulkImport";
+import { useEffect, useRef, useState } from "react";
+import "../../styles/staff-access.css";
+import { Link } from "react-router-dom";
+import DashboardLayout from "../../layouts/DashboardLayout";
+import { useAuth } from "../../context/AuthContext";
+import { CreateStaffAccount, ExaminationCell, Maintenance, Placement, Receptionist } from "./CampusOperations";
+import { useTenant } from "../../context/TenantContext";
+import api, { apiErrorMessage } from "../../services/api";
+import AdminEnquiries from "../admin/AdminEnquiries";
+import AdminTransport from "../admin/AdminTransport";
+import AdminWebsite from "../admin/AdminWebsite";
+import LeadershipWorkspace, { leadershipPermissions } from "./LeadershipWorkspace";
+import FacultyPayroll from "../shared/FacultyPayroll";
+import { AdminHostel, AdminLibrary } from "../shared/CampusFacilities";
+
+const workspaces = {
+  examination_cell: { title: "Examination Cell", path: "examination", description: "Exam schedule and controlled mid-result publication", Page: ExaminationCell },
+  placement_officer: { title: "Placement Officer", path: "placement", description: "Companies, drives, applications and interviews", Page: Placement },
+  receptionist: { title: "Receptionist", path: "reception", description: "Appointments, visitors and check-in history", Page: Receptionist },
+  maintenance_support: { title: "IT and Maintenance Support", path: "maintenance", description: "Prioritize, claim and resolve campus support tickets", Page: Maintenance },
+  principal: { title: "Principal", path: "principal", description: "College performance, operations and approvals", Page: LeadershipWorkspace, leadership: true },
+  vice_principal: { title: "Vice Principal", path: "vice-principal", description: "College reports and approvals assigned by the administrator", Page: LeadershipWorkspace, leadership: true },
+  hr_manager: { title: "HR Manager", path: "hr", description: "Prepare monthly faculty salary drafts", Page: FacultyPayroll },
+  hostel_warden: { title: "Hostel Warden", path: "hostel", feature: "hostel", description: "Rooms, allocations and student complaints", Page: AdminHostel },
+  librarian: { title: "Librarian", path: "library", feature: "library", description: "Catalog, loans and returns", Page: AdminLibrary },
+  transport_manager: { title: "Transport Manager", path: "transport", feature: "transport", description: "Buses, allocations and live trips", Page: AdminTransport },
+  admission_officer: { title: "Admission Officer", path: "admissions", description: "Admission enquiries and follow-up", Page: AdminEnquiries },
+  website_manager: { title: "College Website Manager", path: "website", description: "Publish website content and branding", Page: AdminWebsite },
+};
+
+function useWorkspaceAccess() {
+  const [assigned, setAssigned] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get("/staff-access/mine", { signal: controller.signal })
+      .then(({ data }) => setAssigned(data.data))
+      .catch((err) => { if (!controller.signal.aborted) setError(apiErrorMessage(err)); });
+    return () => controller.abort();
+  }, []);
+  return { assigned, error };
+}
+
+export function MyWorkspaces() {
+  const { user } = useAuth();
+  const title = user.role === "staff" ? "Non-Teaching Staff" : "My Workspaces";
+  const { assigned, error } = useWorkspaceAccess();
+  const { hasFeature } = useTenant();
+  return <DashboardLayout title={title}>
+    <div className="page-header"><h2>{title}</h2><Link className="btn btn-secondary" to="/staff/requests">My Requests</Link></div>
+    {user.role === "staff" && <section className="card card-pad"><h3>Employee profile</h3><strong>{user.name}</strong><p>{user.email}</p></section>}
+    {error && <p role="alert">{error}</p>}
+    {!error && !assigned && <p role="status">Loading workspaces…</p>}
+    {assigned?.length === 0 && <p>Your college administrator has not assigned any additional workspaces.</p>}
+    <div className="grid-2">
+      {assigned?.map((key) => {
+        const workspace = workspaces[key];
+        if (!workspace) return null;
+        const available = !workspace.feature || hasFeature(workspace.feature);
+        return <section key={key} className="card card-pad">
+          <h3>{workspace.title}</h3>
+          <p>{workspace.description}</p>
+          {available
+            ? <Link className="btn btn-primary" to={workspace.path}>Open {workspace.title}</Link>
+            : <p>Unavailable on the current subscription plan.</p>}
+        </section>;
+      })}
+    </div>
+  </DashboardLayout>;
+}
+
+export function StaffWorkspace({ workspace }) {
+  const { assigned, error } = useWorkspaceAccess();
+  const { hasFeature } = useTenant();
+  const { title, feature, Page } = workspaces[workspace];
+  if (assigned?.includes(workspace) && (!feature || hasFeature(feature))) return <Page key={workspace} delegated title={title} workspace={workspace} />;
+  return <DashboardLayout title={title}>
+    <p role={error || assigned ? "alert" : "status"}>
+      {error || (assigned ? "This workspace is unavailable for your account or subscription." : "Checking workspace access…")}
+    </p>
+    <Link to="/staff">My Workspaces</Link>
+  </DashboardLayout>;
+}
+
+export const staffWorkspacePaths = Object.entries(workspaces).map(([workspace, { path }]) => ({ workspace, path }));
+
+export function ManageStaffAccess() {
+  const [search, setSearch] = useState("");
+  const [type, setType] = useState("all");
+  const [status, setStatus] = useState("all");
+  const [managementId, setManagementId] = useState("");
+  const [selected, setSelected] = useState([]);
+  const [newStatus, setNewStatus] = useState("");
+  const management = useRef(null);
+  const [offset, setOffset] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setResult(null);
+    setSelected([]);
+    setError("");
+    api.get("/staff-access/staff", { params: { search, type, status, offset }, signal: controller.signal })
+      .then(({ data }) => setResult(data.data))
+      .catch((err) => { if (!controller.signal.aborted) setError(apiErrorMessage(err)); });
+    return () => controller.abort();
+  }, [search, type, status, offset, revision]);
+
+  async function exportDirectory() {
+    setError("");
+    try {
+      const { data } = await api.get("/staff-access/staff/export", { params: { search, type, status }, responseType: "blob" });
+      const url = URL.createObjectURL(data);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "staff-directory.csv";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (failure) {
+      let message = apiErrorMessage(failure);
+      try { message = JSON.parse(await failure.response.data.text()).message || message; } catch { /* Keep the request error */ }
+      setError(message);
+    }
+  }
+
+  async function updateSelected() {
+    if (busy || !newStatus || !selected.length) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const accounts = result.staff.filter(({ id }) => selected.includes(id)).map(({ id, status }) => ({ id, status }));
+      const { data } = await api.patch("/staff-access/staff/status", { accounts, status: newStatus });
+      setMessage(`${data.data.changed} accounts updated.`);
+      setRevision((value) => value + 1);
+    } catch (failure) { setError(apiErrorMessage(failure)); }
+    finally { setBusy(false); setNewStatus(""); }
+  }
+
+  async function save(employee, workspace, enabled) {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await api.put(`/staff-access/staff/${employee.id}/${workspace}`, { enabled });
+      setResult((current) => ({
+        ...current,
+        staff: current.staff.map((person) => person.id === employee.id ? {
+          ...person,
+          workspaceGrants: [
+            ...person.workspaceGrants.filter((grant) => grant.workspace !== workspace),
+            ...(enabled ? [{ workspace, permissions: [] }] : []),
+          ],
+        } : person),
+      }));
+      setMessage(`${workspaces[workspace].title} access ${enabled ? "granted to" : "revoked from"} ${employee.name}.`);
+    } catch (err) {
+      setError(apiErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function savePermission(employee, workspace, permission, enabled) {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const { data } = await api.put(`/staff-access/staff/${employee.id}/${workspace}/permissions/${permission}`, { enabled });
+      setResult((current) => ({
+        ...current,
+        staff: current.staff.map((person) => person.id === employee.id ? {
+          ...person,
+          workspaceGrants: person.workspaceGrants.map((grant) => grant.workspace === workspace
+            ? { ...grant, permissions: data.data }
+            : grant),
+        } : person),
+      }));
+      setMessage(`${workspaces[workspace].title} permissions updated for ${employee.name}.`);
+    } catch (err) {
+      setError(apiErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function setStaffStatus(employee) {
+    const status = employee.status === "active" ? "inactive" : "active";
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await api.put(`/users/staff/${employee.id}/status`, { status });
+      setResult((current) => ({ ...current, staff: current.staff.map((person) => person.id === employee.id ? { ...person, status } : person) }));
+      setMessage(`${employee.name} is now ${status}.`);
+    } catch (err) {
+      setError(apiErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const employee = result?.staff.find(({ id }) => id === managementId);
+
+  useEffect(() => {
+    const dialog = management.current;
+    if (employee && dialog && !dialog.open) dialog.showModal();
+  }, [employee]);
+
+  return <DashboardLayout title="Staff Access">
+    <div className="page-header"><div><h2>Staff Access</h2><p>Find a staff member and choose Manage access to assign workspaces.</p></div></div>
+    <StaffBulkImport onImported={() => { setOffset(0); setRevision((value) => value + 1); }} />
+    <details className="card card-pad staff-create"><summary>Create a non-teaching staff account</summary>
+      <CreateStaffAccount onCreated={() => setRevision((value) => value + 1)} />
+    </details>
+    <section className="card card-pad" aria-labelledby="staff-directory-heading">
+      <h3 id="staff-directory-heading">Staff directory</h3>
+      <div className="staff-filters">
+        <label>Search staff<input type="search" value={search} disabled={busy} placeholder="Name, email, employee ID or department"
+          onChange={(event) => { setSearch(event.target.value); setOffset(0); }} /></label>
+        <label>Staff type<select value={type} disabled={busy} onChange={(event) => { setType(event.target.value); setOffset(0); }}>
+          <option value="all">All staff</option><option value="teaching">Teaching</option><option value="non_teaching">Non-teaching</option>
+        </select></label>
+        <label>Account status<select value={status} disabled={busy} onChange={(event) => { setStatus(event.target.value); setOffset(0); }}>
+          <option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>
+        </select></label>
+      </div>
+      <div className="campus-actions">
+        <button type="button" className="btn btn-secondary" disabled={busy} onClick={exportDirectory}>Export filtered CSV</button>
+        <button type="button" className="btn btn-secondary" disabled={busy || !selected.length} onClick={() => setNewStatus("active")}>Activate selected</button>
+        <button type="button" className="btn btn-secondary" disabled={busy || !selected.length} onClick={() => setNewStatus("inactive")}>Deactivate selected</button>
+      </div>
+      {error && !employee && <p className="form-error" role="alert">{error}</p>}
+      {message && !employee && <p role="status">{message}</p>}
+      {!result && !error && <p role="status">Loading staff…</p>}
+      {result?.staff.length === 0 && <p>No staff match these filters.</p>}
+      {!!result?.staff.length && <ul className="staff-directory-list">
+        {result.staff.map((person) => <li key={person.id}>
+          <div>
+            <label><input type="checkbox" checked={selected.includes(person.id)} disabled={busy} aria-label={`Select ${person.name}`}
+              onChange={(event) => setSelected(event.target.checked ? [...selected, person.id] : selected.filter((id) => id !== person.id))} /> Select account</label>
+            <strong>{person.name}</strong><span>{person.email}</span>
+            <small>{[person.faculty?.employeeId, person.faculty?.department?.name || person.department?.name,
+              person.faculty?.designation, person.status === "active" ? "Active" : "Inactive"].filter(Boolean).join(" · ")}</small>
+          </div>
+          <div className="staff-directory-action">
+            <span>{person.workspaceGrants.length} direct {person.workspaceGrants.length === 1 ? "workspace" : "workspaces"}</span>
+            <button type="button" className="btn btn-secondary" disabled={busy} aria-label={`Manage access for ${person.name}`}
+              onClick={() => { setMessage(""); setError(""); setManagementId(person.id); }}>Manage access</button>
+          </div>
+        </li>)}
+      </ul>}
+      {result && (offset > 0 || result.hasMore) && <div className="campus-actions">
+        <button type="button" className="btn btn-secondary" disabled={busy || offset === 0} onClick={() => setOffset(offset - 25)}>Previous</button>
+        <button type="button" className="btn btn-secondary" disabled={busy || !result.hasMore} onClick={() => setOffset(offset + 25)}>Next</button>
+      </div>}
+    </section>
+    {newStatus && <ConfirmDialog title={newStatus === "active" ? "Activate selected accounts?" : "Deactivate selected accounts?"}
+      message={`This changes login access for ${selected.length} selected staff accounts.`} danger={newStatus === "inactive"}
+      confirmLabel={newStatus === "active" ? "Activate accounts" : "Deactivate accounts"} onConfirm={updateSelected}
+      onCancel={() => { if (!busy) setNewStatus(""); }} />}
+    {employee && <dialog ref={management} className="staff-access-dialog" aria-labelledby="manage-access-title"
+      onClose={() => setManagementId("")} onCancel={(event) => { if (busy) event.preventDefault(); }}>
+      <header>
+        <div><h3 id="manage-access-title">Manage access for {employee.name}</h3><p>{employee.email}</p></div>
+        <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => management.current?.close()}>Close</button>
+      </header>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
+      <p>Changes save as you select them. Permissions from assigned custom roles are managed in <Link to="/admin/custom-roles" onClick={() => management.current?.close()}>Custom Roles</Link>.</p>
+      {employee.role === "staff" && <p><button className="btn btn-secondary" disabled={busy} type="button"
+        onClick={() => {
+          if (employee.status !== "active" || window.confirm(`Deactivate ${employee.name}’s account?`)) setStaffStatus(employee);
+        }}>{employee.status === "active" ? "Deactivate account" : "Activate account"}</button></p>}
+      <div className="staff-workspace-list">
+        {Object.entries(workspaces).map(([key, { title, leadership, description }]) => {
+          const grant = employee.workspaceGrants.find(({ workspace }) => workspace === key);
+          return <fieldset key={key}>
+            <legend>{title}</legend>
+            <label><input type="checkbox" checked={Boolean(grant)} disabled={busy || (!grant && employee.status !== "active")}
+              onChange={(event) => save(employee, key, event.target.checked)} /> Assign {title}</label>
+            <small>{description}</small>
+            {leadership && grant && <details>
+              <summary>{title} permissions ({grant.permissions.length} enabled)</summary>
+              {Object.entries(leadershipPermissions).map(([permission, label]) => {
+                const enabled = grant.permissions.includes(permission);
+                return <label key={permission}><input type="checkbox" checked={enabled}
+                  disabled={busy || (!enabled && employee.status !== "active")}
+                  onChange={(event) => savePermission(employee, key, permission, event.target.checked)} /> {label}</label>;
+              })}
+            </details>}
+          </fieldset>;
+        })}
+      </div>
+    </dialog>}
+  </DashboardLayout>;
+}
