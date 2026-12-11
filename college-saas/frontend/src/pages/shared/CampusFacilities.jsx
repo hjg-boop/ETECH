@@ -282,15 +282,15 @@ function Loans({ issues, mutate }) {
           event.preventDefault();
           const { amount, ...body } = values(event);
           mutate(async () => {
-            await api.put(`/library/issues/${issue._id}/return`, { ...body, finePaise: Math.round(Number(amount || 0) * 100) });
+            await api.put(`/library/issues/${issue._id}/return`, { ...body, ...(String(amount || "").trim() ? { finePaise: Math.round(Number(amount) * 100) } : {}) });
             setClosing("");
           }, "Loan closed.");
         }}>
           {issue.copy?.barcode && <label>Condition<select name="condition">
             <option value="available">Returned in good condition</option><option value="damaged">Returned damaged</option><option value="lost">Lost</option>
           </select></label>}
-          <Field label="Fine in ₹ (optional)" name="amount" type="number" min="0" max="1000000" step=".01" />
-          <Field label="Reason for fine, loss or damage" name="reason" maxLength={240} />
+          <Field label="Fine override in ₹ (leave blank for policy amount)" name="amount" type="number" min="0" max="1000000" step=".01" />
+          <Field label="Reason for override, loss or damage" name="reason" maxLength={240} />
           <button type="submit" className="btn btn-primary">Save loan outcome</button>
         </form>}
         {renewing === issue._id && closing !== issue._id && <form onSubmit={(event) => {
@@ -439,6 +439,34 @@ function Reservations({ staff = false, mutate, revision, onChanged }) {
   </section>;
 }
 
+function LibraryFinePolicy({ mutate }) {
+  const [policy, setPolicy] = useState(null);
+  useEffect(() => { api.get("/library/fine-policy").then(({ data }) => setPolicy(data.data)).catch(() => setPolicy({ enabled: false, perDayPaise: 0, graceDays: 0, maxFinePaise: null })); }, []);
+  if (!policy) return <section><h3>Overdue fine policy</h3><p>Loading policy…</p></section>;
+  const save = (event) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const dailyRupees = Number(form.get("perDayRupees") || 0);
+    const capInput = String(form.get("maxFineRupees") || "").trim();
+    const body = {
+      enabled: form.get("enabled") === "on",
+      perDayPaise: Math.round(dailyRupees * 100),
+      graceDays: Number(form.get("graceDays") || 0),
+      maxFinePaise: capInput ? Math.round(Number(capInput) * 100) : null,
+    };
+    mutate(async () => { const { data } = await api.put("/library/fine-policy", body); setPolicy(data.data); }, "Overdue fine policy saved.");
+  };
+  return <section><h3>Overdue fine policy</h3><p>Set a college-approved rule. The fine is calculated when a librarian returns an overdue book; existing and future loans use the current rule.</p>
+    <form onSubmit={save}>
+      <label><input name="enabled" type="checkbox" defaultChecked={policy.enabled} /> Automatically calculate late-return fines</label>
+      <Field label="Fine per overdue day (₹)" name="perDayRupees" type="number" min="0" max="100000" step="0.01" defaultValue={(policy.perDayPaise / 100).toFixed(2)} />
+      <Field label="Grace days after due date" name="graceDays" type="number" min="0" max="365" step="1" defaultValue={policy.graceDays} />
+      <Field label="Maximum fine per loan (₹, optional)" name="maxFineRupees" type="number" min="0.01" max="10000000" step="0.01" defaultValue={policy.maxFinePaise == null ? "" : (policy.maxFinePaise / 100).toFixed(2)} />
+      <button className="btn btn-secondary">Save overdue fine policy</button>
+    </form>
+  </section>;
+}
+
 export function AdminLibrary({ title = "Library" }) {
   const [editing, setEditing] = useState(null);
   const [inventoryId, setInventoryId] = useState("");
@@ -447,6 +475,7 @@ export function AdminLibrary({ title = "Library" }) {
   return <Facility feature="library" title={title} load={adminLibrary}>
     {([books, issues], mutate) => <>
       <LibraryBulkImport mutate={mutate} />
+      <LibraryFinePolicy mutate={mutate} />
       <section><h3>{editing ? "Edit book" : "Add book"}</h3>
         <form key={editing?._id || "new"} onSubmit={(event) => {
           event.preventDefault();

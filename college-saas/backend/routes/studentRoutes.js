@@ -18,6 +18,7 @@ router.get("/me/promotions", authorize("student"), promotions.myHistory);
 router.get("/promotions/preview", authorize("admin"), promotions.preview);
 router.post("/promotions", authorize("admin"), promotions.promote);
 router.get("/me", authorize("student"), handlers.getMyStudentProfile);
+router.get("/next-roll-number", authorize("admin"), handlers.getNextRollNumber);
 router.get("/", authorize("admin", "hod", "faculty", "accountant"), handlers.getStudents);
 router.post("/", authorize("admin"), enforcePostgresLimit("students"), handlers.createStudent);
 router.post("/bulk-import", authorize("admin"), singleSpreadsheetUpload("file"), handlers.bulkImportStudents);

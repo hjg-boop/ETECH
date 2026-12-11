@@ -7,6 +7,7 @@ const { fail, reply, serializable } = require("./operations");
 const { sendTemplate, readRows } = require("./spreadsheetImport");
 
 const columns = ["Name", "Email", "TemporaryPassword", "Role", "DepartmentCode", "EmployeeId", "Phone", "Designation"];
+const facultyColumns = ["Name", "Email", "TemporaryPassword", "DepartmentCode", "EmployeeId", "Phone", "Designation"];
 const rowLimit = 100;
 const roles = new Set(["faculty", "hod", "staff", "accountant"]);
 const clean = (value) => String(value ?? "").trim();
@@ -15,15 +16,21 @@ const key = (value) => clean(value).toLowerCase();
 const template = asyncHandler(async (req, res) => {
   sendTemplate(res, req.params.format, columns, "staff-account-import", "Staff");
 });
+const facultyTemplate = asyncHandler(async (req, res) => {
+  sendTemplate(res, req.params.format, facultyColumns, "teacher-import", "Teachers");
+});
 
-function parse({ line, cells }) {
-  const [name, email, , role, department, employeeId, phone, designation] = columns.map((_, index) => clean(cells[index]));
+function parse({ line, cells }, facultyOnly = false) {
+  const [name, email, , role, department, employeeId, phone, designation] = facultyOnly
+    ? [clean(cells[0]), clean(cells[1]), "", "faculty", clean(cells[3]), clean(cells[4]), clean(cells[5]), clean(cells[6])]
+    : columns.map((_, index) => clean(cells[index]));
   const password = cells[2];
   const row = { line, name, email: key(email), role: key(role), department: key(department), employeeId, phone, designation };
   let error;
   if (!name || name.length > 120) error = "Enter a name of up to 120 characters.";
   else if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) error = "Enter a valid email address.";
   else if (typeof password !== "string" || password.trim().length < 10 || Buffer.byteLength(password) > 72) error = "Use a text password with at least 10 characters and no more than 72 bytes.";
+  else if (facultyOnly && row.role !== "faculty") error = "Teacher role must be faculty.";
   else if (!roles.has(row.role)) error = "Choose faculty, hod, staff or accountant.";
   else if (["faculty", "hod"].includes(row.role) && !department) error = "DepartmentCode is required for faculty and HOD.";
   else if (row.role === "faculty" && !employeeId) error = "EmployeeId is required for faculty.";
@@ -68,12 +75,13 @@ async function validate(db, tenantId, rows) {
   });
 }
 
-const bulk = asyncHandler(async (req, res) => {
+function createBulkHandler(facultyOnly = false) {
+return asyncHandler(async (req, res) => {
   const { action } = req.params;
   if (!["preview", "import"].includes(action)) throw fail(404, "Choose preview or import");
   if (!req.file) throw fail(400, "Choose a CSV or Excel file");
   const { tenantId, id: userId, name: userName, role } = req.user;
-  const rows = readRows(req.file.buffer, columns, rowLimit).map(parse);
+  const rows = readRows(req.file.buffer, facultyOnly ? facultyColumns : columns, rowLimit).map((row) => parse(row, facultyOnly));
   const preview = await validate(prisma, tenantId, rows);
   let results = preview;
   if (action === "import") {
@@ -109,10 +117,14 @@ const bulk = asyncHandler(async (req, res) => {
     }
   }
   const valid = results.filter((row) => !row.error).length;
-  reply(res, action === "preview" ? "Preview ready" : "Staff import finished", {
+  reply(res, action === "preview" ? "Preview ready" : (facultyOnly ? "Teacher import finished" : "Staff import finished"), {
     valid, imported: action === "import" ? valid : 0,
     rows: results.map(({ line, name, email, role, error }) => ({ line, name, email, role, error })),
   });
 });
+}
 
-module.exports = { template, bulk };
+const bulk = createBulkHandler(false);
+const facultyBulk = createBulkHandler(true);
+
+module.exports = { template, bulk, facultyTemplate, facultyBulk };

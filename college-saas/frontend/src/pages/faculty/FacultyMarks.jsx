@@ -16,14 +16,14 @@ const FacultyMarks = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const selectedSubject = subjects.find((s) => s._id === subject);
+  const selectedSubject = subjects.find((s) => (s.classKey || s._id) === subject);
 
   const loadSheet = async (subjectId) => {
-    const sel = subjects.find((s) => s._id === subjectId);
+    const sel = subjects.find((s) => (s.classKey || s._id) === subjectId);
     if (!sel) return;
     setLoading(true);
     try {
-      const res = await api.get("/marks/sheet", { params: { subject: subjectId, branch: sel.branch._id, year: sel.year, semester: sel.semester } });
+      const res = await api.get("/marks/sheet", { params: { subject: sel._id, branch: sel.classBranchId || sel.branch._id, year: sel.classYear || sel.year, semester: sel.classSemester || sel.semester, ...(sel.classSection ? { section: sel.classSection } : {}) } });
       setRows(res.data.data.map((r) => ({
         student: r.student,
         internal: r.marks?.internal ?? 0,
@@ -50,7 +50,7 @@ const FacultyMarks = () => {
     try {
       const res = await api.post("/marks", {
         student: row.student._id,
-        subject,
+        subject: selectedSubject._id,
         semester: selectedSubject.semester,
         internal: row.internal, assignment: row.assignment, lab: row.lab, examMarks: row.examMarks, maxMarks: row.maxMarks,
       });
@@ -72,7 +72,7 @@ const FacultyMarks = () => {
         <label>Subject</label>
         <select value={subject} onChange={(e) => { setSubject(e.target.value); loadSheet(e.target.value); }}>
           <option value="">Select subject...</option>
-          {subjects.map((s) => <option key={s._id} value={s._id}>{s.subjectCode} - {s.subjectName} (Sem {s.semester})</option>)}
+          {subjects.map((s) => <option key={s.classKey || s._id} value={s.classKey || s._id}>{s.subjectCode} - {s.subjectName} · {s.branch?.code || "Branch"} Year {s.classYear || s.year} Sem {s.classSemester || s.semester}{s.classSection ? ` Section ${s.classSection}` : " All sections"}</option>)}
         </select>
       </div>
 
@@ -110,7 +110,7 @@ const FacultyMarks = () => {
           </table>
         </div>
       ) : subject ? (
-        <p>No students found for this subject's branch/year/semester.</p>
+        <p>No students found for this subject and assigned class section.</p>
       ) : null}
     </DashboardLayout>
   );

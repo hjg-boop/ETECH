@@ -67,10 +67,13 @@ app.set("trust proxy", 1);
 
 // CORS: explicit CLIENT_URL list + the marketing site + any <slug>.ROOT_DOMAIN
 // + any tenant custom domain registered in the database.
-const staticOrigins = (process.env.CLIENT_URL || "http://localhost:5173").split(",").map((s) => s.trim());
+const normalizeOrigin = (value) => {
+  try { return new URL(String(value).trim()).origin; } catch { return null; }
+};
+const staticOrigins = (process.env.CLIENT_URL || "http://localhost:5173").split(",").map(normalizeOrigin).filter(Boolean);
 const ROOT = process.env.ROOT_DOMAIN;
 const isAllowedOrigin = async (origin) => {
-  if (staticOrigins.includes(origin)) return true;
+  if (staticOrigins.includes(normalizeOrigin(origin))) return true;
   let host;
   try {host = new URL(origin).hostname;} catch {return false;}
   if (ROOT && (host === ROOT || host === `www.${ROOT}` || host.endsWith(`.${ROOT}`))) return true;
@@ -129,6 +132,7 @@ app.use("/api", signUploadResponses); // every upload URL in an API response get
 // ---- SaaS control plane ----
 app.use("/api/tenants", tenantRoutes);
 app.use("/api/platform", platformRoutes);
+app.use("/api/demo-requests", require("./routes/demoRequestsRoutes"));
 app.use("/api/billing", billingRoutes);
 
 // ---- API routes (tenant-scoped) ----
@@ -182,9 +186,11 @@ app.use("/api/academic-duties", require("./routes/academicDutiesRoutes"));
 app.use("/api/college-roles", require("./routes/collegeRoleRoutes"));
 app.use("/api/staff-access", require("./routes/staffAccessRoutes"));
 app.use("/api/leadership", require("./routes/leadershipRoutes"));
+app.use("/api/approval-workflows", require("./routes/approvalWorkflowRoutes"));
 app.use("/api/advanced-campus", require("./routes/advancedCampusRoutes"));
 app.use("/api/extended-operations", require("./routes/extendedOperationsRoutes"));
 app.use("/api/campus-operations", require("./routes/campusOperationsRoutes"));
+app.use("/api/college-support", require("./routes/collegeSupportRoutes"));
 app.use("/api/result-reviews", require("./routes/resultReviewRoutes"));
 app.use("/api/library", libraryRoutes);
 

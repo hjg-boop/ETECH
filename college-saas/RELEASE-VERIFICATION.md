@@ -28,7 +28,7 @@ Exam, placement and maintenance tools are accessible from the corresponding work
 
 1. Keep a verified database backup and retain the prior application artifact.
 2. Install dependencies with `npm ci` in each application directory. Configure backend `DATABASE_URL` and frontend `VITE_API_URL` as described in the setup guide. Keep credentials in the deployment environment.
-3. Run `npm run db:generate`, `npm run db:validate`, and `npm run db:migrate:deploy` from `backend/`. A new database applies all 31 migrations. An existing installation applies the pending migrations.
+3. Run `npm run db:generate`, `npm run db:validate`, and `npm run db:migrate:deploy` from `backend/`. A new database applies all 36 migrations. An existing installation applies the pending migrations.
 4. Start the backend with `npm start` from `backend/` and deploy the output of `npm run build` from `frontend/`. The existing frontend routing configuration is included.
 5. Verify login and the correct college context in staging. Use each organization's approved test credentials and provider sandbox to exercise payment, notifications, storage, and any other enabled integrations before production promotion.
 
@@ -39,10 +39,13 @@ Shared data is keyed by college, with composite foreign keys for linked staff, s
 - Fresh dependency installs from the included lockfiles succeeded in an unpacked copy of the source ZIP. Backend `npm ci && npm test` passed all 103 tests. Frontend `npm ci && npm run build` passed. Vite reported a bundle-size warning.
 - The Prisma schema validated. Both local PostgreSQL integration suites reported 18 passing tests using disposable databases and synthetic records. They include timetable drafts, reservations, mentor and lab duties, concurrent submission, and tenant isolation.
 - An upgrade from a copied database with 30 migrations applied the pending migration and preserved student, library loan, timetable and academic duty counts.
-- A separate local restore verified all 31 migrations, matching selected record counts including the new tables, both test college logins, and tenant-isolated employment history after recovery.
+- A separate local restore previously verified 31 migrations, matching selected record counts, two test college logins, and tenant-isolated employment history after recovery. The latest three-college workflow verification applied all 34 migrations in a fresh disposable PostgreSQL database.
+- Three-college support acceptance passed for college-only ticket listing, foreign tenant read and reply rejection, college admin authorization, platform response delivery, tenant-scoped notifications, resolve/reopen, platform audit entries, per-college fine policy isolation, automated capped overdue fines, public demo request intake, and follow-up stage/notes updates.
+- A copy of the prior 31-migration PostgreSQL pilot upgraded to migration 34. Row counts for all 82 pre-existing tables matched before and after the three additive migrations.
+- To repeat the targeted API pilot, apply migrations to a disposable PostgreSQL database, then set `CONFIRM_DISPOSABLE_POSTGRES=YES` and `DATABASE_URL` and run `npm run test:postgres:three-colleges` from `backend/`. It creates synthetic colleges, accounts, tickets, books, and demo leads in that disposable database.
 - The demo seed rejected a missing password, stored a bcrypt hash for a generated test password, and preserved a single administrator when rerun.
 
-For restore acceptance, run `node scripts/verify-restored-db.js` from `backend/` with the restored database URL. It compares applied migration names with the complete migration directory and reports aggregate record counts. This release contains 31 migrations.
+For restore acceptance, run `node scripts/verify-restored-db.js` from `backend/` with the restored database URL. It compares applied migration names with the complete migration directory and reports aggregate record counts. This source contains 36 migrations.
 
 ## Open release gates
 

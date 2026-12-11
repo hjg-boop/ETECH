@@ -3,20 +3,23 @@ import DashboardLayout from "../../layouts/DashboardLayout";
 import ConfirmDialog from "../../components/ConfirmDialog";
 import api, { apiErrorMessage } from "../../services/api";
 import { useToast } from "../../context/ToastContext";
+import "../../styles/fee-management.css";
 
 const AdminAcademicManagement = () => {
   const [years, setYears] = useState([]);
   const [yearForm, setYearForm] = useState({ label: "", startDate: "", endDate: "" });
   const [heads, setHeads] = useState([]);
-  const [headForm, setHeadForm] = useState({ name: "", category: "college", academicYear: "", defaultAmount: "" });
+  const [branches, setBranches] = useState([]);
+  const [headForm, setHeadForm] = useState({ name: "", category: "college", academicYear: "", defaultAmount: "", cohortAdmissionYear: "", cohortDurationYears: "4", branchId: "" });
   const [deleteTarget, setDeleteTarget] = useState(null); // { type: "year"|"head", id }
   const { showToast } = useToast();
 
   const load = async () => {
     try {
-      const [y, h] = await Promise.all([api.get("/academic-years"), api.get("/fee-heads")]);
+      const [y, h, b] = await Promise.all([api.get("/academic-years"), api.get("/fee-heads"), api.get("/branches")]);
       setYears(y.data.data);
       setHeads(h.data.data);
+      setBranches(b.data.data);
       if (!headForm.academicYear && y.data.data[0]) setHeadForm((f) => ({ ...f, academicYear: y.data.data[0].label }));
     } catch (err) { showToast(apiErrorMessage(err), "error"); }
   };
@@ -43,9 +46,11 @@ const AdminAcademicManagement = () => {
   const addHead = async (e) => {
     e.preventDefault();
     try {
-      await api.post("/fee-heads", headForm);
-      showToast("Fee head added", "success");
-      setHeadForm({ ...headForm, name: "", defaultAmount: "" });
+      const payload = { ...headForm };
+      if (!payload.cohortAdmissionYear) payload.cohortDurationYears = "";
+      await api.post("/fee-heads", payload);
+      showToast("Fee rule saved. Student fee records will create or update accounts when opened.", "success");
+      setHeadForm((form) => ({ ...form, name: "", defaultAmount: "" }));
       load();
     } catch (err) { showToast(apiErrorMessage(err), "error"); }
   };
@@ -91,28 +96,36 @@ const AdminAcademicManagement = () => {
 
       <div className="card" style={{ padding: 20 }}>
         <h3 style={{ marginTop: 0 }}>Fee Structure (Fee Heads)</h3>
-        <p style={{ fontSize: 13, color: "var(--grey-700)" }}>The College fee is added automatically to every student. Hostel and transport fees are added only when the accountant switches them on for a student. Amounts can still be adjusted per student.</p>
-        <form onSubmit={addHead} style={{ display: "flex", gap: 10, marginBottom: 16, flexWrap: "wrap" }}>
-          <input required placeholder="Fee name (e.g. College Fee)" value={headForm.name} onChange={(e) => setHeadForm({ ...headForm, name: e.target.value })} />
-          <select value={headForm.category} onChange={(e) => setHeadForm({ ...headForm, category: e.target.value })}>
+        <p style={{ fontSize: 13, color: "var(--grey-700)" }}>College fees are attached automatically when Student Fee Records are opened. Hostel and transport charges follow each student’s stay and bus settings. Cohort rules keep an entry batch’s fee rate for the duration you set; already-paid items are preserved.</p>
+        <form onSubmit={addHead} className="fee-head-form">
+          <label className="field"><span>Fee name</span><input required placeholder="e.g. College Fee" value={headForm.name} onChange={(e) => setHeadForm({ ...headForm, name: e.target.value })} /></label>
+          <label className="field"><span>Fee type</span><select value={headForm.category} onChange={(e) => setHeadForm({ ...headForm, category: e.target.value })}>
             <option value="college">College fee (mandatory for every student)</option>
             <option value="hostel">Hostel fee (only if student opts in)</option>
             <option value="transport">Transport fee (only if student uses transport)</option>
             <option value="other">Other / special</option>
-          </select>
-          <select required value={headForm.academicYear} onChange={(e) => setHeadForm({ ...headForm, academicYear: e.target.value })}>
+          </select></label>
+          <label className="field"><span>Academic year</span><select required value={headForm.academicYear} onChange={(e) => setHeadForm({ ...headForm, academicYear: e.target.value })}>
             <option value="">Academic year...</option>
             {years.map((y) => <option key={y._id} value={y.label}>{y.label}</option>)}
-          </select>
-          <input required type="number" placeholder="Default amount" value={headForm.defaultAmount} onChange={(e) => setHeadForm({ ...headForm, defaultAmount: e.target.value })} />
-          <button type="submit" className="btn btn-primary btn-sm">Add</button>
+          </select></label>
+          <label className="field"><span>Default amount (₹)</span><input required type="number" min="0" step="0.01" placeholder="Amount" value={headForm.defaultAmount} onChange={(e) => setHeadForm({ ...headForm, defaultAmount: e.target.value })} /></label>
+          <label className="fee-cohort-toggle"><input type="checkbox" checked={Boolean(headForm.cohortAdmissionYear)} onChange={(e) => setHeadForm({ ...headForm, cohortAdmissionYear: e.target.checked ? String(new Date().getFullYear()) : "", branchId: e.target.checked ? headForm.branchId : "" })} /><span>Apply to students by admission cohort for the full program duration</span></label>
+          {Boolean(headForm.cohortAdmissionYear) && <>
+            <label className="field"><span>Admission cohort start year</span><input required type="number" min="2000" max="2100" placeholder="2024" value={headForm.cohortAdmissionYear} onChange={(e) => setHeadForm({ ...headForm, cohortAdmissionYear: e.target.value })} /></label>
+            <label className="field"><span>Program length (years)</span><input required type="number" min="1" max="10" value={headForm.cohortDurationYears} onChange={(e) => setHeadForm({ ...headForm, cohortDurationYears: e.target.value })} /></label>
+            <label className="field"><span>Program / branch</span><select value={headForm.branchId} onChange={(e) => { const selected = branches.find((branch) => branch._id === e.target.value); setHeadForm({ ...headForm, branchId: e.target.value, cohortDurationYears: selected?.totalYears ? String(selected.totalYears) : headForm.cohortDurationYears }); }}>
+              <option value="">All branches</option>{branches.map((branch) => <option key={branch._id} value={branch._id}>{branch.code} · {branch.name} ({branch.totalYears} years)</option>)}
+            </select></label>
+          </>}
+          <button type="submit" className="btn btn-primary fee-head-submit" aria-label="Add fee head" title="Add fee head">+</button>
         </form>
         <table className="data-table">
-          <thead><tr><th>Name</th><th>Type</th><th>Academic Year</th><th>Default Amount</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th>Type</th><th>Applies to</th><th>Default Amount</th><th></th></tr></thead>
           <tbody>
             {heads.map((h) => (
               <tr key={h._id}>
-                <td>{h.name}</td><td>{h.category}</td><td>{h.academicYear}</td><td>₹{h.defaultAmount}</td>
+                <td>{h.name}</td><td>{h.category}</td><td>{h.cohortAdmissionYear ? `${h.cohortAdmissionYear}-${String(h.cohortAdmissionYear + 1).slice(-2)} intake · ${h.cohortDurationYears} years${h.branch ? ` · ${h.branch.code}` : " · all branches"}` : h.academicYear}</td><td>₹{h.defaultAmount}</td>
                 <td><button className="btn btn-danger btn-sm" onClick={() => setDeleteTarget({ type: "head", id: h._id })}>Delete</button></td>
               </tr>
             ))}

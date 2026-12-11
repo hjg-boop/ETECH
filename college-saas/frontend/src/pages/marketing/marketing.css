@@ -28,8 +28,11 @@
 .mk-list li::before { content:"✓ "; color:var(--mk-accent); font-weight:700; }
 .mk-form { max-width:520px; margin:24px auto; }
 .mk-field { margin-bottom:14px; }
+.mk label.mk-field { display:block; font-weight:600; font-size:14px; }
 .mk-field label { display:block; font-weight:600; font-size:14px; margin-bottom:5px; }
 .mk-field input { width:100%; box-sizing:border-box; padding:11px 12px; border-radius:10px; border:1px solid var(--mk-line); background:var(--mk-bg); color:var(--mk-fg); font-size:15px; }
+.mk-field textarea { width:100%; box-sizing:border-box; margin-top:6px; padding:11px 12px; border-radius:10px; border:1px solid var(--mk-line); background:var(--mk-bg); color:var(--mk-fg); font:inherit; }
+.mk label.mk-field input { display:block; margin-top:6px; }
 .mk-hint { font-size:13px; margin-top:5px; color:var(--mk-muted); }
 .mk-ok { color:#16a34a; } .mk-bad { color:#dc2626; }
 .mk-foot { padding:28px 0 40px; color:var(--mk-muted); font-size:14px; text-align:center; border-top:1px solid var(--mk-line); margin-top:30px; }

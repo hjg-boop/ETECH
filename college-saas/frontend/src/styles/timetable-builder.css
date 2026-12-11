@@ -11,6 +11,7 @@
 .timetable-cell small { color: var(--dash-muted); }
 .timetable-week caption { text-align: start; padding: .75rem; font-weight: 700; }
 .timetable-day { display: none; padding: 1rem; }
+.timetable-print-heading { display: none; }
 .timetable-day ol { padding-inline-start: 1.5rem; }
 .timetable-day li { margin-block: .5rem; }
 @media screen and (max-width: 900px) {
@@ -52,10 +53,23 @@
   .timetable-week .data-table th:first-child { width: 95px; }
 }
 @media print {
+  @page { size: landscape; margin: 12mm; }
+  body { background: #fff !important; color: #111 !important; }
+  .timetable-print-heading { display: block; margin: 0 0 14px; color: #102f3a; }
+  .timetable-print-heading h1 { margin: 0 0 4px; font-size: 20pt; }
+  .timetable-print-heading p { margin: 0 0 4px; font-size: 11pt; }
+  .timetable-print-heading small { color: #475569; }
   .timetable-toolbar { display: none; }
+  .page-header { display: none !important; }
+  .timetable-builder, .table-wrap { width: 100%; max-width: none; overflow: visible !important; }
   .timetable-week .data-table { min-width: 0; }
   .timetable-week .data-table th:first-child { width: 110px; }
-  .timetable-cell[data-tone] { print-color-adjust: exact; }
+  .timetable-week .data-table { border-collapse: collapse; }
+  .timetable-week .data-table :is(th, td) { border: 1px solid #cbd5e1 !important; }
+  .timetable-week .data-table thead th { background: #e8eef1 !important; color: #102f3a !important; print-color-adjust: exact; }
+  .timetable-cell[data-tone] { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .timetable-cell[data-empty="true"] { visibility: hidden; }
+  .timetable-week tr { break-inside: avoid; }
 }
 
 .timetable-week .timetable-time-repeated { display: none; }

@@ -97,6 +97,7 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
       { to: "/student", label: "Home", icon: "home", end: true },
       { to: "/student/timetable", label: "Classes", icon: "calendar" },
       { to: "/student/results", label: "Results", icon: "chart" },
+      { to: "/approvals", label: "Requests", icon: "file" },
       { to: "/student/promotion-history", label: "History", icon: "history" },
       { to: "/student/profile", label: "Profile", icon: "person" },
     ],
@@ -104,6 +105,7 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
       { to: "/admin", label: "Home", icon: "home", end: true },
       { to: "/admin/students", label: "Students", icon: "users" },
       { to: "/admin/faculty", label: "Faculty", icon: "users" },
+      { to: "/approvals", label: "Approvals", icon: "file" },
       { to: "/admin/reports", label: "Reports", icon: "chart" },
     ],
     faculty: [

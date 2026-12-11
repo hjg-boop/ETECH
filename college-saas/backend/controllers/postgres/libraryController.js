@@ -81,16 +81,31 @@ const issueBook = asyncHandler(async (req, res) => {
 const returnBook = asyncHandler(async (req, res) => {
   const tenantId = tenantOf(req);
   const where = { id: req.params.id, tenantId };
-  const { condition = "available", finePaise = 0 } = req.body || {};
+  const { condition = "available" } = req.body || {};
+  const manualFine = Object.hasOwn(req.body || {}, "finePaise");
+  let finePaise = manualFine ? req.body.finePaise : 0;
   if (!["available", "damaged", "lost"].includes(condition)) throw fail(400, "Choose the condition of the returned copy");
-  if (!Number.isSafeInteger(finePaise) || finePaise < 0 || finePaise > 100000000) throw fail(400, "Enter a valid fine amount in paise");
-  const fineReason = field(req.body?.reason, "return or fine reason", 240, finePaise > 0 || condition !== "available");
-  if (req.impersonatedBy && (finePaise > 0 || condition !== "available")) throw fail(403, "Condition and fine changes are unavailable in support mode");
+  if (manualFine && (!Number.isSafeInteger(finePaise) || finePaise < 0 || finePaise > 100000000)) throw fail(400, "Enter a valid fine amount in paise");
+  const suppliedReason = req.body?.reason;
+  if (suppliedReason != null && (typeof suppliedReason !== "string" || suppliedReason.trim().length > 240)) throw fail(400, "Return or fine reason must be 240 characters or fewer");
+  if (req.impersonatedBy && (manualFine || condition !== "available")) throw fail(403, "Condition and fine changes are unavailable in support mode");
   const row = await serializable(async (tx) => {
     const current = await tx.libraryIssue.findUnique({ where });
     if (!current) throw fail(404, "Issue record not found");
     if (current.status !== "issued") throw fail(400, "Already returned");
     if (condition !== "available" && !current.copyId) throw fail(409, "Lost and damaged condition tracking requires a registered copy");
+    let fineReason = suppliedReason?.trim() || null;
+    if (!manualFine) {
+      const policy = await tx.libraryFinePolicy.findUnique({ where: { tenantId } });
+      if (policy?.enabled) {
+        const daysLate = Math.floor((today().getTime() - day(current.dueDate.toISOString().slice(0, 10), "due date").getTime()) / 86400000);
+        const chargeableDays = Math.max(0, daysLate - policy.graceDays);
+        finePaise = chargeableDays * policy.perDayPaise;
+        if (policy.maxFinePaise != null) finePaise = Math.min(finePaise, policy.maxFinePaise);
+        if (finePaise > 0) fineReason = `Automatic overdue fine: ${chargeableDays} day(s) after ${policy.graceDays} grace day(s)`;
+      }
+    }
+    fineReason = field(fineReason, "return or fine reason", 240, finePaise > 0 || condition !== "available");
     if (current.copyId) await tx.libraryCopy.update({ where: { id: current.copyId, tenantId }, data: { state: condition } });
     if (condition === "available") {
       await tx.libraryBook.update({ where: { id: current.bookId, tenantId }, data: { availableCopies: { increment: 1 } } });
@@ -200,4 +215,30 @@ const getMyIssues = asyncHandler(async (req, res) => {
   reply(res, "Issues fetched", rows.map(issueShape));
 });
 
-module.exports = { getBooks, createBook, updateBook, deleteBook, issueBook, returnBook, renewBook, settleFine, getIssues, exportIssues, getMyIssues };
+const getFinePolicy = asyncHandler(async (req, res) => {
+  const tenantId = tenantOf(req);
+  const row = await prisma.libraryFinePolicy.findUnique({ where: { tenantId } });
+  reply(res, "Library fine policy", row || { tenantId, enabled: false, perDayPaise: 0, graceDays: 0, maxFinePaise: null });
+});
+
+const saveFinePolicy = asyncHandler(async (req, res) => {
+  if (req.impersonatedBy) throw fail(403, "Library fine policies are unavailable in support mode");
+  const { enabled, perDayPaise, graceDays, maxFinePaise } = req.body || {};
+  if (typeof enabled !== "boolean") throw fail(400, "Choose whether automatic overdue fines are enabled");
+  if (!Number.isSafeInteger(perDayPaise) || perDayPaise < 0 || perDayPaise > 10000000) throw fail(400, "Daily fine must be between ₹0 and ₹100,000");
+  if (!Number.isSafeInteger(graceDays) || graceDays < 0 || graceDays > 365) throw fail(400, "Grace period must be 0 to 365 days");
+  if (maxFinePaise !== null && maxFinePaise !== undefined && (!Number.isSafeInteger(maxFinePaise) || maxFinePaise < 1 || maxFinePaise > 1000000000)) throw fail(400, "Maximum fine must be between ₹0.01 and ₹10,000,000");
+  if (enabled && perDayPaise < 1) throw fail(400, "Enter a daily fine amount to enable automatic fines");
+  const tenantId = tenantOf(req);
+  const row = await serializable(async (tx) => {
+    const result = await tx.libraryFinePolicy.upsert({ where: { tenantId },
+      create: { tenantId, enabled, perDayPaise, graceDays, maxFinePaise: maxFinePaise ?? null, updatedById: req.user.id },
+      update: { enabled, perDayPaise, graceDays, maxFinePaise: maxFinePaise ?? null, updatedById: req.user.id },
+    });
+    await record(tx, req, "LibraryFinePolicy", tenantId, `Updated library overdue fine policy (${enabled ? "enabled" : "disabled"})`);
+    return result;
+  });
+  reply(res, "Library fine policy saved", row);
+});
+
+module.exports = { getBooks, createBook, updateBook, deleteBook, issueBook, returnBook, renewBook, settleFine, getIssues, exportIssues, getMyIssues, getFinePolicy, saveFinePolicy };

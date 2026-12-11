@@ -6,6 +6,12 @@ The release is a staging candidate for the PostgreSQL College ERP. It includes t
 
 College Admin and HOD can schedule the publication of a saved timetable draft in IST. The Librarian can register physical copies by barcode, close loans with condition and fine details, and settle recorded fines. College Admin can export a filtered staff directory and activate or deactivate staff in bulk. See [the phase matrix](IMPLEMENTATION-PROGRESS.md).
 
+## SaaS support operations
+
+College Admin can open a private support request from **College settings → Campus Cloud Support**, continue the conversation, resolve it, or reopen it. Only that college's admin sees its requests. The platform console includes a status-filtered support inbox with college identity, reply, resolve and reopen workflows. Platform replies notify only that college's active administrators. Both sides record auditable decisions. The support form warns administrators not to include student records, credentials, card data or private files; tickets do not accept uploads.
+
+The marketing site now includes a public demo request form. Super Admin can move each enquiry through new, contacted, demo scheduled, trial started, converted or closed, add private notes, and set a follow-up time. Requests and stage changes are stored in PostgreSQL and platform audit history. This creates an internal follow-up queue; provider-backed email/CRM synchronization remains separate.
+
 ## Earlier workflow update
 
 | Workflow | Where to review |
@@ -24,8 +30,9 @@ The initial workflow introduced immediate timetable publication and reservations
 | Student academic lifecycle | College Admin → Students → Lifecycle. Record an approved semester advance, detention, return from detention, withdrawal, transfer out, readmission, or final-semester graduation. The decision history records who acted and why. Academic status is separate from login access. Existing year promotion still uses its dedicated page. |
 | Teaching records | Faculty → Teaching Records. Submit a lesson plan, diary entry or syllabus completion percentage against an assigned class. HODs can review their own department and College Admin can review across the college. Returned records can be revised and resubmitted. A decision creates an in-app notification. |
 | Library lending | College Admin or Librarian → Library → Loan records. Renew an open loan with an audited reason. Use the status and issue-date filters when exporting a CSV report. Students see their own updated due dates. |
+| Automatic fines | Librarian → Library → Overdue fine policy. Configure per-day rate, grace days, and an optional cap. Late-return fines calculate automatically when a loan closes. Existing fines can still be overridden and settled or waived with an audit record. |
 
-The source includes all 31 Prisma migrations. Local tests used disposable PostgreSQL databases and synthetic colleges. Hosted deployment, provider acceptance, and the remaining product scope below remain open.
+The source now includes 36 Prisma migrations. Local tests used disposable PostgreSQL databases and synthetic colleges; the new cohort-fee migration still needs to be applied and verified in the hosted environment. Hosted deployment, provider acceptance, and the remaining product scope below remain open.
 
 ## Previously implemented
 
@@ -41,7 +48,7 @@ Deduction rule values must come from the college's authorized payroll review. Th
 
 ## Verification and release gates
 
-- Apply all pending Prisma migrations with `npm run db:migrate:deploy` before startup. The source contains 31 migrations.
+- Apply all pending Prisma migrations with `npm run db:migrate:deploy` before startup. The source contains 36 migrations.
 - Use [release verification](RELEASE-VERIFICATION.md) for current local results and [the staging pilot](deploy/STAGING-PILOT.md) for hosted acceptance.
 - Hosted restore, payment, email and file persistence checks require a deployed staging environment and provider access.
 

@@ -1,17 +1,33 @@
 # College ERP implementation progress
 
-This checkpoint continues the existing PostgreSQL ERP. This release contains 31 migrations. Its newest migration adds scheduled timetable publication and library copy tracking. No production database was accessed.
+This checkpoint continues the existing PostgreSQL ERP. This source now contains 36 migrations. Its newest migrations add a SaaS Owner demo-request pipeline, audited support inbox, configurable automatic library fines, and admission-cohort fee rules. No production database was accessed for the cohort-fee change.
+
+## College sales and demo workflow
+
+- Public **Request a demo** and Enterprise **Contact sales** buttons create a PostgreSQL lead without needing a college tenant context.
+- The platform console filters requests by stage, shows college contact details, and lets the SaaS Owner set follow-up times, add private notes, and move a lead through demo, trial, conversion or closure stages.
+- Public intake validates fields, rate-limits requests and discards submissions that fill a hidden honeypot. Stage changes are included in platform audit history.
+- This records the request and internal follow-up. It does not claim to send email or sync a CRM; those require a configured provider.
+
+## SaaS support workflow
+
+- College Admin opens a request from College settings → Campus Cloud Support and follows replies in the same page.
+- The SaaS owner filters the platform support queue, reviews only the ticket content the college chose to share, replies, and resolves or reopens a request.
+- Each request and message is tenant-linked in PostgreSQL. College queries always include the signed tenant. Platform replies notify only active admins in the ticket's tenant. Mutations write tenant or platform audit entries.
+- The support workflow accepts no attachments and warns against sending student records, credentials, card data or private files.
+- A fresh disposable PostgreSQL database applied all 34 migrations. A three-college API pilot passed ticket isolation, admin-only access, replies, tenant-scoped notifications, resolve/reopen and platform audit checks.
+- The additive migration also upgraded a copy of the 31-migration pilot; row counts across all 82 existing tables were unchanged.
 
 ## College operations update
 
 - **Timetable:** From the draft workspace, set a publication time in IST. A running backend checks due publications each minute and revalidates the selected college, scheduling account, draft revision, faculty and room bookings. If publication fails validation, the live timetable remains visible and the error appears in the draft. Staff can cancel a scheduled publication.
 - **Library:** Open Copy inventory from a catalog title. Once outstanding loans are closed, enter one barcode per existing copy. New titles can start with zero aggregate copies and register barcodes immediately. Copies can be issued by barcode, recovered after loss, or held for repair. Close a loan to record a tracked copy as returned, damaged or lost. Record any college-approved fine and mark it paid or waived using a receipt reference or reason. Fine settlement records a decision and does not initiate a card or bank payment.
 - **Staff Access:** Export the filtered directory as CSV. Select accounts on the current page to activate or deactivate them in one audited action.
+- **Library fine policy:** Librarians set a tenant-specific per-day fine, grace period, and optional per-loan cap. At return, overdue days calculate the default fine in paise; a librarian can record an approved override. Policy changes and assessed/settled fine decisions are audited.
 
 ## Latest workflow verification
 
-The frontend tests and build passed, along with 103 backend unit and contract tests and 18 reported PostgreSQL integration tests. The local restore matched selected row counts, including the new copy inventory. The migration from an existing 30-migration database preserved selected record counts.
-
+The Vite production build passed and all 103 backend unit and contract tests passed. A fresh disposable PostgreSQL database applied all 34 migrations. The three-college API pilot passed support ticket access isolation, admin-only access, platform replies, tenant-scoped notifications, resolve/reopen and audit checks; it also passed per-college library fine policy isolation, automated capped overdue-fine calculation and loan isolation. A copy of the earlier 31-migration database upgraded to migration 34 with row counts unchanged across all 82 pre-existing tables. No production database was accessed.
 ## Earlier workflow verification
 
 All 103 backend unit and contract tests passed. The two PostgreSQL integration suites reported 15 passing tests. They cover publication conflicts and safe concurrent publishing, reservation queue priority, and department-scoped mentor and lab assignments. The local restore matched selected source and restored counts, including the newly added tables. Chromium verified saving and publishing a timetable draft, a mobile library reservation, and access to the new mentor and lab pages. The frontend tests and production build passed.
@@ -28,7 +44,7 @@ The shared college workspace now uses navy navigation, teal controls, ivory surf
 - **Weekly Timetable** uses the class filters and editor for College Admin and HOD, and the same visual style for student and faculty schedules. Subject colors identify saved periods. Mobile displays one day at a time.
 - **Student Home** shows today’s classes, attendance, fees, published mid results, notices, and the latest recorded promotion. **History** opens a separate page for all recorded year changes. The student has direct mobile navigation to Home, Classes, Results, History, and Profile.
 
-The production build, frontend tests, and 103 backend tests passed. Browser checks backed by local PostgreSQL exercised a populated HOD timetable, the mobile student timetable and promotion history, admin attendance and Excel import navigation, and the Staff Access dialog. The layout uses shared styles across panel pages. A complete per-route visual and accessibility review remains open.
+The production build and 103 backend unit tests passed. The latest disposable PostgreSQL workflow pilot covered three colleges. a populated HOD timetable, the mobile student timetable and promotion history, admin attendance and Excel import navigation, and the Staff Access dialog. The layout uses shared styles across panel pages. A complete per-route visual and accessibility review remains open.
 
 ## How to review the changes
 
@@ -53,7 +69,7 @@ The production build, frontend tests, and 103 backend tests passed. Browser chec
 | 10. Academic and faculty workflows | Partial | Existing allocation, workloads, results and approvals retained. Lesson plans, syllabus progress, teaching diary and department reviews added. Mentor allocation and lab responsibility added. Substitute faculty and broader lab inventory remain. |
 | 11. Parent accounts and communication | Partial | Existing parent linking, authentication, notices and provider integrations retained. Parent recovery and notices enhancements, provider delivery checks and message retry/quotas remain. |
 | 12. Dedicated ERP panels | Partial | Existing panels and editable websites retained. Full acceptance of each role and remaining module workflows is pending. |
-| 13. SaaS platform management | Partial | Existing tenant plans, onboarding and administrative controls retained. Coupons, quota enforcement, consolidated support/sales and billing reporting remain. |
+| 13. SaaS platform management | Partial | Tenant plans, support inbox, and demo/sales pipeline are implemented. Coupons, quota enforcement, provider-backed CRM/email handoff and consolidated billing reports remain. |
 | 14. Payments and financial security | Partial | Existing payments, receipts and signature handling retained. Hosted test-mode reconciliation, refunds and cancellations, and complete financial acceptance remain. |
 | 15. Accreditation and statutory reporting | Partial | Existing self-assessment and monthly EPF export retained. Official rubric validation, official employer-portal acceptance, other statutory formats and submission remain. |
 | 16. PostgreSQL and security | Partial | PostgreSQL/Prisma and authorization preserved. Dependency audit and model-wide security acceptance remain. See verification evidence below. |
@@ -65,7 +81,7 @@ For previously implemented workflows, see [the master prompt status](MASTER-PROM
 
 - Vite production build passed with the existing large-bundle warning. All 103 backend unit and contract tests passed.
 - Both disposable PostgreSQL suites passed eight checks. Coverage includes staff directory filters, faculty/room/class timetable conflicts, HOD department isolation, library preview, valid and invalid rows, repeat import, CSV and Excel parsing, and student promotion.
-- The two-college local restore verified all 31 migrations and matched source and restored record counts. No existing database was reset.
+- Earlier local restore checks verified tenant-isolated recovery. The latest three-college support pilot applied all 34 migrations on a fresh disposable PostgreSQL database. No production database was accessed.
 - Chromium confirmed the same sidebar DOM instance survived navigation. Scroll position and collapsed groups survived refresh. The timetable editor opened from a period cell, and the per-employee Staff Access dialog rendered at mobile width.
 - Startup rejected a missing PostgreSQL URL, a missing JWT secret, and a missing production encryption key before connecting to PostgreSQL.
 

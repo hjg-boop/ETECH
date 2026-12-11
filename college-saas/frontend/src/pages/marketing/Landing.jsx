@@ -9,6 +9,8 @@ const SALES_EMAIL = import.meta.env.VITE_SALES_EMAIL || "";
 const MODULES = [
   ["Students & admissions", "Profiles, bulk import from Excel, roll numbers, sections and year/semester promotion."],
   ["Attendance", "Period-wise attendance with auto-detected current class and low-attendance alerts."],
+  ["Student Success Radar", "Spot low attendance and published-mark signals early, then download a focused student follow-up list for your team."],
+  ["Data Health Center", "Find missing student and faculty contacts and current-year fee accounts before onboarding, alerts or finance reports are affected."],
   ["Exams & results", "Internal and external marks, online exams with analytics, published results."],
   ["Fees & receipts", "Fee heads, instalments, a collection counter and PDF receipts with QR verification."],
   ["Timetable", "Section-wise timetables for students and faculty."],
@@ -23,6 +25,8 @@ const VALUE = [
   ["Live at your own address", "Your college gets its own portal address, and Enterprise colleges can use their own domain."],
   ["Your data stays yours", "Every college is isolated from every other. If a subscription lapses the portal turns read-only - nothing is deleted."],
   ["Set up in a day", "Create your college, import students from Excel and start taking attendance and fees the same day."],
+  ["Reach students before they fall behind", "Turn attendance and published results into a clear, department-scoped follow-up list for admins and HODs."],
+  ["Trust your college records", "Find incomplete student and employee data and send the team directly to the correction workflow."],
 ];
 
 const STEPS = [
@@ -66,7 +70,7 @@ const Landing = () => {
   const plans = catalog?.plans || [];
   const has = (p, feats) => feats.every((f) => p.features.includes(f));
   const perStudent = (p) => (p.priceInrMonthly && p.limits.students ? Math.round(p.priceInrMonthly / p.limits.students) : null);
-  const salesLink = SALES_EMAIL ? `mailto:${SALES_EMAIL}?subject=${encodeURIComponent(`${PLATFORM_NAME} Enterprise enquiry`)}` : "/signup";
+  const salesLink = "/demo?interest=sales";
 
   return (
     <div className="mk">
@@ -77,6 +81,7 @@ const Landing = () => {
             <a href="#features">Features</a>
             <a href="#pricing">Pricing</a>
             <a href="#faq">FAQ</a>
+            <Link to="/demo">Request a demo</Link>
             <Link to="/signup" className="mk-btn mk-btn-primary">Start free trial</Link>
           </div>
         </nav>
@@ -85,6 +90,7 @@ const Landing = () => {
           <h1>One portal for your whole college</h1>
           <p>Admissions to attendance, exams, fees and certificates - plus a beautiful public website your admin can edit without a developer. Up and running in a day.</p>
           <Link to="/signup" className="mk-btn mk-btn-primary">Create your college portal</Link>
+          <Link to="/demo" className="mk-btn" style={{ marginLeft: 8 }}>Request a guided demo</Link>
           <ul className="mk-trust">
             <li>{catalog ? `${catalog.trialDays}-day` : "Free"} trial with every feature</li>
             <li>No credit card needed</li>
@@ -140,6 +146,8 @@ const Landing = () => {
                       <li>{p.limits.faculty == null ? "Unlimited" : `Up to ${p.limits.faculty}`} faculty</li>
                       <li>Editable public website</li>
                       <li>Attendance, marks, timetable, notices</li>
+                      <li>Student Success Radar for early staff follow-up</li>
+                      <li>Data Health checks for contacts and fee accounts</li>
                       {has(p, ["fees", "certificates"]) && <li>Fees, receipts, certificates & ID cards</li>}
                       {has(p, ["onlineExams", "library", "transport", "hostel"]) && <li>Online exams, library, transport & hostel</li>}
                       {has(p, ["parentAlerts"]) && <li>Parent SMS / WhatsApp alerts</li>}
@@ -161,6 +169,8 @@ const Landing = () => {
                   <tr><td>Active students</td>{plans.map((p) => <td key={p.key}>{p.limits.students == null ? "Unlimited" : p.limits.students.toLocaleString("en-IN")}</td>)}</tr>
                   <tr><td>Faculty accounts</td>{plans.map((p) => <td key={p.key}>{p.limits.faculty == null ? "Unlimited" : p.limits.faculty}</td>)}</tr>
                   <tr><td>Attendance, marks, timetable, notices</td>{plans.map((p) => <td key={p.key} className="mk-yes">✓</td>)}</tr>
+                  <tr><td>Student Success Radar</td>{plans.map((p) => <td key={p.key} className="mk-yes">✓</td>)}</tr>
+                  <tr><td>Data Health Center</td>{plans.map((p) => <td key={p.key} className="mk-yes">✓</td>)}</tr>
                   <tr><td>Parent login, results memo & fee view</td>{plans.map((p) => <td key={p.key} className="mk-yes">✓</td>)}</tr>
                   <tr><td>Editable public website</td>{plans.map((p) => <td key={p.key} className="mk-yes">✓</td>)}</tr>
                   {FEATURE_ROWS.map(([label, feats]) => (

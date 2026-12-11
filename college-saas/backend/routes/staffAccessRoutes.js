@@ -26,6 +26,8 @@ const { singleSpreadsheetUpload } = require("../middleware/uploadMiddleware");
 const staffBulk = require("../services/postgres/staffBulk");
 router.get("/staff/template/:format", staffBulk.template);
 router.post("/staff/bulk/:action", singleSpreadsheetUpload("file"), staffBulk.bulk);
+router.get("/faculty/template/:format", staffBulk.facultyTemplate);
+router.post("/faculty/bulk/:action", singleSpreadsheetUpload("file"), staffBulk.facultyBulk);
 
 
 const staffFields = { id: true, name: true, email: true, role: true, status: true,

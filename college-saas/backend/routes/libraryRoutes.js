@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router();
 
-const { getBooks, createBook, updateBook, deleteBook, issueBook, returnBook, renewBook, settleFine, getIssues, exportIssues, getMyIssues } = require("../controllers/postgres/libraryController");
+const { getBooks, createBook, updateBook, deleteBook, issueBook, returnBook, renewBook, settleFine, getIssues, exportIssues, getMyIssues, getFinePolicy, saveFinePolicy } = require("../controllers/postgres/libraryController");
 const { staffAccess } = require("../middleware/staffAccess");
 const { authorize } = require("../middleware/authMiddleware");
 const manage = staffAccess("librarian");
@@ -16,6 +16,8 @@ const { template, bulk } = require("../services/postgres/libraryBulk");
 router.get("/books/template/:format", manage, template);
 router.post("/books/bulk/:action", manage, singleSpreadsheetUpload("file"), bulk);
 router.get("/books", getBooks); // any logged-in role can search the catalog
+router.get("/fine-policy", manage, getFinePolicy);
+router.put("/fine-policy", manage, saveFinePolicy);
 router.post("/books", manage, createBook);
 router.put("/books/:id", manage, updateBook);
 router.delete("/books/:id", manage, deleteBook);
