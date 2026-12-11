@@ -1,11 +1,14 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import DataTable from "../../components/DataTable";
 import api, { apiErrorMessage } from "../../services/api";
+import "../../styles/student-class-groups.css";
+
+const rollOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const yearLabel = (year) => ({ 1: "1st", 2: "2nd", 3: "3rd" }[Number(year)] || `${year}th`);
 
 const FacultyStudents = () => {
   const [students, setStudents] = useState([]);
-  const [branches, setBranches] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -13,12 +16,9 @@ const FacultyStudents = () => {
   const [semesterFilter, setSemesterFilter] = useState("");
 
   useEffect(() => {
-    api.get("/branches").then((res) => setBranches(res.data.data)).catch(() => {});
-  }, []);
-
-  useEffect(() => {
     const load = async () => {
       setLoading(true);
+      setError("");
       try {
         const params = {};
         if (search) params.search = search;
@@ -32,50 +32,49 @@ const FacultyStudents = () => {
         setLoading(false);
       }
     };
-    const t = setTimeout(load, 300);
-    return () => clearTimeout(t);
+    const timer = setTimeout(load, 250);
+    return () => clearTimeout(timer);
   }, [search, branchFilter, semesterFilter]);
 
+  const branchOptions = useMemo(() => [...new Map(students.map((student) => [student.branch?._id, student.branch])).values()].filter(Boolean), [students]);
   const columns = [
-    { key: "name", label: "Name", render: (row) => row.user?.name },
     { key: "rollNumber", label: "Roll number" },
-    { key: "branch", label: "Branch", render: (row) => row.branch?.code },
+    { key: "name", label: "Name", render: (row) => row.user?.name },
     { key: "year", label: "Year" },
     { key: "semester", label: "Semester" },
     { key: "section", label: "Section" },
     { key: "email", label: "Email", render: (row) => row.user?.email },
   ];
+  const groups = Object.values(students.reduce((all, student) => {
+    const key = `${student.branch?._id || student.branch?.code}|${student.year}|${student.semester}|${student.section || "A"}`;
+    if (!all[key]) all[key] = { key, branch: student.branch?.code || "Branch", year: Number(student.year), semester: Number(student.semester), section: student.section || "A", students: [] };
+    all[key].students.push(student);
+    return all;
+  }, {})).sort((a, b) => a.branch.localeCompare(b.branch) || a.year - b.year || a.semester - b.semester || a.section.localeCompare(b.section, undefined, { numeric: true }));
+  groups.forEach((group) => group.students.sort((a, b) => rollOrder.compare(a.rollNumber || "", b.rollNumber || "")));
 
   return (
     <DashboardLayout title="Student Information">
       <div className="page-header">
-        <div>
-          <h2>Student information</h2>
-          <p>Read-only directory of students across branches and semesters.</p>
-        </div>
+        <div><h2>Students in my classes</h2><p>Only students in classes you teach are shown. Student access is checked by the server.</p></div>
       </div>
-
       <div className="toolbar">
-        <input placeholder="Search by name, email, roll no..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ minWidth: 220 }} />
-        <select value={branchFilter} onChange={(e) => setBranchFilter(e.target.value)}>
-          <option value="">All branches</option>
-          {branches.map((b) => (
-            <option key={b._id} value={b._id}>
-              {b.code}
-            </option>
-          ))}
+        <input placeholder="Search name, email or roll number" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <select value={branchFilter} onChange={(event) => setBranchFilter(event.target.value)}>
+          <option value="">All my branches</option>
+          {branchOptions.map((branch) => <option key={branch._id} value={branch._id}>{branch.code}</option>)}
         </select>
-        <select value={semesterFilter} onChange={(e) => setSemesterFilter(e.target.value)}>
-          <option value="">All semesters</option>
-          {Array.from({ length: 8 }, (_, i) => i + 1).map((s) => (
-            <option key={s} value={s}>
-              Semester {s}
-            </option>
-          ))}
+        <select value={semesterFilter} onChange={(event) => setSemesterFilter(event.target.value)}>
+          <option value="">All my semesters</option>
+          {[...new Set(students.map((student) => student.semester))].sort((a, b) => a - b).map((semester) => <option key={semester} value={semester}>Semester {semester}</option>)}
         </select>
       </div>
-
-      <DataTable columns={columns} rows={students} loading={loading} error={error} />
+      {error ? <p className="form-error" role="alert">{error}</p> : loading ? <DataTable columns={columns} rows={[]} loading /> : groups.length ? <div className="student-class-groups">
+        {groups.map((group) => <details className="card student-class-group" open key={group.key}>
+          <summary><strong>{group.branch} · {yearLabel(group.year)} Year · Semester {group.semester} · Section {group.section}</strong><span>{group.students.length} students</span></summary>
+          <DataTable columns={columns} rows={group.students} />
+        </details>)}
+      </div> : <div className="card" style={{ padding: 20 }}>No students are assigned to your classes yet.</div>}
     </DashboardLayout>
   );
 };

@@ -52,7 +52,7 @@ const FacultyDocuments = () => {
       showToast("Please choose a file to upload", "error");
       return;
     }
-    const subject = subjects.find((s) => s._id === form.subject);
+    const subject = subjects.find((s) => (s.classKey || s._id) === form.subject);
     if (!subject) {
       showToast("Please select a subject", "error");
       return;
@@ -63,9 +63,9 @@ const FacultyDocuments = () => {
     fd.append("description", form.description);
     fd.append("category", form.category);
     fd.append("subject", subject._id);
-    fd.append("branch", subject.branch._id);
-    fd.append("year", subject.year);
-    fd.append("semester", subject.semester);
+    fd.append("branch", subject.classBranchId || subject.branch._id);
+    fd.append("year", subject.classYear || subject.year);
+    fd.append("semester", subject.classSemester || subject.semester);
     fd.append("file", file);
 
     setSubmitting(true);
@@ -172,8 +172,8 @@ const FacultyDocuments = () => {
                 <select required value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })}>
                   <option value="">Select subject</option>
                   {subjects.map((s) => (
-                    <option key={s._id} value={s._id}>
-                      {s.subjectCode} — {s.subjectName}
+                    <option key={s.classKey || s._id} value={s.classKey || s._id}>
+                      {s.subjectCode} — {s.subjectName} · Year {s.classYear || s.year}, Sem {s.classSemester || s.semester}{s.classSection ? `, Section ${s.classSection}` : ""}
                     </option>
                   ))}
                 </select>

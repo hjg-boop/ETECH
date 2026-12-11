@@ -1,0 +1,12 @@
+.student-class-groups { display: grid; gap: 14px; }
+.student-class-group { overflow: hidden; padding: 0; }
+.student-class-group > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 18px; cursor: pointer; list-style: none; color: var(--dash-text, #10223c); background: var(--dash-surface, #fff); }
+.student-class-group > summary::-webkit-details-marker { display: none; }
+.student-class-group > summary::after { content: "⌄"; margin-left: auto; color: var(--dash-accent, #087f72); font-size: 1.1rem; }
+.student-class-group[open] > summary { border-bottom: 1px solid var(--dash-border, #e2e6e8); }
+.student-class-group > summary span { color: var(--dash-muted, #687482); font-size: .875rem; white-space: nowrap; }
+.student-class-group .table-wrap { margin: 0; }
+@media (max-width: 640px) {
+  .student-class-group > summary { align-items: flex-start; flex-wrap: wrap; padding: 13px 14px; }
+  .student-class-group > summary span { width: 100%; }
+}

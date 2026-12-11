@@ -76,6 +76,131 @@ const getAccountantStats = asyncHandler(async (req, res) => {
   reply(res, "Stats fetched", { academicYear, receiptsToday, totalStudents, hostelStudents, transportStudents });
 });
 
+const getStudentSuccessRadar = asyncHandler(async (req, res) => {
+  const tenantId = tenantOf(req);
+  const attendanceThreshold = Math.min(100, Math.max(0, Number(req.query.attendanceThreshold) || 75));
+  const marksThreshold = Math.min(100, Math.max(0, Number(req.query.marksThreshold) || 50));
+  const departmentId = req.user.role === "hod" ? String(req.user.departmentId || "") : null;
+  if (req.user.role === "hod" && !departmentId) throw fail(403, "Your account has no department assigned");
+
+  const [students, attendance, marks] = await prisma.$transaction([
+    prisma.student.findMany({
+      where: { tenantId, studentStatus: "active", ...(departmentId ? { branch: { departmentId } } : {}) },
+      select: { id: true, rollNumber: true, year: true, semester: true, section: true,
+        user: { select: { name: true, email: true, phone: true } },
+        branch: { select: { name: true, code: true, departmentId: true } } },
+      orderBy: [{ branch: { name: "asc" } }, { rollNumber: "asc" }],
+    }),
+    prisma.$queryRaw`
+      SELECT s.id AS "studentId",
+        COUNT(*) FILTER (WHERE lower(COALESCE(rec->>'status', '')) = 'present')::int AS present,
+        COUNT(*) FILTER (WHERE lower(COALESCE(rec->>'status', '')) = 'absent')::int AS absent
+      FROM students s
+      JOIN branches b ON b.id = s."branchId" AND b."tenantId" = s."tenantId"
+      LEFT JOIN attendance_sessions a ON a."tenantId" = s."tenantId" AND a."branchId" = s."branchId"
+        AND a.year = s.year AND a.semester = s.semester AND a.section = s.section
+      LEFT JOIN LATERAL jsonb_array_elements(COALESCE(a.records, '[]'::jsonb)) rec
+        ON rec->>'rollNumber' = s."rollNumber"
+      WHERE s."tenantId" = ${tenantId} AND s."studentStatus" = 'active'
+        AND (CAST(${departmentId} AS text) IS NULL OR b."departmentId" = ${departmentId})
+      GROUP BY s.id
+    `,
+    prisma.$queryRaw`
+      SELECT m."studentId", AVG(m.total / NULLIF(m."maxMarks", 0) * 100)::float AS "averageMarks",
+        COUNT(*)::int AS "publishedSubjects"
+      FROM marks m
+      JOIN students s ON s.id = m."studentId" AND s."tenantId" = m."tenantId"
+      JOIN branches b ON b.id = s."branchId" AND b."tenantId" = s."tenantId"
+      WHERE m."tenantId" = ${tenantId} AND m.status = 'published'
+        AND s."studentStatus" = 'active' AND m.semester = s.semester
+        AND (CAST(${departmentId} AS text) IS NULL OR b."departmentId" = ${departmentId})
+      GROUP BY m."studentId"
+    `,
+  ]);
+
+  const attendanceByStudent = new Map(attendance.map((row) => [row.studentId, row]));
+  const marksByStudent = new Map(marks.map((row) => [row.studentId, row]));
+  const rows = students.map((student) => {
+    const a = attendanceByStudent.get(student.id);
+    const present = Number(a?.present || 0);
+    const absent = Number(a?.absent || 0);
+    const marked = present + absent;
+    const attendancePercent = marked ? Math.round((present / marked) * 1000) / 10 : null;
+    const m = marksByStudent.get(student.id);
+    const averageMarks = m ? Math.round(Number(m.averageMarks) * 10) / 10 : null;
+    const reasons = [];
+    if (attendancePercent !== null && attendancePercent < attendanceThreshold) reasons.push("Low attendance");
+    if (averageMarks !== null && averageMarks < marksThreshold) reasons.push("Low published marks");
+    return { id: student.id, name: student.user.name, email: student.user.email, phone: student.user.phone,
+      rollNumber: student.rollNumber, branch: student.branch.name, branchCode: student.branch.code,
+      year: student.year, semester: student.semester, section: student.section,
+      attendancePercent, presentClasses: present, markedClasses: marked, averageMarks,
+      publishedSubjects: Number(m?.publishedSubjects || 0), reasons };
+  }).filter((student) => student.reasons.length > 0);
+
+  rows.sort((a, b) => a.reasons.length !== b.reasons.length
+    ? b.reasons.length - a.reasons.length
+    : (a.attendancePercent ?? 100) - (b.attendancePercent ?? 100));
+  reply(res, "Student success radar", {
+    thresholds: { attendancePercent: attendanceThreshold, marksPercent: marksThreshold },
+    activeStudents: students.length, studentsNeedingSupport: rows.length,
+    attendanceOnly: rows.filter((s) => s.reasons.includes("Low attendance") && !s.reasons.includes("Low published marks")).length,
+    academicsOnly: rows.filter((s) => s.reasons.includes("Low published marks") && !s.reasons.includes("Low attendance")).length,
+    multipleSignals: rows.filter((s) => s.reasons.length > 1).length,
+    students: rows,
+  });
+});
+
+const getDataHealth = asyncHandler(async (req, res) => {
+  const tenantId = tenantOf(req);
+  const academicYear = await currentAcademicYear(tenantId);
+  const issues = await prisma.$queryRaw`
+    WITH issue_rows AS (
+      SELECT 'student_email_missing'::text AS code, 'Student email missing'::text AS issue,
+        s.id AS "recordId", s."rollNumber" AS identifier, u.name,
+        'Add a valid email so the student can receive account and academic updates.'::text AS guidance,
+        '/admin/students'::text AS "fixPath"
+      FROM students s JOIN users u ON u.id = s."userId" AND u."tenantId" = s."tenantId"
+      WHERE s."tenantId" = ${tenantId} AND s."studentStatus" = 'active'
+        AND btrim(COALESCE(u.email, '')) = ''
+      UNION ALL
+      SELECT 'student_phone_missing', 'Student phone missing', s.id, s."rollNumber", u.name,
+        'Add a reachable phone number for urgent college communication.', '/admin/students'
+      FROM students s JOIN users u ON u.id = s."userId" AND u."tenantId" = s."tenantId"
+      WHERE s."tenantId" = ${tenantId} AND s."studentStatus" = 'active'
+        AND btrim(COALESCE(u.phone, '')) = ''
+      UNION ALL
+      SELECT 'guardian_phone_missing', 'Parent or guardian phone missing', s.id, s."rollNumber", u.name,
+        'Add the parent or guardian phone if the college uses family updates.', '/admin/students'
+      FROM students s JOIN users u ON u.id = s."userId" AND u."tenantId" = s."tenantId"
+      WHERE s."tenantId" = ${tenantId} AND s."studentStatus" = 'active'
+        AND btrim(COALESCE(s."parentPhone", '')) = ''
+      UNION ALL
+      SELECT 'student_fee_account_missing', 'Fee account missing', s.id, s."rollNumber", u.name,
+        'Create a fee account for the current academic year before collection and dues reporting.', '/admin/fees'
+      FROM students s JOIN users u ON u.id = s."userId" AND u."tenantId" = s."tenantId"
+      WHERE s."tenantId" = ${tenantId} AND s."studentStatus" = 'active'
+        AND NOT EXISTS (SELECT 1 FROM student_fee_accounts fa
+          WHERE fa."tenantId" = s."tenantId" AND fa."studentId" = s.id AND fa."academicYear" = ${academicYear})
+      UNION ALL
+      SELECT 'faculty_phone_missing', 'Faculty phone missing', f.id, f."employeeId", u.name,
+        'Add a reachable staff number for timetable changes and urgent campus communication.', '/admin/faculty'
+      FROM faculties f JOIN users u ON u.id = f."userId" AND u."tenantId" = f."tenantId"
+      WHERE f."tenantId" = ${tenantId} AND u.status = 'active'
+        AND btrim(COALESCE(u.phone, '')) = ''
+    )
+    SELECT code, issue, "recordId", identifier, name, guidance, "fixPath",
+      COUNT(*) OVER (PARTITION BY code)::int AS "issueCount"
+    FROM issue_rows ORDER BY code, name LIMIT 1000
+  `;
+  const summary = {};
+  for (const row of issues) summary[row.code] = Number(row.issueCount);
+  reply(res, "Data health report", {
+    academicYear, issueCount: Object.values(summary).reduce((sum, count) => sum + count, 0),
+    displayedIssues: issues.length, truncated: issues.length >= 1000, summary, issues,
+  });
+});
+
 const getInsights = asyncHandler(async (req, res) => {
   const tenantId = tenantOf(req);
   const now = new Date();
@@ -117,4 +242,4 @@ const getInsights = asyncHandler(async (req, res) => {
   });
 });
 
-module.exports = { getAdminStats, getHodStats, getAccountantStats, getInsights };
+module.exports = { getAdminStats, getHodStats, getAccountantStats, getInsights, getStudentSuccessRadar, getDataHealth };

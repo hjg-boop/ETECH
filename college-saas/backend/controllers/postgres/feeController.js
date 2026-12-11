@@ -7,6 +7,7 @@ const { money, validateCategory, validatePaymentMode, id, receiptNumber, number,
 const tenantIdOf = req => String(req.tenant?._id || req.tenant?.id || '');
 const fail = (res, status, message) => { res.status(status); throw new Error(message); };
 const { currentAcademicYear } = require("../../services/postgres/academicYear");
+const { selectApplicableHeads } = require("../../utils/studentCohort");
 const yearOf = async (req) => String(req.query.academicYear || req.body?.academicYear || await currentAcademicYear(tenantIdOf(req))).trim();
 const accountInclude = { heads: { orderBy: { createdAt: 'asc' } } };
 const refreshTotals = async (tx, tenantId, accountId) => {
@@ -17,18 +18,29 @@ const refreshTotals = async (tx, tenantId, accountId) => {
 };
 
 async function ensureFeeAccount(tenantId, studentId, academicYear, addedById) {
-  const student = await prisma.student.findFirst({ where: { tenantId, id: studentId }, select: { id: true } });
+  const student = await prisma.student.findFirst({ where: { tenantId, id: studentId }, select: { id: true, admissionYear: true, rollNumber: true, year: true, branchId: true, residence: true, usesCollegeBus: true } });
   if (!student) { const e = new Error('Student not found'); e.statusCode = 404; throw e; }
   return prisma.$transaction(async tx => {
     let account = await tx.studentFeeAccount.findUnique({ where: { tenantId_studentId_academicYear: { tenantId, studentId, academicYear } } });
     if (!account) {
-      account = await tx.studentFeeAccount.create({ data: { id: id(), tenantId, studentId, academicYear } });
+      account = await tx.studentFeeAccount.create({ data: { id: id(), tenantId, studentId, academicYear, hostelOpted: student.residence === 'hosteller', transportOpted: student.usesCollegeBus === true } });
     }
-    const mandatory = await tx.feeHead.findMany({ where: { tenantId, academicYear, category: 'college' } });
-    const existing = await tx.feeAccountHead.findMany({ where: { tenantId, accountId: account.id }, select: { feeHeadId: true } });
-    const existingIds = new Set(existing.map(x => x.feeHeadId).filter(Boolean));
-    for (const h of mandatory) {
-      if (!existingIds.has(h.id)) await tx.feeAccountHead.create({ data: { id: id(), tenantId, accountId: account.id, category: h.category, label: h.name, amount: h.defaultAmount, feeHeadId: h.id, addedById: addedById || null } });
+    account = await tx.studentFeeAccount.findUnique({ where: { tenantId_id: { tenantId, id: account.id } }, include: accountInclude });
+    const categories = ['college', 'other', ...(account.hostelOpted ? ['hostel'] : []), ...(account.transportOpted ? ['transport'] : [])];
+    const templates = await tx.feeHead.findMany({ where: { tenantId, category: { in: categories } }, orderBy: [{ name: 'asc' }] });
+    for (const category of categories) {
+      const wanted = selectApplicableHeads(templates, student, academicYear, category);
+      const wantedIds = new Set(wanted.map((head) => head.id));
+      const existingTemplateItems = account.heads.filter((head) => head.category === category && head.feeHeadId);
+      for (const old of existingTemplateItems) {
+        if (!wantedIds.has(old.feeHeadId) && Number(old.paid) === 0) {
+          await tx.feeAccountHead.delete({ where: { tenantId_id: { tenantId, id: old.id } } });
+        }
+      }
+      const existingIds = new Set(existingTemplateItems.map((head) => head.feeHeadId));
+      for (const head of wanted) {
+        if (!existingIds.has(head.id)) await tx.feeAccountHead.create({ data: { id: id(), tenantId, accountId: account.id, category: head.category, label: head.name, amount: head.defaultAmount, feeHeadId: head.id, addedById: addedById || null } });
+      }
     }
     return refreshTotals(tx, tenantId, account.id);
   }, { isolationLevel: 'Serializable' });
@@ -37,11 +49,12 @@ async function ensureFeeAccount(tenantId, studentId, academicYear, addedById) {
 async function setStudentService(tenantId, accountId, category, enabled, addedById) {
   const { serializable } = require("../../services/postgres/operations");
   return serializable(async (tx) => {
-    const account = await tx.studentFeeAccount.findUnique({ where: { tenantId, id: accountId }, include: accountInclude });
+    const account = await tx.studentFeeAccount.findUnique({ where: { tenantId, id: accountId }, include: { ...accountInclude, student: { select: { id: true, admissionYear: true, rollNumber: true, year: true, branchId: true } } } });
     if (!account) throw new Error("Fee account not found");
     const head = account.heads.find((item) => item.category === category);
     if (enabled && !head) {
-      const rate = await tx.feeHead.findFirst({ where: { tenantId, academicYear: account.academicYear, category }, orderBy: { createdAt: "asc" } });
+      const templates = await tx.feeHead.findMany({ where: { tenantId, category }, orderBy: { createdAt: "asc" } });
+      const rate = selectApplicableHeads(templates, account.student, account.academicYear, category)[0];
       if (!rate) throw new Error(`No ${category} fee has been configured for ${account.academicYear}`);
       await tx.feeAccountHead.create({ data: { id: id(), tenantId, accountId, category, label: rate.name,
         amount: rate.defaultAmount, feeHeadId: rate.id, addedById } });
@@ -59,7 +72,7 @@ async function setStudentService(tenantId, accountId, category, enabled, addedBy
 const getFeeHeads = asyncHandler(async (req, res) => {
   const tenantId = tenantIdOf(req); const where = { tenantId };
   if (req.query.academicYear) where.academicYear = String(req.query.academicYear);
-  const heads = await prisma.feeHead.findMany({ where, orderBy: [{ academicYear: 'desc' }, { name: 'asc' }] });
+  const heads = await prisma.feeHead.findMany({ where, include: { branch: { select: { id: true, code: true, name: true } } }, orderBy: [{ academicYear: 'desc' }, { name: 'asc' }] });
   res.json({ success: true, message: 'Fee heads fetched', data: heads.map(h => ({ ...h, defaultAmount: number(h.defaultAmount), _id: h.id })) });
 });
 const getPublicFeeStructure = asyncHandler(async (req, res) => {
@@ -69,16 +82,31 @@ const getPublicFeeStructure = asyncHandler(async (req, res) => {
 });
 const createFeeHead = asyncHandler(async (req, res) => {
   const tenantId = tenantIdOf(req); const { name, academicYear, category = 'other' } = req.body || {};
+  const cohortAdmissionYear = req.body?.cohortAdmissionYear === '' || req.body?.cohortAdmissionYear == null ? null : Number(req.body.cohortAdmissionYear);
+  const cohortDurationYears = cohortAdmissionYear == null ? null : Number(req.body.cohortDurationYears);
+  const branchId = req.body?.branchId ? String(req.body.branchId) : null;
   if (!String(name || '').trim() || !String(academicYear || '').trim() || req.body.defaultAmount === undefined) fail(res, 400, 'name, academicYear and defaultAmount are required');
-  try { validateCategory(category); const head = await prisma.feeHead.create({ data: { id: id(), tenantId, name: String(name).trim(), academicYear: String(academicYear).trim(), category, defaultAmount: money(req.body.defaultAmount), createdById: req.user.id } });
+  if (cohortAdmissionYear != null && (!Number.isInteger(cohortAdmissionYear) || cohortAdmissionYear < 2000 || cohortAdmissionYear > 2100 || !Number.isInteger(cohortDurationYears) || cohortDurationYears < 1 || cohortDurationYears > 10)) fail(res, 400, 'Choose a valid cohort start year and a program duration from 1 to 10 years');
+  if (branchId && !await prisma.branch.findFirst({ where: { tenantId, id: branchId }, select: { id: true } })) fail(res, 400, 'Choose a valid branch');
+  try { validateCategory(category); const head = await prisma.feeHead.create({ data: { id: id(), tenantId, branchId, name: String(name).trim(), academicYear: String(academicYear).trim(), cohortAdmissionYear, cohortDurationYears, category, defaultAmount: money(req.body.defaultAmount), createdById: req.user.id } });
     res.status(201).json({ success: true, message: 'Fee head created', data: { ...head, _id: head.id, defaultAmount: number(head.defaultAmount) } });
   } catch (e) { if (e.code === 'P2002') fail(res, 409, 'A fee head with this name already exists for the academic year'); throw e; }
 });
 const updateFeeHead = asyncHandler(async (req, res) => {
   const tenantId = tenantIdOf(req); const amount = money(req.body.defaultAmount);
-  const result = await prisma.feeHead.updateMany({ where: { tenantId, id: String(req.params.id) }, data: { defaultAmount: amount } });
-  if (!result.count) fail(res, 404, 'Fee head not found');
-  const head = await prisma.feeHead.findFirst({ where: { tenantId, id: String(req.params.id) } });
+  const head = await prisma.$transaction(async (tx) => {
+    const result = await tx.feeHead.updateMany({ where: { tenantId, id: String(req.params.id) }, data: { defaultAmount: amount } });
+    if (!result.count) fail(res, 404, 'Fee head not found');
+    const updated = await tx.feeHead.findFirst({ where: { tenantId, id: String(req.params.id) } });
+    const items = await tx.feeAccountHead.findMany({ where: { tenantId, feeHeadId: updated.id, paid: 0 }, select: { id: true, accountId: true } });
+    const accounts = new Set();
+    for (const item of items) {
+      accounts.add(item.accountId);
+      await tx.feeAccountHead.update({ where: { tenantId_id: { tenantId, id: item.id } }, data: { amount } });
+    }
+    for (const accountId of accounts) await refreshTotals(tx, tenantId, accountId);
+    return updated;
+  });
   res.json({ success: true, message: 'Fee head updated', data: { ...head, _id: head.id, defaultAmount: number(head.defaultAmount) } });
 });
 const deleteFeeHead = asyncHandler(async (req, res) => {
@@ -94,8 +122,12 @@ const listStudentFees = asyncHandler(async (req, res) => {
   const tenantId = tenantIdOf(req); const academicYear = await yearOf(req);
   const page = Math.max(1, Number(req.query.page) || 1); const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
   const search = String(req.query.search || '').trim(); const where = { tenantId, ...(search ? { OR: [ { rollNumber: { contains: search, mode: 'insensitive' } }, { user: { name: { contains: search, mode: 'insensitive' } } }, { user: { email: { contains: search, mode: 'insensitive' } } } ] } : {}) };
-  const [students, total] = await prisma.$transaction([prisma.student.findMany({ where, include: { user: { select: { name: true, email: true, phone: true } }, branch: { select: { name: true, code: true } }, feeAccounts: { where: { academicYear }, include: accountInclude } }, orderBy: { rollNumber: 'asc' }, skip: (page - 1) * limit, take: limit }), prisma.student.count({ where })]);
-  const rows = students.map(s => { const account = s.feeAccounts[0] || null; delete s.feeAccounts; return { student: { ...s, _id: s.id }, account: account ? summarizeAccount({ ...account, _id: account.id }) : null }; });
+  const [students, total] = await prisma.$transaction([prisma.student.findMany({ where, include: { user: { select: { name: true, email: true, phone: true } }, branch: { select: { name: true, code: true } } }, orderBy: { rollNumber: 'asc' }, skip: (page - 1) * limit, take: limit }), prisma.student.count({ where })]);
+  for (let offset = 0; offset < students.length; offset += 10) {
+    await Promise.all(students.slice(offset, offset + 10).map((student) => ensureFeeAccount(tenantId, student.id, academicYear, req.user.id)));
+  }
+  const hydrated = await prisma.student.findMany({ where: { tenantId, id: { in: students.map((student) => student.id) } }, include: { user: { select: { name: true, email: true, phone: true } }, branch: { select: { name: true, code: true } }, feeAccounts: { where: { academicYear }, include: accountInclude } }, orderBy: { rollNumber: 'asc' } });
+  const rows = hydrated.map(s => { const account = s.feeAccounts[0] || null; delete s.feeAccounts; return { student: { ...s, _id: s.id }, account: account ? summarizeAccount({ ...account, _id: account.id }) : null }; });
   res.json({ success: true, message: 'Student fees fetched', data: { rows, total, page, pages: Math.ceil(total / limit), academicYear } });
 });
 const getStudentAccount = asyncHandler(async (req, res) => {
@@ -119,7 +151,7 @@ const updateServices = asyncHandler(async (req, res) => {
     fail(res, 400, "Hostel and transport must be true or false");
   }
   const activeYear = await currentAcademicYear(tenantId);
-  const account = await prisma.studentFeeAccount.findFirst({ where: { tenantId, id: accountId }, include: accountInclude });
+  const account = await prisma.studentFeeAccount.findFirst({ where: { tenantId, id: accountId }, include: { ...accountInclude, student: { select: { id: true, admissionYear: true, rollNumber: true, year: true, branchId: true } } } });
   if (!account) fail(res, 404, 'Fee account not found');
   const updated = await prisma.$transaction(async tx => {
     for (const [category, enabled, amount] of [['hostel', hostel, hostelAmount], ['transport', transport, transportAmount]]) {
@@ -127,7 +159,8 @@ const updateServices = asyncHandler(async (req, res) => {
       const existing = account.heads.find(h => h.category === category);
       if (enabled) {
         if (!existing) {
-          const template = await tx.feeHead.findFirst({ where: { tenantId, academicYear: account.academicYear, category } });
+          const templates = await tx.feeHead.findMany({ where: { tenantId, category } });
+          const template = selectApplicableHeads(templates, account.student, account.academicYear, category)[0];
           const rate = amount === undefined || amount === null || amount === '' ? (template ? number(template.defaultAmount) : null) : money(amount);
           if (rate === null) fail(res, 400, `No ${category} fee has been configured for ${account.academicYear}`);
           await tx.feeAccountHead.create({ data: { id: id(), tenantId, accountId, category, label: template?.name || (category === 'hostel' ? 'Hostel Fee' : 'Transport Fee'), amount: rate, feeHeadId: template?.id || null, addedById: req.user.id } });

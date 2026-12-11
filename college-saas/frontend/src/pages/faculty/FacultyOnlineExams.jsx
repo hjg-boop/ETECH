@@ -31,8 +31,8 @@ const FacultyOnlineExams = () => {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onSubjectChange = (id) => {
-    const s = subjects.find((x) => x._id === id);
-    setForm({ ...form, subject: id, branch: s?.branch?._id || "", year: s?.year || 1, semester: s?.semester || 1 });
+    const s = subjects.find((x) => (x.classKey || x._id) === id);
+    setForm({ ...form, subject: s?._id || "", branch: s?.classBranchId || s?.branch?._id || "", year: s?.classYear || s?.year || 1, semester: s?.classSemester || s?.semester || 1 });
   };
 
   const updateQuestion = (i, field, value) => {
@@ -104,7 +104,7 @@ const FacultyOnlineExams = () => {
             <div className="field">
               <label>Subject *</label>
               <select required value={form.subject} onChange={(e) => onSubjectChange(e.target.value)}>
-                <option value="">Select...</option>{subjects.map((s) => <option key={s._id} value={s._id}>{s.subjectCode}</option>)}
+                <option value="">Select...</option>{subjects.map((s) => <option key={s.classKey || s._id} value={s.classKey || s._id}>{s.subjectCode} · {s.branch?.code || "Branch"} Year {s.classYear || s.year} Sem {s.classSemester || s.semester}{s.classSection ? ` Section ${s.classSection}` : ""}</option>)}
               </select>
             </div>
             <div className="field" style={{ display: "flex", gap: 10 }}>

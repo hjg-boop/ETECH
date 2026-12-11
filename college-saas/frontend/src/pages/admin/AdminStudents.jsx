@@ -14,6 +14,7 @@ const emptyForm = {
   phone: "",
   password: "",
   rollNumber: "",
+  admissionYear: new Date().getFullYear(),
   branch: "",
   year: 1,
   semester: 1,
@@ -102,6 +103,19 @@ const AdminStudents = () => {
     setShowForm(true);
   };
 
+  const generateRollNumber = async () => {
+    if (!form.branch || !form.admissionYear) {
+      showToast("Choose a branch and admission year first.", "error");
+      return;
+    }
+    try {
+      const response = await api.get("/students/next-roll-number", { params: { branch: form.branch, admissionYear: form.admissionYear } });
+      setForm((current) => ({ ...current, rollNumber: response.data.data.rollNumber }));
+    } catch (err) {
+      showToast(apiErrorMessage(err), "error");
+    }
+  };
+
   const openEdit = (student) => {
     setEditing(student);
     setForm({
@@ -110,6 +124,7 @@ const AdminStudents = () => {
       phone: student.user?.phone || "",
       password: "",
       rollNumber: student.rollNumber,
+      admissionYear: student.admissionYear || (String(student.rollNumber || "").match(/^(\d{2})[A-Z]/) ? 2000 + Number(String(student.rollNumber).slice(0, 2)) : ""),
       branch: student.branch?._id || "",
       year: student.year,
       semester: student.semester,
@@ -180,8 +195,8 @@ const AdminStudents = () => {
   };
 
   const downloadTemplate = () => {
-    const header = "Name,Email,Phone,Password,RollNumber,BranchCode,Year,Semester,Section,FatherName,MotherName,ParentPhone,Residence,UsesBus";
-    const example = "Priya Kumar,priya.kumar@example.com,9876543210,Passw0rd!,21CSE046,CSE,2,3,A,Ramesh Kumar,Sunita Kumar,9876500000,Day Scholar,Yes";
+    const header = "Name,Email,Phone,Password,RollNumber,AdmissionYear,BranchCode,Year,Semester,Section,FatherName,MotherName,ParentPhone,Residence,UsesBus";
+    const example = "Priya Kumar,priya.kumar@example.com,9876543210,Passw0rd!,24CSE002,2024,CSE,1,1,A,Ramesh Kumar,Sunita Kumar,9876500000,Day Scholar,Yes";
     // Password/RollNumber are intentionally NOT purely numeric in this
     // example - see the warning in the import dialog below.
     const csvContent = `${header}\n${example}\n`;
@@ -332,11 +347,17 @@ const AdminStudents = () => {
               )}
               <div className="field">
                 <label>Roll number</label>
-                <input
-                  required
-                  value={form.rollNumber}
-                  onChange={(e) => setForm({ ...form, rollNumber: e.target.value })}
-                />
+                <div className="roll-number-input"><input required placeholder="24CSE002" value={form.rollNumber} onChange={(e) => {
+                  const rollNumber = e.target.value.toUpperCase();
+                  const inferred = rollNumber.match(/^(\d{2})[A-Z]/);
+                  setForm({ ...form, rollNumber, ...(inferred ? { admissionYear: 2000 + Number(inferred[1]) } : {}) });
+                }} />
+                {!editing && <button type="button" className="btn btn-secondary btn-sm" onClick={generateRollNumber}>Generate</button>}</div>
+                <small>Format: two-digit admission year + branch code + sequence, e.g. 24CSE002.</small>
+              </div>
+              <div className="field">
+                <label>Admission year</label>
+                <input type="number" min="2000" max="2100" required={!editing} value={form.admissionYear} onChange={(e) => setForm({ ...form, admissionYear: e.target.value })} />
               </div>
               <div className="field">
                 <label>Branch</label>
@@ -354,7 +375,7 @@ const AdminStudents = () => {
                 <input
                   type="number"
                   min="1"
-                  max="4"
+                  max={branches.find((branch) => branch._id === form.branch)?.totalYears || 5}
                   required
                   value={form.year}
                   onChange={(e) => setForm({ ...form, year: Number(e.target.value) })}
@@ -436,7 +457,7 @@ const AdminStudents = () => {
               overflowX: "auto",
             }}
           >
-            Name, Email, Phone, Password, RollNumber, BranchCode, Year, Semester, Section, FatherName, MotherName, ParentPhone, Residence, UsesBus
+            Name, Email, Phone, Password, RollNumber, AdmissionYear, BranchCode, Year, Semester, Section, FatherName, MotherName, ParentPhone, Residence, UsesBus
           </pre>
           <p style={{ fontSize: 12.5, marginTop: -4 }}>The last five columns are optional. ParentPhone needs 10 or more digits. Residence: Hosteller or Day Scholar (empty = Day Scholar). UsesBus: Yes or No (empty = No).</p>
           <button type="button" className="btn btn-secondary btn-sm" onClick={downloadTemplate} style={{ marginBottom: 16 }}>

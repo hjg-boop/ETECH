@@ -20,7 +20,9 @@ import Landing from "./pages/marketing/Landing";
 import Signup from "./pages/marketing/Signup";
 import PlatformLogin from "./pages/platform/PlatformLogin";
 import PlatformDashboard from "./pages/platform/PlatformDashboard";
+import DemoRequest from "./pages/marketing/DemoRequest";
 import AdminBilling from "./pages/admin/AdminBilling";
+import AdminPlatformSupport from "./pages/admin/AdminPlatformSupport";
 import AdminWebsite from "./pages/admin/AdminWebsite";
 import AdminEnquiries from "./pages/admin/AdminEnquiries";
 import AdminTransport from "./pages/admin/AdminTransport";
@@ -31,6 +33,10 @@ import ParentPortal from "./pages/parent/ParentPortal";
 import AdminParents from "./pages/admin/AdminParents";
 import AdminMessaging from "./pages/admin/AdminMessaging";
 import AdminInsights from "./pages/admin/AdminInsights";
+import StudentSuccessRadar from "./pages/shared/StudentSuccessRadar";
+import AdminDataHealth from "./pages/admin/AdminDataHealth";
+import AdminApprovalWorkflows from "./pages/admin/AdminApprovalWorkflows";
+import ApprovalCenter from "./pages/shared/ApprovalCenter";
 import AdminOnlinePayments from "./pages/admin/AdminOnlinePayments";
 import StudentAcademicDocs from "./pages/student/StudentAcademicDocs";
 import CustomPage from "./pages/CustomPage";
@@ -139,6 +145,7 @@ function App() {
         <Route element={<CampusEntry />}>
         <Route path="/" element={<Landing />} />
         <Route path="/signup" element={<Signup />} />
+        <Route path="/demo" element={<DemoRequest />} />
         <Route path="/careers/apply/:tenant/:requisitionId" element={<ApplyForCollegeJob />} />
         <Route path="/terms" element={<Terms />} />
         <Route path="/privacy" element={<Privacy />} />
@@ -223,6 +230,7 @@ function App() {
       <Route path="/hod/exams" element={<ProtectedRoute roles={["hod"]}><AdminExams /></ProtectedRoute>} />
       <Route path="/hod/results" element={<ProtectedRoute roles={["hod"]}><HodResults /></ProtectedRoute>} />
       <Route path="/hod/reports" element={<ProtectedRoute roles={["hod"]}><HodReports /></ProtectedRoute>} />
+      <Route path="/hod/student-success" element={<ProtectedRoute roles={["hod"]}><StudentSuccessRadar /></ProtectedRoute>} />
       <Route path="/hod/teaching-records" element={<ProtectedRoute roles={["hod"]}><TeachingRecords /></ProtectedRoute>} />
       <Route path="/hod/academic-duties" element={<ProtectedRoute roles={["hod"]}><AcademicDuties /></ProtectedRoute>} />
 
@@ -264,6 +272,10 @@ function App() {
       <Route path="/hod/hall-tickets" element={<ProtectedRoute roles={["hod"]}><HallTicketsManager /></ProtectedRoute>} />
       <Route path="/admin/online-payments" element={<ProtectedRoute roles={["admin"]}><AdminOnlinePayments /></ProtectedRoute>} />
       <Route path="/admin/insights" element={<ProtectedRoute roles={["admin"]}><AdminInsights /></ProtectedRoute>} />
+      <Route path="/admin/student-success" element={<ProtectedRoute roles={["admin"]}><StudentSuccessRadar /></ProtectedRoute>} />
+      <Route path="/admin/data-health" element={<ProtectedRoute roles={["admin"]}><AdminDataHealth /></ProtectedRoute>} />
+      <Route path="/admin/approval-workflows" element={<ProtectedRoute roles={["admin"]}><AdminApprovalWorkflows /></ProtectedRoute>} />
+      <Route path="/approvals" element={<ProtectedRoute roles={["admin", "faculty", "hod", "accountant", "staff", "student"]}><ApprovalCenter /></ProtectedRoute>} />
       <Route path="/admin/messaging" element={<ProtectedRoute roles={["admin"]}><AdminMessaging /></ProtectedRoute>} />
       <Route path="/admin/parents" element={<ProtectedRoute roles={["admin"]}><AdminParents /></ProtectedRoute>} />
       <Route path="/student/mid-results" element={<ProtectedRoute roles={["student"]}><StudentMidResults /></ProtectedRoute>} />
@@ -271,6 +283,7 @@ function App() {
       <Route path="/admin/enquiries" element={<ProtectedRoute roles={["admin"]}><AdminEnquiries /></ProtectedRoute>} />
       <Route path="/admin/website" element={<ProtectedRoute roles={["admin"]}><AdminWebsite /></ProtectedRoute>} />
       <Route path="/admin/billing" element={<ProtectedRoute roles={["admin"]}><AdminBilling /></ProtectedRoute>} />
+      <Route path="/admin/platform-support" element={<ProtectedRoute roles={["admin"]}><AdminPlatformSupport /></ProtectedRoute>} />
       {/* Not in the sidebar (Admin's list is deliberately short per spec) but
           kept reachable - materials/certificates still need somewhere to live. */}
       <Route path="/admin/materials" element={<ProtectedRoute roles={["admin"]}><AdminDocuments /></ProtectedRoute>} />

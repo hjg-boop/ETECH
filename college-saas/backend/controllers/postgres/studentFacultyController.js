@@ -8,6 +8,7 @@ const { parseResidence, parseYesNo, syncFeeServices } = require("../../utils/stu
 const { limitsFor } = require("../../config/plans");
 const XLSX = require("xlsx");
 const { serializable } = require("../../services/postgres/operations");
+const { admissionYearFromRoll } = require("../../utils/studentCohort");
 
 async function syncServices(req, student, isNew) {
 
@@ -38,14 +39,45 @@ const studentShape = (record) => record ? { ...withLegacyId(record), user: withL
 const facultyShape = (record) => record ? { ...withLegacyId(record), user: withLegacyId(record.user), department: withLegacyId(record.department) } : record;
 const normalizeEmail = (v) => String(v || '').trim().toLowerCase();
 const validYearSemester = (year, semester) => Number.isInteger(Number(year)) && Number(year) >= 1 && Number(year) <= 5 && Number.isInteger(Number(semester)) && Number(semester) >= 1 && Number(semester) <= 10;
+const expectedRollPrefix = (admissionYear, branchCode) => `${String(Number(admissionYear) % 100).padStart(2, '0')}${String(branchCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '')}`;
+function validateRollNumber(rollNumber, admissionYear, branchCode) {
+  const inferred = admissionYearFromRoll(rollNumber);
+  const year = admissionYear == null || admissionYear === '' ? inferred : Number(admissionYear);
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) throw fail(400, 'Set the student admission year or use a roll number that begins with the two-digit admission year');
+  const prefix = expectedRollPrefix(year, branchCode);
+  if (!new RegExp(`^${prefix}\\d{3,}$`).test(String(rollNumber || '').toUpperCase())) throw fail(400, `Roll number must use ${prefix} followed by at least three digits (for example ${prefix}002)`);
+  return year;
+}
+const classKey = (row) => `${row.branchId}:${Number(row.year)}:${Number(row.semester)}:${String(row.section || '').toUpperCase()}`;
+async function facultyStudentScopes(tenantId, facultyId) {
+  const [assignments, slots, subjects] = await Promise.all([
+    prisma.facultyAssignment.findMany({ where: { tenantId, facultyId }, select: { branchId: true, year: true, semester: true, section: true, subjectId: true } }),
+    prisma.timetableSlot.findMany({ where: { tenantId, facultyId }, select: { branchId: true, year: true, semester: true, section: true, subjectId: true } }),
+    prisma.subject.findMany({ where: { tenantId, facultyId }, select: { id: true, branchId: true, year: true, semester: true } }),
+  ]);
+  const exact = new Map();
+  for (const row of [...assignments, ...slots]) exact.set(classKey(row), { branchId: row.branchId, year: Number(row.year), semester: Number(row.semester), section: String(row.section || 'A').toUpperCase() });
+  const exactSubjects = new Set([...assignments, ...slots].map((row) => row.subjectId));
+  const broad = new Map(subjects.filter((row) => !exactSubjects.has(row.id)).map((row) => [`${row.branchId}:${row.year}:${row.semester}`, { branchId: row.branchId, year: Number(row.year), semester: Number(row.semester) }]));
+  return [...exact.values(), ...broad.values()];
+}
 
 const getStudents = asyncHandler(async (req, res) => {
   const tenantId = tenantOf(req);const { search, branch, year, semester, section, status, academicStatus } = req.query;
   const where = { tenantId };
+  const and = [];
   if (req.user.role === 'hod') {
     if (!req.user.departmentId) throw fail(403, 'Your account has no department assigned');
     where.branch = { is: { departmentId: req.user.departmentId, ...(branch ? { id: branch } : {}) } };
   } else if (branch) where.branchId = String(branch);
+  if (req.user.role === 'faculty') {
+    const faculty = await prisma.faculty.findFirst({ where: { tenantId, userId: req.user.id }, select: { id: true } });
+    if (!faculty) throw fail(403, 'Faculty profile not found');
+    const scopes = await facultyStudentScopes(tenantId, faculty.id);
+    const scopeWhere = scopes.map((scope) => ({ branchId: scope.branchId, year: scope.year, semester: scope.semester, ...(scope.section ? { section: scope.section } : {}) }));
+    if (scopeWhere.length) and.push({ OR: scopeWhere });
+    else where.id = '__no_assigned_class__';
+  }
   if (year) where.year = Number(year);
   if (semester) where.semester = Number(semester);
   if (section) where.section = String(section);
@@ -54,13 +86,29 @@ const getStudents = asyncHandler(async (req, res) => {
     if (!["active", "detained", "discontinued", "alumni"].includes(academicStatus)) throw fail(400, "Choose a valid academic status");
     where.studentStatus = academicStatus;
   }
-  if (search) where.OR = [
+  if (search) and.push({ OR: [
   { rollNumber: { contains: String(search), mode: 'insensitive' } },
   { user: { is: { name: { contains: String(search), mode: 'insensitive' } } } },
-  { user: { is: { email: { contains: String(search), mode: 'insensitive' } } } }];
+  { user: { is: { email: { contains: String(search), mode: 'insensitive' } } } }] });
+  if (and.length) where.AND = and;
 
-  const rows = await prisma.student.findMany({ where, include: studentInclude, orderBy: { createdAt: 'desc' } });
+  const rows = await prisma.student.findMany({ where, include: studentInclude, orderBy: [{ year: 'asc' }, { section: 'asc' }, { rollNumber: 'asc' }] });
   res.json({ success: true, message: 'Students fetched', data: rows.map(studentShape) });
+});
+
+const getNextRollNumber = asyncHandler(async (req, res) => {
+  const tenantId = tenantOf(req); const branchId = String(req.query.branch || ''); const admissionYear = Number(req.query.admissionYear);
+  if (!Number.isInteger(admissionYear) || admissionYear < 2000 || admissionYear > 2100) throw fail(400, 'Choose a valid admission year');
+  const branch = await prisma.branch.findFirst({ where: { tenantId, id: branchId }, select: { id: true, code: true } });
+  if (!branch) throw fail(400, 'Choose a valid branch');
+  const prefix = expectedRollPrefix(admissionYear, branch.code);
+  const matches = await prisma.student.findMany({ where: { tenantId, branchId, rollNumber: { startsWith: prefix } }, select: { rollNumber: true } });
+  const pattern = new RegExp(`^${prefix}(\\d+)$`);
+  const highest = matches.reduce((value, row) => {
+    const match = row.rollNumber.match(pattern);
+    return match ? Math.max(value, Number(match[1])) : value;
+  }, 0);
+  res.json({ success: true, message: 'Next roll number generated', data: { rollNumber: `${prefix}${String(highest + 1).padStart(3, '0')}`, admissionYear, branchCode: branch.code } });
 });
 
 const getStudentById = asyncHandler(async (req, res) => {
@@ -69,6 +117,12 @@ const getStudentById = asyncHandler(async (req, res) => {
   if (!row) throw fail(404, 'Student not found');
   if (req.user.role === 'student' && row.userId !== req.user.id) throw fail(403, "Not authorized to view another student's record");
   if (req.user.role === 'hod' && row.branch.departmentId !== req.user.departmentId) throw fail(403, 'Not authorized to view this student');
+  if (req.user.role === 'faculty') {
+    const faculty = await prisma.faculty.findFirst({ where: { tenantId, userId: req.user.id }, select: { id: true } });
+    const scopes = faculty ? await facultyStudentScopes(tenantId, faculty.id) : [];
+    const allowed = scopes.some((scope) => scope.branchId === row.branchId && scope.year === row.year && scope.semester === row.semester && (!scope.section || scope.section === row.section));
+    if (!allowed) throw fail(403, 'You can only view students in classes you teach');
+  }
   res.json({ success: true, message: 'Student fetched', data: studentShape(row) });
 });
 
@@ -88,6 +142,7 @@ const persistStudent = async (req, b) => {
   if (b.usesCollegeBus !== undefined && typeof b.usesCollegeBus !== 'boolean') throw fail(400, 'usesCollegeBus must be true or false');
   const branch = await prisma.branch.findFirst({ where: { tenantId, id: String(b.branch) } });
   if (!branch) throw fail(400, 'Invalid branch');
+  const admissionYear = validateRollNumber(rollNumber, b.admissionYear, branch.code);
   const hashed = await bcrypt.hash(String(b.password), 12);const userId = id();const studentId = id();
   try {
     const row = await prisma.$transaction(async (tx) => {
@@ -95,7 +150,7 @@ const persistStudent = async (req, b) => {
       return tx.student.create({ data: {
           id: studentId, tenantId, userId: user.id, rollNumber, branchId: branch.id,
           year: Number(b.year), semester: Number(b.semester), section: String(b.section || 'A').trim(),
-          admissionYear: b.admissionYear == null || b.admissionYear === '' ? null : Number(b.admissionYear),
+          admissionYear,
           residence: b.residence || 'day_scholar', usesCollegeBus: b.usesCollegeBus ?? false,
           ...parent.value
         }, include: studentInclude });
@@ -132,12 +187,20 @@ const updateStudent = asyncHandler(async (req, res) => {
       if (b[field] !== undefined) studentData[field] = parent.value[field];
     }
     if (b.rollNumber !== undefined) studentData.rollNumber = String(b.rollNumber).trim().toUpperCase();
-    for (const k of ['year', 'semester', 'admissionYear']) if (b[k] !== undefined) studentData[k] = b[k] === '' && k === 'admissionYear' ? null : Number(b[k]);
+    for (const k of ['year', 'semester']) if (b[k] !== undefined) studentData[k] = Number(b[k]);
     if ((studentData.year !== undefined || studentData.semester !== undefined) && !validYearSemester(studentData.year ?? existing.year, studentData.semester ?? existing.semester)) throw fail(400, 'Invalid year or semester');
     if (b.branch !== undefined) {
       const branch = await prisma.branch.findFirst({ where: { tenantId, id: String(b.branch) } });
       if (!branch) throw fail(400, 'Invalid branch');studentData.branchId = branch.id;
       departmentChanged = branch.departmentId !== existing.branch.departmentId;
+    }
+    if (b.rollNumber !== undefined || b.branch !== undefined || b.admissionYear !== undefined) {
+      const targetBranchId = studentData.branchId || existing.branchId;
+      const targetBranch = b.branch !== undefined ? await prisma.branch.findFirst({ where: { tenantId, id: targetBranchId }, select: { id: true, code: true } }) : existing.branch;
+      const targetRoll = studentData.rollNumber || existing.rollNumber;
+      const targetAdmissionYear = b.admissionYear === undefined ? existing.admissionYear : b.admissionYear;
+      const changed = targetRoll !== existing.rollNumber || targetBranchId !== existing.branchId || (targetAdmissionYear !== '' && Number(targetAdmissionYear) !== Number(existing.admissionYear));
+      if (changed) studentData.admissionYear = validateRollNumber(targetRoll, targetAdmissionYear, targetBranch.code);
     }
     if (b.residence !== undefined) {if (!['day_scholar', 'hosteller'].includes(b.residence)) throw fail(400, 'Invalid residence');studentData.residence = b.residence;}
     if (b.usesCollegeBus !== undefined) {if (typeof b.usesCollegeBus !== 'boolean') throw fail(400, 'usesCollegeBus must be true or false');studentData.usesCollegeBus = b.usesCollegeBus;}
@@ -331,4 +394,4 @@ const assignSubject = asyncHandler(async (req, res) => {
   res.json({ success: true, message: "Subject assigned", data: withLegacyId(updated) });
 });
 
-module.exports = { getStudents, getStudentById, getMyStudentProfile, createStudent, updateStudent, resetStudentPassword, deleteStudent, getFaculty, getFacultyById, getMyFacultyProfile, createFaculty, updateFaculty, deleteFaculty, bulkImportStudents, assignSubject };
+module.exports = { getStudents, getNextRollNumber, getStudentById, getMyStudentProfile, createStudent, updateStudent, resetStudentPassword, deleteStudent, getFaculty, getFacultyById, getMyFacultyProfile, createFaculty, updateFaculty, deleteFaculty, bulkImportStudents, assignSubject };

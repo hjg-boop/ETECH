@@ -196,7 +196,7 @@ const AdminFaculty = () => {
         </button>
       </div>
 
-      <StaffBulkImport onImported={loadFaculty} />
+      <StaffBulkImport mode="faculty" onImported={loadFaculty} />
       <div className="toolbar">
         <input placeholder="Search by name, email, employee ID..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ minWidth: 260 }} />
       </div>

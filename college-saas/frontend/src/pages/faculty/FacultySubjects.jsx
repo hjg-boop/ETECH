@@ -27,8 +27,15 @@ const FacultySubjects = () => {
     { key: "subjectName", label: "Subject" },
     { key: "branch", label: "Branch", render: (row) => row.branch?.code },
     { key: "semester", label: "Semester" },
+    { key: "assignedClasses", label: "Assigned classes" },
     { key: "credits", label: "Credits" },
   ];
+  const uniqueSubjects = Object.values(subjects.reduce((grouped, row) => {
+    const key = `${row._id}:${row.classBranchId || row.branch?._id}:${row.classYear || row.year}:${row.classSemester || row.semester}`;
+    if (!grouped[key]) grouped[key] = { ...row, assignedClasses: [] };
+    if (row.classSection && !grouped[key].assignedClasses.includes(row.classSection)) grouped[key].assignedClasses.push(row.classSection);
+    return grouped;
+  }, {})).map((row) => ({ ...row, assignedClasses: row.assignedClasses.length ? row.assignedClasses.sort().map((section) => `Section ${section}`).join(", ") : "All sections" }));
 
   return (
     <DashboardLayout title="My Subjects">
@@ -40,7 +47,7 @@ const FacultySubjects = () => {
       </div>
       <DataTable
         columns={columns}
-        rows={subjects}
+        rows={uniqueSubjects}
         loading={loading}
         error={error}
         emptyMessage="No subjects have been assigned to you yet. Contact admin."

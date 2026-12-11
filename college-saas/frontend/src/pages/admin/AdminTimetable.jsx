@@ -163,6 +163,7 @@ export default function AdminTimetable() {
     const current = slotsByKey.get(`${day}/${period}`);
     const Cell = view === "published" ? "div" : "button";
     return <Cell type={view === "draft" ? "button" : undefined} className="timetable-cell" data-tone={current ? subjectTone(current.subject) : undefined} disabled={view === "draft" ? busy || loading || draft.liveChanged || Boolean(draft.scheduledAt) : undefined}
+      data-empty={!current ? "true" : undefined}
       aria-label={`${current ? "Edit" : "Assign"} ${day}, period ${period}`}
       onClick={view === "draft" ? () => selectPeriod(day, period, current) : undefined}>
       {current ? <>
@@ -177,6 +178,7 @@ export default function AdminTimetable() {
   return <DashboardLayout title="Timetable">
     <div className="timetable-builder">
       <header className="page-header"><div><h2>Weekly Timetable</h2><p>{selectedBranch ? `${selectedBranch.code || selectedBranch.name} · Year ${filters.year} · Semester ${filters.semester} · Section ${filters.section}` : "Select a class to view or edit its timetable."}</p></div></header>
+      <div className="timetable-print-heading"><h1>Weekly Timetable</h1><p>{selectedBranch ? `${selectedBranch.name} (${selectedBranch.code}) · Year ${filters.year} · Semester ${filters.semester} · Section ${filters.section}` : "College timetable"}</p><small>{view === "published" ? "Published schedule" : "Draft schedule"} · Printed {new Date().toLocaleDateString("en-IN")}</small></div>
       <div className="timetable-toolbar">
       <fieldset className="timetable-fields" disabled={busy || Boolean(deleteTarget)}>
         <legend className="sr-only">Class details</legend>

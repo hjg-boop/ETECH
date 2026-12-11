@@ -5,6 +5,7 @@
  *
  *   FILE_STORAGE_PROVIDER=local        -> backend/uploads (development / fallback)
  *   FILE_STORAGE_PROVIDER=cloudinary   -> Cloudinary (signed REST upload, no SDK needed)
+ *   FILE_STORAGE_PROVIDER=r2           -> Cloudflare R2 (private S3-compatible objects)
  *
  * Old documents uploaded in "local" mode keep working after you switch to Cloudinary:
  * deleteStoredFile() recognises legacy /uploads/ URLs and removes them from disk.
@@ -21,6 +22,81 @@ if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 const provider = () => (process.env.FILE_STORAGE_PROVIDER || "local").toLowerCase();
 const cloudRoot = () => process.env.CLOUDINARY_FOLDER || "college";
+
+// ---- Cloudflare R2 (S3-compatible) helpers ---------------------------------
+const r2Cfg = () => {
+  const { CLOUDFLARE_ACCOUNT_ID: account, R2_ACCESS_KEY_ID: accessKey, R2_SECRET_ACCESS_KEY: secretKey, R2_BUCKET: bucket } = process.env;
+  if (!account || !/^[a-f0-9]{32}$/i.test(account) || !accessKey || !secretKey || !bucket || !/^[a-z0-9][a-z0-9._-]{1,62}$/i.test(bucket)) {
+    throw new Error("Cloudflare R2 is not configured (CLOUDFLARE_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET are required).");
+  }
+  return { account, accessKey, secretKey, bucket, endpoint: `https://${account}.r2.cloudflarestorage.com` };
+};
+
+const awsEncode = (value) => encodeURIComponent(value).replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+const r2Path = (bucket, key) => `/${awsEncode(bucket)}/${key.split("/").map(awsEncode).join("/")}`;
+const hmac = (key, value, encoding) => crypto.createHmac("sha256", key).update(value).digest(encoding);
+const r2SigningKey = (secret, date) => hmac(hmac(hmac(hmac(`AWS4${secret}`, date), "auto"), "s3"), "aws4_request");
+const amzTime = (date = new Date()) => date.toISOString().replace(/[:-]|\.\d{3}/g, "");
+const r2ObjectKey = (folder, originalName) => {
+  const tenantId = requireTenantId();
+  const safeFolder = String(folder || "misc").replace(/[^a-z0-9_-]/gi, "-").slice(0, 60) || "misc";
+  const ext = path.extname(originalName).toLowerCase().replace(/[^.a-z0-9]/g, "").slice(0, 16);
+  return `${tenantId}/${safeFolder}/${crypto.randomBytes(16).toString("hex")}${ext}`;
+};
+
+async function r2Request(method, key, buffer, contentType) {
+  const cfg = r2Cfg();
+  const now = new Date();
+  const amzDate = amzTime(now);
+  const date = amzDate.slice(0, 8);
+  const uri = r2Path(cfg.bucket, key);
+  const body = buffer || Buffer.alloc(0);
+  const payloadHash = crypto.createHash("sha256").update(body).digest("hex");
+  const headers = { host: `${cfg.account}.r2.cloudflarestorage.com`, "x-amz-content-sha256": payloadHash, "x-amz-date": amzDate };
+  if (contentType) headers["content-type"] = contentType;
+  const signedHeaders = Object.keys(headers).sort().join(";");
+  const canonicalHeaders = Object.keys(headers).sort().map((name) => `${name}:${String(headers[name]).trim()}`).join("\n");
+  const canonical = [method, uri, "", canonicalHeaders, signedHeaders, payloadHash].join("\n");
+  const scope = `${date}/auto/s3/aws4_request`;
+  const toSign = `AWS4-HMAC-SHA256\n${amzDate}\n${scope}\n${crypto.createHash("sha256").update(canonical).digest("hex")}`;
+  const signature = hmac(r2SigningKey(cfg.secretKey, date), toSign, "hex");
+  const authorization = `AWS4-HMAC-SHA256 Credential=${cfg.accessKey}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
+  const response = await fetch(`${cfg.endpoint}${uri}`, {
+    method, headers: { ...headers, authorization },
+    ...(method === "PUT" ? { body, signal: AbortSignal.timeout(30000) } : { signal: AbortSignal.timeout(20000) }),
+  });
+  if (!response.ok) throw new Error(`Cloudflare R2 ${method.toLowerCase()} failed (${response.status})`);
+  return response;
+}
+
+function r2DownloadUrl(key, expiry) {
+  const cfg = r2Cfg();
+  const now = new Date();
+  const amzDate = amzTime(now);
+  const date = amzDate.slice(0, 8);
+  const scope = `${date}/auto/s3/aws4_request`;
+  const uri = r2Path(cfg.bucket, key);
+  const params = new URLSearchParams({
+    "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
+    "X-Amz-Credential": `${cfg.accessKey}/${scope}`,
+    "X-Amz-Date": amzDate,
+    "X-Amz-Expires": String(Math.max(1, Math.min(Number(expiry) - Math.floor(now.getTime() / 1000), 300))),
+    "X-Amz-SignedHeaders": "host",
+  });
+  const canonicalQuery = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${awsEncode(k)}=${awsEncode(v)}`).join("&");
+  const canonical = ["GET", uri, canonicalQuery, `host:${cfg.account}.r2.cloudflarestorage.com`, "host", "UNSIGNED-PAYLOAD"].join("\n");
+  const toSign = `AWS4-HMAC-SHA256\n${amzDate}\n${scope}\n${crypto.createHash("sha256").update(canonical).digest("hex")}`;
+  params.set("X-Amz-Signature", hmac(r2SigningKey(cfg.secretKey, date), toSign, "hex"));
+  return `${cfg.endpoint}${uri}?${[...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${awsEncode(k)}=${awsEncode(v)}`).join("&")}`;
+}
+
+const r2Upload = async (req, { buffer, originalName, mimeType, folder }) => {
+  const tenantId = requireTenantId();
+  const key = r2ObjectKey(folder, originalName);
+  await r2Request("PUT", key, buffer, mimeType);
+  const encoded = Buffer.from(key).toString("base64url");
+  return { url: `${publicBase(req)}/cloud-files/${tenantId}/r2/${encoded}`, publicId: key, resourceType: "r2", provider: "r2" };
+};
 
 // ---- Cloudinary helpers -----------------------------------------------------
 const cloudCfg = () => {
@@ -71,6 +147,17 @@ const cloudinaryUpload = async (req, { buffer, originalName, mimeType, folder })
 };
 
 function cloudFile(rel) {
+  const r2Parts = rel.split("/");
+  if (r2Parts[1] === "r2") {
+    const [tenant, , encoded, extra] = r2Parts;
+    if (extra !== undefined || !/^[a-f0-9]{24}$/.test(tenant) || !encoded || !/^[a-zA-Z0-9_-]{1,500}$/.test(encoded)) return null;
+    let key;
+    try { key = Buffer.from(encoded, "base64url").toString("utf8"); } catch { return null; }
+    if (Buffer.from(key).toString("base64url") !== encoded) return null;
+    const segments = key.split("/");
+    if (segments[0] !== tenant || segments.length !== 3 || !/^[a-z0-9_-]{1,60}$/i.test(segments[1]) || !/^[a-f0-9]{32}(?:\.[a-z0-9]{1,16})?$/.test(segments[2])) return null;
+    return { tenant, provider: "r2", key };
+  }
   const [tenant, resourceType, format, encoded, extra] = rel.split("/");
   if (extra !== undefined || !/^[a-f0-9]{24}$/.test(tenant) ||
     !["image", "raw"].includes(resourceType) || !format || !/^[a-z0-9-]{1,16}$/.test(format) ||
@@ -83,10 +170,11 @@ function cloudFile(rel) {
   if (owner !== tenant || !folder || !/^[a-z0-9_-]+$/i.test(folder) ||
     !/^[a-f0-9]{32}(?:\.[a-z0-9]{1,16})?$/.test(filename) ||
     parts.join("/") !== cloudRoot() || ((format === "-") !== (resourceType === "raw"))) return null;
-  return { tenant, resourceType, publicId, format };
+  return { tenant, provider: "cloudinary", resourceType, publicId, format };
 }
 
 function cloudDownloadUrl(file, expiry) {
+  if (file.provider === "r2") return r2DownloadUrl(file.key, expiry);
   const { cloud, key, secret } = cloudCfg();
   const timestamp = Math.floor(Date.now() / 1000);
   const params = { public_id: file.publicId, type: "authenticated", timestamp,
@@ -106,6 +194,11 @@ const cloudinaryDestroy = async ({ publicId, resourceType, type }) => {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !["ok", "not found"].includes(data.result)) throw new Error("Cloudinary did not confirm file deletion");
+  return true;
+};
+
+const r2Destroy = async (key) => {
+  await r2Request("DELETE", key);
   return true;
 };
 
@@ -141,6 +234,7 @@ const localStore = async (req, { buffer, originalName, folder }) => {
 /** Store a validated in-memory file. Returns { url, publicId, resourceType, provider }. */
 const storeFile = async (req, { buffer, originalName, mimeType, folder = "misc" }) => {
   if (provider() === "cloudinary") return cloudinaryUpload(req, { buffer, originalName, mimeType, folder });
+  if (provider() === "r2") return r2Upload(req, { buffer, originalName, mimeType, folder });
   return localStore(req, { buffer, originalName, folder });
 };
 
@@ -162,9 +256,11 @@ const deleteStoredFile = async (ref) => {
   }
   if (url?.includes("/cloud-files/")) {
     const file = cloudFile(url.split("/cloud-files/")[1].split("?")[0]);
-    if (!file) throw new Error("Stored Cloudinary reference is invalid");
+    if (!file) throw new Error("Stored cloud file reference is invalid");
+    if (file.provider === "r2") return r2Destroy(file.key);
     return cloudinaryDestroy({ ...file, type: "authenticated" });
   }
+  if (resourceType === "r2" && publicId) return r2Destroy(publicId);
   if (publicId && url && url.includes("res.cloudinary.com")) {
     return cloudinaryDestroy({ publicId, resourceType, type: "upload" });
   }
@@ -172,11 +268,12 @@ const deleteStoredFile = async (ref) => {
 };
 
 function validateStorageConfig() {
-  if (!["cloudinary", "local"].includes(provider())) throw new Error("Unsupported file storage provider");
+  if (!["cloudinary", "r2", "local"].includes(provider())) throw new Error("Unsupported file storage provider");
   if (provider() === "cloudinary") {
     cloudCfg();
     if (!/^[a-z0-9_-]{1,60}$/i.test(cloudRoot())) throw new Error("Invalid CLOUDINARY_FOLDER");
   }
+  if (provider() === "r2") r2Cfg();
 }
 
 module.exports = { cloudFile, cloudDownloadUrl, validateStorageConfig, storeFile, deleteStoredFile, signParams, resolveLocalUpload, UPLOAD_DIR };

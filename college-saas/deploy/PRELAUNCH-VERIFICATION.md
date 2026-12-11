@@ -37,7 +37,7 @@ Start with an agreed request budget and record API and database resource use fro
 | Razorpay | Test payment captured, webhook replay handled without duplication, and reconciliation to the ledger and PDF receipt. Check SaaS subscriptions separately where enabled. |
 | Notifications | Provider delivery in a controlled inbox or destination with the matching ERP event. |
 | Upload persistence | Authorized private file still opens after redeploy, an unsigned URL fails, and a different college cannot request access. |
-| Managed PostgreSQL recovery | Restore a staging backup into an isolated managed database. Verify all 31 migrations, representative counts and a staging login. Recover uploaded files separately. |
+| Managed PostgreSQL recovery | Restore a staging backup into an isolated managed database. Verify all Prisma migrations, representative counts and a staging login. Recover uploaded files separately. |
 | Production capacity | Hosted mixed-traffic load and longer-duration runs with error rates, endpoint latencies, CPU, memory and PostgreSQL connection use. |
 
 See [deployment setup](POSTGRESQL-CLOUDINARY.md) and [the hosted pilot](STAGING-PILOT.md). The local baseline did not use hosted accounts or real college data.

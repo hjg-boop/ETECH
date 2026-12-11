@@ -197,6 +197,89 @@ router.patch("/training/:id/roster/:enrollmentId", placement, handle(async (req,
   reply(res, "Training attendance recorded", {});
 }));
 
+const placementOutcomes = new Set(["seeking", "internship", "placed", "higher_studies", "entrepreneurship", "not_seeking"]);
+const outcomeInclude = { student: { select: { rollNumber: true, admissionYear: true, year: true, semester: true,
+  user: { select: { name: true, email: true } }, branch: { select: { code: true, name: true } } } } };
+function parseOutcome(body) {
+  const outcome = String(body.outcome || "");
+  if (!placementOutcomes.has(outcome)) throw fail(400, "Choose a valid placement or career outcome");
+  const graduationYear = Number(body.graduationYear);
+  if (!Number.isInteger(graduationYear) || graduationYear < 2000 || graduationYear > 2200) throw fail(400, "Choose a valid graduation year");
+  const annualPackage = body.annualPackage === "" || body.annualPackage == null ? null : Number(body.annualPackage);
+  if (annualPackage !== null && (!Number.isFinite(annualPackage) || annualPackage < 0 || annualPackage > 100000000)) throw fail(400, "Enter a valid annual package in INR");
+  return {
+    graduationYear, outcome,
+    organization: body.organization ? field(body.organization, "company or institution", 160) : null,
+    jobTitle: body.jobTitle ? field(body.jobTitle, "job title", 120) : null,
+    industry: body.industry ? field(body.industry, "industry", 100) : null,
+    annualPackage,
+    outcomeDate: body.outcomeDate ? day(body.outcomeDate, "outcome date") : null,
+    studyInstitution: body.studyInstitution ? field(body.studyInstitution, "higher-study institution", 160) : null,
+  };
+}
+
+router.get("/placement-outcomes/mine", authorize("student"), handle(async (req, res, tenantId) => {
+  const student = await prisma.student.findFirst({ where: { tenantId, userId: req.user.id }, select: { id: true } });
+  if (!student) throw fail(404, "Student profile not found");
+  const rows = await prisma.placementOutcome.findMany({ where: { tenantId, studentId: student.id }, orderBy: { graduationYear: "desc" } });
+  reply(res, "My placement outcomes", rows);
+}));
+
+router.put("/placement-outcomes/mine", authorize("student"), handle(async (req, res, tenantId) => {
+  const student = await prisma.student.findFirst({ where: { tenantId, userId: req.user.id }, select: { id: true } });
+  if (!student) throw fail(404, "Student profile not found");
+  const values = parseOutcome(req.body || {});
+  const row = await serializable(async (tx) => {
+    const saved = await tx.placementOutcome.upsert({ where: { tenantId_studentId_graduationYear: {
+      tenantId, studentId: student.id, graduationYear: values.graduationYear,
+    } }, create: { id: newId(), tenantId, studentId: student.id, ...values }, update: {
+      ...values, verifiedAt: null, verifiedById: null,
+    } });
+    await record(tx, req, "PlacementOutcome", saved.id, "Submitted own placement outcome");
+    return saved;
+  });
+  reply(res, "Placement outcome submitted for verification", row);
+}));
+
+router.get("/placement-outcomes", placement, handle(async (req, res, tenantId) => {
+  const year = req.query.graduationYear == null ? undefined : Number(req.query.graduationYear);
+  if (year !== undefined && (!Number.isInteger(year) || year < 2000 || year > 2200)) throw fail(400, "Choose a valid graduation year");
+  const outcome = req.query.outcome ? String(req.query.outcome) : undefined;
+  if (outcome && !placementOutcomes.has(outcome)) throw fail(400, "Choose a valid outcome filter");
+  const rows = await prisma.placementOutcome.findMany({ where: { tenantId, ...(year && { graduationYear: year }), ...(outcome && { outcome }) },
+    include: outcomeInclude, orderBy: [{ graduationYear: "desc" }, { updatedAt: "desc" }], ...page(req) });
+  const summary = await prisma.placementOutcome.groupBy({ by: ["outcome"], where: { tenantId, verifiedAt: { not: null }, ...(year && { graduationYear: year }) },
+    _count: { _all: true }, _avg: { annualPackage: true } });
+  reply(res, "Placement outcome records", { ...pageData(rows), summary });
+}));
+
+router.put("/placement-outcomes", placement, handle(async (req, res, tenantId) => {
+  const studentId = field(req.body?.studentId, "student", 24);
+  const student = await prisma.student.findFirst({ where: { tenantId, id: studentId }, select: { id: true } });
+  if (!student) throw fail(404, "Student not found in this college");
+  const values = parseOutcome(req.body || {});
+  const row = await serializable(async (tx) => {
+    const saved = await tx.placementOutcome.upsert({ where: { tenantId_studentId_graduationYear: {
+      tenantId, studentId, graduationYear: values.graduationYear,
+    } }, create: { id: newId(), tenantId, studentId, ...values }, update: { ...values, verifiedAt: null, verifiedById: null }, include: outcomeInclude });
+    await record(tx, req, "PlacementOutcome", saved.id, "Updated placement outcome");
+    return saved;
+  });
+  reply(res, "Placement outcome saved", row);
+}));
+
+router.patch("/placement-outcomes/:id/verify", placement, handle(async (req, res, tenantId) => {
+  const row = await serializable(async (tx) => {
+    const result = await tx.placementOutcome.updateMany({ where: { tenantId, id: req.params.id },
+      data: { verifiedAt: new Date(), verifiedById: req.user.id } });
+    if (!result.count) throw fail(404, "Placement outcome not found");
+    const saved = await tx.placementOutcome.findFirst({ where: { tenantId, id: req.params.id }, include: outcomeInclude });
+    await record(tx, req, "PlacementOutcome", req.params.id, "Verified placement outcome");
+    return saved;
+  });
+  reply(res, "Outcome verified", row);
+}));
+
 router.get("/placement-analytics", placement, handle(async (req, res, tenantId) => {
   const period = reportPeriod(req.query, Prisma.sql`a."createdAt"`);
   const rows = await prisma.$queryRaw`

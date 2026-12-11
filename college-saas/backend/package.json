@@ -25,7 +25,8 @@
     "test:postgres:fees": "node --test tests/postgres/feeContracts.test.js",
     "test:postgres:online": "node --test tests/postgres/onlineSettlement.test.js",
     "test:postgres:staging": "node --test tests/postgres/staging.integration.js",
-    "test:postgres:campus": "node --test tests/postgres/campus.integration.js"
+    "test:postgres:campus": "node --test tests/postgres/campus.integration.js",
+    "test:postgres:three-colleges": "node scripts/test-three-college-support.js"
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",

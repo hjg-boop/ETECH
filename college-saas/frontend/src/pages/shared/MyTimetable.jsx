@@ -42,6 +42,7 @@ export default function MyTimetable() {
       <header className="page-header"><div><h2>Weekly Timetable</h2><p>Your class schedule</p></div>
         {!!slots?.length && <button type="button" className="btn btn-secondary timetable-tools" onClick={() => window.print()}><WorkspaceIcon name="print" /> Print</button>}
       </header>
+      {!!slots?.length && <div className="timetable-print-heading"><h1>Weekly Timetable</h1><p>{slots[0]?.branch?.name || slots[0]?.branch?.code || "College"} · Year {slots[0]?.year} · Semester {slots[0]?.semester} · Section {slots[0]?.section}</p><small>Printed {new Date().toLocaleDateString("en-IN")}</small></div>}
       {error && <p className="form-error" role="alert">{error}</p>}
       {!slots && !error && <p role="status">Loading timetable…</p>}
       {slots?.length === 0 && <p className="card campus-panel">No timetable has been published yet.</p>}

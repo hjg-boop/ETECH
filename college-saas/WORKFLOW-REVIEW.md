@@ -1,6 +1,6 @@
 # College ERP workflow review
 
-Apply the 31 Prisma migrations before starting this checkpoint. Run `npm run db:migrate:deploy` from `backend/` with a disposable staging PostgreSQL URL.
+Apply the 34 Prisma migrations before starting this checkpoint. Run `npm run db:migrate:deploy` from `backend/` with a disposable staging PostgreSQL URL.
 
 | Workflow | Where to review | What to verify |
 | --- | --- | --- |

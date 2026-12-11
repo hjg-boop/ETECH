@@ -201,7 +201,7 @@ function PlacementAnalytics() {
     "Accepted jobs", "Package data", "Highest annual INR", "Average annual INR"];
   const data = rows.items.map((row) => [row.code, row.activeStudents, row.applicants, row.applications,
     row.selected, row.acceptedOffers, row.acceptedJobCount, row.reportedPackages, row.highestPackage ?? "—", row.averagePackage ?? "—"]);
-  return <section><h3>Placement outcomes by branch</h3>
+  return <section><h3>Placement pipeline by branch</h3>
     <p>Date filters apply to application dates. Package figures include accepted jobs with a reported annual package.</p>
     <FilterDates period={period} onUpdate={setPeriod} />
     {rows.status && <p role="status">{rows.status}</p>}
@@ -212,6 +212,59 @@ function PlacementAnalytics() {
     </tr></thead><tbody>{data.map(([branch, ...cells], index) => <tr key={rows.items[index].id}>
       <th scope="row">{branch}</th>{cells.map((value, i) => <td key={headers[i + 1]}>{value}</td>)}
     </tr>)}</tbody></table></div>
+  </section>;
+}
+
+const outcomeLabels = { seeking: "Seeking work", internship: "Internship", placed: "Placed", higher_studies: "Higher studies", entrepreneurship: "Entrepreneurship", not_seeking: "Not seeking" };
+function PlacementOutcomeRecords() {
+  const list = useData(`${base}/placement-outcomes`);
+  const summary = Object.fromEntries((list.summary || []).map((row) => [row.outcome, row]));
+  const verifiedCount = Object.values(summary).reduce((total, row) => total + row._count._all, 0);
+  const averagePackage = summary.placed?._avg.annualPackage;
+  const headers = ["Graduate year", "Roll number", "Student", "Department", "Outcome", "Organization", "Role", "Industry", "Annual package INR", "Verified"];
+  const data = list.items.map((row) => [row.graduationYear, row.student.rollNumber, row.student.user.name, row.student.branch.code,
+    outcomeLabels[row.outcome] || row.outcome, row.organization || "", row.jobTitle || "", row.industry || "", row.annualPackage || "", row.verifiedAt ? "Yes" : "No"]);
+  return <section><h3>Graduate placement outcomes</h3>
+    <p>Students can report their job, internship, higher-study, or other career outcome. Verify each report before using it in college placement reports.</p>
+    <div className="campus-kpis" aria-label="Verified graduate outcomes">
+      {[["Verified outcomes", verifiedCount], ["Placed", summary.placed?._count._all || 0], ["Internships", summary.internship?._count._all || 0],
+        ["Higher studies", summary.higher_studies?._count._all || 0], ["Average annual package", averagePackage == null ? "—" : `₹${Number(averagePackage).toLocaleString("en-IN")}`]].map(([name, value]) =>
+        <div className="card campus-kpi" key={name}><div><span>{name}</span><strong>{value}</strong></div></div>)}
+    </div>
+    <button type="button" className="btn btn-secondary" disabled={!data.length} onClick={() => exportCsv("graduate-placement-outcomes.csv", headers, data)}>Download CSV</button>
+    {list.status && <p role="status">{list.status}</p>}
+    <Rows data={list}>{(row) => <article className="campus-row" key={row.id}>
+      <strong>{row.student.user.name} · {row.student.rollNumber}</strong><p>{row.student.branch.code} · Graduation year {row.graduationYear} · {outcomeLabels[row.outcome] || row.outcome}</p>
+      {(row.organization || row.studyInstitution) && <p>{row.organization || row.studyInstitution}{row.jobTitle ? ` · ${row.jobTitle}` : ""}{row.industry ? ` · ${row.industry}` : ""}</p>}
+      {row.annualPackage != null && <p>Annual package ₹{Number(row.annualPackage).toLocaleString("en-IN")}</p>}
+      <p>{row.verifiedAt ? `Verified ${date(row.verifiedAt)}` : "Awaiting verification"}</p>
+      {!row.verifiedAt && <button className="btn btn-primary" disabled={list.busy} onClick={() => list.change("patch", `${base}/placement-outcomes/${row.id}/verify`, {})}>Verify outcome</button>}
+    </article>}</Rows>
+  </section>;
+}
+
+function MyPlacementOutcome() {
+  const path = `${base}/placement-outcomes/mine`;
+  const list = useData(path);
+  return <section><h3>Share your career outcome</h3>
+    <p>Tell the placement office about your job, internship, higher studies, or current plans. The college will verify your submission.</p>
+    <form onSubmit={(event) => {
+      const data = fields(event);
+      list.change("put", path, { ...data, graduationYear: Number(data.graduationYear), annualPackage: data.annualPackage ? Number(data.annualPackage) : null });
+    }}>
+      <Text name="graduationYear" label="Graduation year" type="number" min={2000} max={2200} />
+      <label>Current outcome<select name="outcome" defaultValue="seeking">{Object.entries(outcomeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      <Text name="organization" label="Company or institution" maxLength={160} required={false} />
+      <Text name="jobTitle" label="Job title" maxLength={120} required={false} />
+      <Text name="industry" label="Industry" maxLength={100} required={false} />
+      <Text name="annualPackage" label="Annual package in INR" type="number" min={0} step="0.01" required={false} />
+      <Text name="outcomeDate" label="Joining / outcome date" type="date" required={false} />
+      <Text name="studyInstitution" label="Higher-study institution" maxLength={160} required={false} />
+      <Submit data={list}>Submit for verification</Submit>
+    </form>
+    <Rows data={list}>{(row) => <article className="campus-row" key={row.id}>
+      <strong>{row.graduationYear} · {outcomeLabels[row.outcome] || row.outcome}</strong><p>{row.verifiedAt ? "Verified by the placement office" : "Submitted · awaiting placement-office verification"}</p>
+    </article>}</Rows>
   </section>;
 }
 
@@ -456,8 +509,8 @@ function PolicyYear({ year }) {
 const sections = {
   "exam-office": ["Exam registration and revaluation", <><Registrations /><Revaluations /></>],
   "exam-student": ["Exam registration and revaluation", <><Registrations learner /><Revaluations learner /></>],
-  "placement-office": ["Placement training and analytics", <><Training /><PlacementAnalytics /></>],
-  "placement-student": ["Placement training", <Training learner />],
+  "placement-office": ["Placement outcomes and training", <><Training /><PlacementAnalytics /><PlacementOutcomeRecords /></>],
+  "placement-student": ["Placement training and career outcomes", <><Training learner /><MyPlacementOutcome /></>],
   "maintenance": ["Maintenance scheduling", <MaintenanceSchedule />],
   "leave-office": ["Leave Policies", <><AnnualLeavePolicies /><LeaveCalendar /><LeadershipRequests workspace="hr" kind="leave" /></>],
   "shift-office": ["Staff scheduling", <ShiftRoster />],

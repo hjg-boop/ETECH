@@ -41,8 +41,13 @@ api.interceptors.response.use(
 );
 
 // Helper to pull a friendly message out of an API error
-export const apiErrorMessage = (err) =>
-  err?.response?.data?.message || err?.message || "Something went wrong. Please try again.";
+export const apiErrorMessage = (err) => {
+  if (err?.response?.data?.message) return err.response.data.message;
+  if (err?.code === "ERR_NETWORK" || (err?.request && !err?.response)) {
+    return "Cannot reach the ERP API. Check that your device is online and that VITE_API_URL points to your running Render API.";
+  }
+  return err?.message || "Something went wrong. Please try again.";
+};
 
 // Receipts need the login header, so a plain <a href> can't open them. Fetch the
 // PDF and show it in a new tab - the browser's PDF viewer has Print and Download.

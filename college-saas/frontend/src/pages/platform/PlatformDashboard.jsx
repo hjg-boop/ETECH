@@ -28,6 +28,14 @@ const PlatformDashboard = () => {
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
   const [audit, setAudit] = useState([]);
+  const [supportTickets, setSupportTickets] = useState([]);
+  const [supportFilter, setSupportFilter] = useState("open");
+  const [supportSelected, setSupportSelected] = useState(null);
+  const [supportReply, setSupportReply] = useState("");
+  const [leads, setLeads] = useState([]);
+  const [leadFilter, setLeadFilter] = useState("new");
+  const [leadSelected, setLeadSelected] = useState(null);
+  const [leadDraft, setLeadDraft] = useState({ stage: "new", internalNotes: "", nextFollowUpAt: "" });
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [notice, setNotice] = useState(null); // {type, text}
@@ -45,14 +53,20 @@ const PlatformDashboard = () => {
 
   const load = useCallback(async () => {
     try {
-      const [s, t, a] = await Promise.all([
+      const [s, t, a, support, leadQueue] = await Promise.all([
         platformApi.get("/platform/stats"),
         platformApi.get("/platform/tenants", { params: { q, status } }),
         platformApi.get("/platform/audit"),
+        platformApi.get("/platform/support", { params: { status: supportFilter, limit: 100 } }),
+        platformApi.get("/platform/leads", { params: { stage: leadFilter, limit: 100 } }),
       ]);
       setStats(s.data.data); setRows(t.data.data.tenants); setTotal(t.data.data.total); setAudit(a.data.data.items);
+      setSupportTickets(support.data.data.items);
+      if (supportSelected && !support.data.data.items.some((item) => item.id === supportSelected.id)) setSupportSelected(null);
+      setLeads(leadQueue.data.data.items);
+      if (leadSelected && !leadQueue.data.data.items.some((item) => item.id === leadSelected.id)) setLeadSelected(null);
     } catch (err) { onErr(err); }
-  }, [q, status]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q, status, supportFilter, leadFilter]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (authed) load(); }, [load, authed]);
 
   const run = async (t, fn, okText) => {
@@ -101,6 +115,38 @@ const PlatformDashboard = () => {
     } catch (err) { onErr(err); } finally { setBusyId(""); }
   };
   const openLimits = (t) => { const o = t.limitOverrides || {}; setLim({ students: o.students ?? "", faculty: o.faculty ?? "", messages: o.messages ?? "" }); setLimFor(t); };
+  const openSupportTicket = async (ticket) => {
+    try { const res = await platformApi.get(`/platform/support/${ticket.id}`); setSupportSelected(res.data.data); }
+    catch (err) { onErr(err); }
+  };
+  const sendSupportReply = async (event) => {
+    event.preventDefault(); if (!supportSelected || !supportReply.trim()) return;
+    try {
+      await platformApi.post(`/platform/support/${supportSelected.id}/messages`, { body: supportReply });
+      setSupportReply(""); await openSupportTicket(supportSelected); await load();
+      setNotice({ type: "ok", text: "Reply sent to the college admin" });
+    } catch (err) { onErr(err); }
+  };
+  const setSupportState = async (action) => {
+    if (!supportSelected) return;
+    try {
+      await platformApi.patch(`/platform/support/${supportSelected.id}`, { action });
+      await load(); await openSupportTicket(supportSelected);
+      setNotice({ type: "ok", text: `Support request ${action === "resolve" ? "resolved" : "reopened"}` });
+    } catch (err) { onErr(err); }
+  };
+  const selectLead = (lead) => {
+    setLeadSelected(lead);
+    setLeadDraft({ stage: lead.stage, internalNotes: lead.internalNotes || "", nextFollowUpAt: lead.nextFollowUpAt ? new Date(lead.nextFollowUpAt).toISOString().slice(0, 16) : "" });
+  };
+  const saveLead = async (event) => {
+    event.preventDefault(); if (!leadSelected) return;
+    try {
+      const body = { ...leadDraft, nextFollowUpAt: leadDraft.nextFollowUpAt ? new Date(leadDraft.nextFollowUpAt).toISOString() : null };
+      const response = await platformApi.patch(`/platform/leads/${leadSelected.id}`, body);
+      selectLead(response.data.data); await load(); setNotice({ type: "ok", text: "Demo request updated" });
+    } catch (err) { onErr(err); }
+  };
   const submitLimits = async (e) => {
     e.preventDefault();
     const body = Object.fromEntries(["students", "faculty", "messages"].map((k) => [k, lim[k] === "" ? null : Number(lim[k])]));
@@ -119,6 +165,8 @@ const PlatformDashboard = () => {
           <div><div className="brand-name">{import.meta.env.VITE_PLATFORM_NAME || "Campus Cloud"}</div><div className="brand-role">SaaS owner</div></div>
         </div>
         <nav><a className="sidebar-link" href="#platform-colleges"><WorkspaceIcon name="users" /> Colleges</a>
+          <a className="sidebar-link" href="#platform-leads"><WorkspaceIcon name="calendar" /> Demo requests</a>
+          <a className="sidebar-link" href="#platform-support"><WorkspaceIcon name="message" /> Support inbox</a>
           <a className="sidebar-link" href="#platform-activity"><WorkspaceIcon name="history" /> Recent actions</a></nav>
       </aside>
       <div className="dashboard-main">
@@ -251,6 +299,67 @@ const PlatformDashboard = () => {
         </table>
         {audit.length === 0 && <div className="empty-state">No actions yet.</div>}
       </div>
+
+      <section id="platform-leads" style={{ marginTop: 30 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+          <div><h3 style={{ marginBottom: 4 }}>College onboarding &amp; demo requests</h3><p style={{ marginTop: 0, opacity: .72 }}>Track enquiries from first contact through demo, trial and conversion.</p></div>
+          <select aria-label="Filter demo requests" value={leadFilter} onChange={(e) => setLeadFilter(e.target.value)}>
+            <option value="new">New</option><option value="contacted">Contacted</option><option value="demo_scheduled">Demo scheduled</option><option value="trial_started">Trial started</option><option value="converted">Converted</option><option value="closed">Closed</option><option value="">All requests</option>
+          </select>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(260px, .8fr) minmax(340px, 1.4fr)", gap: 14, alignItems: "start" }}>
+          <div className="table-wrap" style={{ maxHeight: 480, overflow: "auto" }}>
+            {leads.length ? leads.map((lead) => <button key={lead.id} className="card" onClick={() => selectLead(lead)} style={{ display: "block", width: "100%", textAlign: "left", padding: 14, marginBottom: 8, border: leadSelected?.id === lead.id ? "2px solid #0d8b7e" : undefined, cursor: "pointer" }}>
+              <strong>{lead.collegeName}</strong><div style={{ fontSize: 13, marginTop: 5 }}>{lead.contactName} · {lead.email}</div><small>{lead.interest} · received {new Date(lead.createdAt).toLocaleDateString()}</small>
+            </button>) : <div className="empty-state">No requests in this stage.</div>}
+          </div>
+          <div className="card" style={{ padding: 18, minHeight: 230 }}>
+            {!leadSelected ? <><h4 style={{ marginTop: 0 }}>Request details</h4><p>Select an enquiry to manage follow-up.</p></> : <>
+              <h4 style={{ marginTop: 0 }}>{leadSelected.collegeName}</h4>
+              <p><strong>{leadSelected.contactName}</strong><br /><a href={`mailto:${leadSelected.email}`}>{leadSelected.email}</a>{leadSelected.phone && <><br /><a href={`tel:${leadSelected.phone}`}>{leadSelected.phone}</a></>}</p>
+              {leadSelected.message && <blockquote style={{ margin: "12px 0", padding: 12, borderLeft: "3px solid #0d8b7e", background: "rgba(128,128,128,.08)" }}>{leadSelected.message}</blockquote>}
+              <form onSubmit={saveLead} style={{ display: "grid", gap: 10 }}>
+                <label>Pipeline stage<select value={leadDraft.stage} onChange={(e) => setLeadDraft({ ...leadDraft, stage: e.target.value })}><option value="new">New</option><option value="contacted">Contacted</option><option value="demo_scheduled">Demo scheduled</option><option value="trial_started">Trial started</option><option value="converted">Converted</option><option value="closed">Closed</option></select></label>
+                <label>Next follow-up<input type="datetime-local" value={leadDraft.nextFollowUpAt} onChange={(e) => setLeadDraft({ ...leadDraft, nextFollowUpAt: e.target.value })} /></label>
+                <label>Private internal notes<textarea rows={3} maxLength={2000} value={leadDraft.internalNotes} onChange={(e) => setLeadDraft({ ...leadDraft, internalNotes: e.target.value })} /></label>
+                <button className="btn btn-primary">Save follow-up</button>
+              </form>
+            </>}
+          </div>
+        </div>
+      </section>
+
+      <section id="platform-support" style={{ marginTop: 30 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+          <div><h3 style={{ marginBottom: 4 }}>College support inbox</h3><p style={{ marginTop: 0, opacity: .72 }}>Only the request and messages shared by the college appear here.</p></div>
+          <select aria-label="Filter support requests" value={supportFilter} onChange={(e) => setSupportFilter(e.target.value)}>
+            <option value="open">Waiting for support</option><option value="waiting_college">Waiting for college</option><option value="resolved">Resolved</option>
+          </select>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(260px, .8fr) minmax(340px, 1.4fr)", gap: 14, alignItems: "start" }}>
+          <div className="table-wrap" style={{ maxHeight: 510, overflow: "auto" }}>
+            {supportTickets.length ? supportTickets.map((ticket) => <button key={ticket.id} className="card" onClick={() => openSupportTicket(ticket)} style={{ display: "block", width: "100%", textAlign: "left", padding: 14, marginBottom: 8, border: supportSelected?.id === ticket.id ? "2px solid #0d8b7e" : undefined, cursor: "pointer" }}>
+              <strong>{ticket.subject}</strong><div style={{ fontSize: 13, marginTop: 5 }}>{ticket.tenant.name} · {ticket.tenant.slug}</div>
+              <small>{ticket.category} · {ticket.requester.name} · {new Date(ticket.updatedAt).toLocaleString()}</small>
+            </button>) : <div className="empty-state">No requests in this queue.</div>}
+          </div>
+          <div className="card" style={{ padding: 18, minHeight: 230 }}>
+            {!supportSelected ? <><h4 style={{ marginTop: 0 }}>Request conversation</h4><p>Select a college request to review and respond.</p></> : <>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                <div><strong>{supportSelected.subject}</strong><div style={{ fontSize: 13, marginTop: 4 }}>{supportSelected.tenant.name} · {supportSelected.tenant.slug} · {supportSelected.requester.name}</div></div>
+                {supportSelected.status === "resolved" ? <button className="btn btn-secondary btn-sm" onClick={() => setSupportState("reopen")}>Reopen</button> : <button className="btn btn-secondary btn-sm" onClick={() => setSupportState("resolve")}>Resolve</button>}
+              </div>
+              <div style={{ display: "grid", gap: 10, margin: "16px 0", maxHeight: 360, overflowY: "auto" }}>
+                {supportSelected.messages.map((item) => <article key={item.id} style={{ padding: 12, borderRadius: 10, background: item.authorType === "platform" ? "rgba(13,139,126,.10)" : "rgba(128,128,128,.08)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}><strong>{item.authorType === "platform" ? "Campus Cloud Support" : item.authorName}</strong><small>{new Date(item.createdAt).toLocaleString()}</small></div>
+                  <p style={{ whiteSpace: "pre-wrap", marginBottom: 0 }}>{item.body}</p>
+                </article>)}
+              </div>
+              {supportSelected.status !== "resolved" && <form onSubmit={sendSupportReply} style={{ display: "grid", gap: 8 }}><textarea aria-label="Support reply" required minLength={2} maxLength={4000} rows={3} value={supportReply} onChange={(e) => setSupportReply(e.target.value)} /><button className="btn btn-primary" disabled={!supportReply.trim()}>Send reply</button></form>}
+            </>}
+          </div>
+        </div>
+      </section>
       </main>
       </div>
     </div>

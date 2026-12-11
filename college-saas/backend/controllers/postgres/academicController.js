@@ -161,10 +161,20 @@ const getMySubjects = asyncHandler(async (req, res) => {
   const tenantId = tenantOf(req); const faculty = await prisma.faculty.findFirst({ where: { tenantId, userId: String(req.user.id) } });
   if (!faculty) return res.json({ success: true, message: 'No faculty profile', data: [] });
   const assignments = await prisma.facultyAssignment.findMany({ where: { tenantId, facultyId: faculty.id }, include: assignmentInclude, orderBy: { createdAt: 'desc' } });
+  const timetable = await prisma.timetableSlot.findMany({ where: { tenantId, facultyId: faculty.id }, include: { subject: { include: subjectInclude }, branch: true }, orderBy: [{ year: 'asc' }, { section: 'asc' }, { semester: 'asc' }, { subject: { subjectName: 'asc' } }] });
   const seen = new Set(); const subjects = [];
-  for (const a of assignments) if (a.subject && !seen.has(a.subject.id)) { seen.add(a.subject.id); subjects.push(subjectShape(a.subject)); }
+  const appendClass = (subject, cls) => {
+    if (!subject) return;
+    const key = `${subject.id}:${cls.branchId}:${cls.year}:${cls.semester}:${cls.section || '*'}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    subjects.push({ ...subjectShape(subject), classKey: key, classBranchId: cls.branchId, classYear: Number(cls.year), classSemester: Number(cls.semester), classSection: cls.section || '' });
+  };
+  for (const a of assignments) appendClass(a.subject, { branchId: a.branchId, year: a.year, semester: a.semester, section: a.section });
+  for (const slot of timetable) appendClass(slot.subject, { branchId: slot.branchId, year: slot.year, semester: slot.semester, section: slot.section });
   const fallback = await prisma.subject.findMany({ where: { tenantId, facultyId: faculty.id }, include: subjectInclude });
-  for (const s of fallback) if (!seen.has(s.id)) subjects.push(subjectShape(s));
+  const exactSubjectIds = new Set([...assignments, ...timetable].map((row) => row.subjectId));
+  for (const subject of fallback) if (!exactSubjectIds.has(subject.id)) appendClass(subject, { branchId: subject.branchId, year: subject.year, semester: subject.semester, section: '' });
   res.json({ success: true, message: 'Subjects fetched', data: subjects });
 });
 const createSubject = asyncHandler(async (req, res) => {

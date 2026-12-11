@@ -1,7 +1,6 @@
 import React, { useRef, useState } from "react";
 import api, { apiErrorMessage } from "../services/api";
 
-const base = "/staff-access/staff";
 function download(blob, name) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -16,7 +15,9 @@ const csvCell = (value) => {
   return '"' + safe.replaceAll('"', '""') + '"';
 };
 
-export default function StaffBulkImport({ onImported }) {
+export default function StaffBulkImport({ onImported, mode = "staff" }) {
+  const facultyOnly = mode === "faculty";
+  const base = facultyOnly ? "/staff-access/faculty" : "/staff-access/staff";
   const [file, setFile] = useState(null);
   const [report, setReport] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -28,7 +29,7 @@ export default function StaffBulkImport({ onImported }) {
     setError("");
     try {
       const { data } = await api.get(`${base}/template/${format}`, { responseType: "blob" });
-      download(data, `staff-account-import.${format}`);
+      download(data, `${facultyOnly ? "teacher-import" : "staff-account-import"}.${format}`);
     } catch (failure) { setError(apiErrorMessage(failure)); }
   }
 
@@ -58,15 +59,17 @@ export default function StaffBulkImport({ onImported }) {
   }
 
   return <details className="card card-pad staff-create">
-    <summary>Import staff accounts</summary>
-    <p>Import up to 100 faculty, HOD, staff, and accountant accounts. Enter department codes for faculty and HOD, and employee IDs for faculty.</p>
+    <summary>{facultyOnly ? "Bulk upload teachers" : "Import staff accounts"}</summary>
+    <p>{facultyOnly
+      ? "Import up to 100 teachers into this college. Each teacher is assigned the faculty role. Required: name, email, temporary password (10+ characters), department code, and employee ID."
+      : "Import up to 100 faculty, HOD, staff, and accountant accounts. Enter department codes for faculty and HOD, and employee IDs for faculty."}</p>
     <p>Use a unique temporary password for each account. Share it privately with the employee.</p>
     <div className="campus-actions">
       <button type="button" className="btn btn-secondary" onClick={() => template("xlsx")}>Excel template</button>
       <button type="button" className="btn btn-secondary" onClick={() => template("csv")}>CSV template</button>
     </div>
     <form onSubmit={(event) => { event.preventDefault(); upload("preview"); }}>
-      <div className="field"><label htmlFor="staff-import-sheet">Staff spreadsheet</label>
+      <div className="field"><label htmlFor="staff-import-sheet">{facultyOnly ? "Teacher spreadsheet" : "Staff spreadsheet"}</label>
         <input id="staff-import-sheet" ref={input} type="file" accept=".csv,.xls,.xlsx" required disabled={busy} onChange={(event) => {
           setFile(event.target.files[0] || null);
           setDone(false);
@@ -79,7 +82,7 @@ export default function StaffBulkImport({ onImported }) {
     {busy && <p role="status">Processing spreadsheet…</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
     {report && <>
-      <p role="status">{done ? `${report.imported} accounts created` : `${report.valid} rows ready`} · {report.rows.length - report.valid} rows need attention</p>
+      <p role="status">{done ? `${report.imported} ${facultyOnly ? "teachers" : "accounts"} created` : `${report.valid} rows ready`} · {report.rows.length - report.valid} rows need attention</p>
       {!done && report.valid > 0 && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => upload("import")}>Import valid rows</button>}
       {report.rows.some((row) => row.error) && <button type="button" className="btn btn-secondary" onClick={exportErrors}>Download error report</button>}
       <details><summary>View row results</summary>
