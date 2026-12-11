@@ -3,6 +3,7 @@ const asyncHandler = require('express-async-handler');
 const prisma = require('../../services/db/prisma');
 const { buildReceiptPdf } = require('../../utils/receiptPdf');
 const { money, validateCategory, validatePaymentMode, id, receiptNumber, number, summarizeAccount } = require('../../services/fees/feeRules');
+const { serializable } = require("../../services/postgres/operations");
 
 const tenantIdOf = req => String(req.tenant?._id || req.tenant?.id || '');
 const fail = (res, status, message) => { res.status(status); throw new Error(message); };
@@ -119,16 +120,88 @@ const deleteFeeHead = asyncHandler(async (req, res) => {
 
 // Student fee accounts ------------------------------------------------------
 const listStudentFees = asyncHandler(async (req, res) => {
-  const tenantId = tenantIdOf(req); const academicYear = await yearOf(req);
-  const page = Math.max(1, Number(req.query.page) || 1); const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
-  const search = String(req.query.search || '').trim(); const where = { tenantId, ...(search ? { OR: [ { rollNumber: { contains: search, mode: 'insensitive' } }, { user: { name: { contains: search, mode: 'insensitive' } } }, { user: { email: { contains: search, mode: 'insensitive' } } } ] } : {}) };
-  const [students, total] = await prisma.$transaction([prisma.student.findMany({ where, include: { user: { select: { name: true, email: true, phone: true } }, branch: { select: { name: true, code: true } } }, orderBy: { rollNumber: 'asc' }, skip: (page - 1) * limit, take: limit }), prisma.student.count({ where })]);
-  for (let offset = 0; offset < students.length; offset += 10) {
-    await Promise.all(students.slice(offset, offset + 10).map((student) => ensureFeeAccount(tenantId, student.id, academicYear, req.user.id)));
+  const tenantId = tenantIdOf(req);
+  const academicYear = await yearOf(req);
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
+  const search = String(req.query.search || '').trim();
+
+  const where = {
+    tenantId,
+    ...(search
+      ? {
+          OR: [
+            { rollNumber: { contains: search, mode: 'insensitive' } },
+            { user: { name: { contains: search, mode: 'insensitive' } } },
+            { user: { email: { contains: search, mode: 'insensitive' } } },
+          ],
+        }
+      : {}),
+  };
+
+  const [students, total] = await prisma.$transaction([
+    prisma.student.findMany({
+      where,
+      include: {
+        user: { select: { name: true, email: true, phone: true } },
+        branch: { select: { name: true, code: true } },
+      },
+      orderBy: { rollNumber: 'asc' },
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+    prisma.student.count({ where }),
+  ]);
+
+  // ఒక్కో account‌ను వరుసగా సిద్ధం చేయడం వల్ల concurrent write conflicts తగ్గుతాయి.
+  for (const student of students) {
+    await ensureFeeAccount(
+      tenantId,
+      student.id,
+      academicYear,
+      req.user.id
+    );
   }
-  const hydrated = await prisma.student.findMany({ where: { tenantId, id: { in: students.map((student) => student.id) } }, include: { user: { select: { name: true, email: true, phone: true } }, branch: { select: { name: true, code: true } }, feeAccounts: { where: { academicYear }, include: accountInclude } }, orderBy: { rollNumber: 'asc' } });
-  const rows = hydrated.map(s => { const account = s.feeAccounts[0] || null; delete s.feeAccounts; return { student: { ...s, _id: s.id }, account: account ? summarizeAccount({ ...account, _id: account.id }) : null }; });
-  res.json({ success: true, message: 'Student fees fetched', data: { rows, total, page, pages: Math.ceil(total / limit), academicYear } });
+
+  const hydrated = await prisma.student.findMany({
+    where: {
+      tenantId,
+      id: { in: students.map((student) => student.id) },
+    },
+    include: {
+      user: { select: { name: true, email: true, phone: true } },
+      branch: { select: { name: true, code: true } },
+      feeAccounts: {
+        where: { academicYear },
+        include: accountInclude,
+      },
+    },
+    orderBy: { rollNumber: 'asc' },
+  });
+
+  const rows = hydrated.map((student) => {
+    const account = student.feeAccounts[0] || null;
+    delete student.feeAccounts;
+
+    return {
+      student: { ...student, _id: student.id },
+      account: account
+        ? summarizeAccount({ ...account, _id: account.id })
+        : null,
+    };
+  });
+
+  res.json({
+    success: true,
+    message: 'Student fees fetched',
+    data: {
+      rows,
+      total,
+      page,
+      pages: Math.ceil(total / limit),
+      academicYear,
+    },
+  });
 });
 const getStudentAccount = asyncHandler(async (req, res) => {
   const tenantId = tenantIdOf(req); const studentId = String(req.params.studentId); const academicYear = await yearOf(req);
