@@ -1254,12 +1254,16 @@ model AdmissionEnquiry {
   isParent  Boolean  @default(false)
   status    String   @default("new")
   notes     String?
+  followUpAt DateTime?
+  lastContactAt DateTime?
+  assignedToId String? @db.VarChar(24)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, status, createdAt])
   @@index([tenantId, phone, createdAt])
+  @@index([tenantId, followUpAt])
   @@map("admission_enquiries")
 }
 
@@ -2108,4 +2112,328 @@ model AcademicDuty {
   @@index([tenantId, facultyId, endedAt])
   @@index([tenantId, studentId, endedAt])
   @@map("academic_duties")
+}
+
+model CampusBudget {
+  id             String   @id @db.VarChar(24)
+  tenantId       String   @db.VarChar(24)
+  fiscalYear     String
+  title          String
+  department     String?
+  approvedAmount Decimal  @db.Decimal(12, 2)
+  status         String   @default("draft")
+  createdById    String   @db.VarChar(24)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  entries        CampusBudgetEntry[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, fiscalYear, status])
+  @@map("campus_budgets")
+}
+
+model CampusBudgetEntry {
+  id          String       @id @db.VarChar(24)
+  tenantId    String       @db.VarChar(24)
+  budgetId    String       @db.VarChar(24)
+  category    String
+  description String
+  amount      Decimal      @db.Decimal(12, 2)
+  spentOn     DateTime     @db.Date
+  enteredById String       @db.VarChar(24)
+  createdAt   DateTime     @default(now())
+  budget      CampusBudget @relation(fields: [tenantId, budgetId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, budgetId, spentOn])
+  @@map("campus_budget_entries")
+}
+
+model CanteenProduct {
+  id        String   @id @db.VarChar(24)
+  tenantId  String   @db.VarChar(24)
+  name      String
+  category  String
+  price     Decimal  @db.Decimal(10, 2)
+  available Boolean  @default(true)
+  stock     Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, id])
+  @@index([tenantId, available, category])
+  @@map("canteen_products")
+}
+
+model CanteenOrder {
+  id          String   @id @db.VarChar(24)
+  tenantId    String   @db.VarChar(24)
+  studentId   String?  @db.VarChar(24)
+  orderNumber String
+  items       Json
+  total       Decimal  @db.Decimal(10, 2)
+  status      String   @default("placed")
+  paymentMode String   @default("counter")
+  createdById String   @db.VarChar(24)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, orderNumber])
+  @@index([tenantId, status, createdAt])
+  @@map("canteen_orders")
+}
+
+model CampusDevice {
+  id           String   @id @db.VarChar(24)
+  tenantId     String   @db.VarChar(24)
+  deviceCode   String   @unique
+  name         String
+  kind         String
+  tokenHash    String
+  active       Boolean  @default(true)
+  lastSeenAt   DateTime?
+  createdById  String   @db.VarChar(24)
+  createdAt    DateTime @default(now())
+  events       CampusDeviceEvent[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, active])
+  @@map("campus_devices")
+}
+
+model CampusDeviceEvent {
+  id            String      @id @db.VarChar(24)
+  tenantId      String      @db.VarChar(24)
+  deviceId      String      @db.VarChar(24)
+  externalId    String
+  identifier    String
+  studentId     String?     @db.VarChar(24)
+  eventType     String
+  occurredAt    DateTime
+  outcome       String      @default("recorded")
+  createdAt     DateTime    @default(now())
+  device        CampusDevice @relation(fields: [tenantId, deviceId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, deviceId, externalId])
+  @@index([tenantId, occurredAt])
+  @@map("campus_device_events")
+}
+
+model CampusInventoryItem {
+  id           String   @id @db.VarChar(24)
+  tenantId     String   @db.VarChar(24)
+  sku          String
+  name         String
+  category     String
+  unit         String   @default("unit")
+  quantity     Int      @default(0)
+  reorderLevel Int      @default(0)
+  unitCost     Decimal  @default(0) @db.Decimal(12, 2)
+  updatedAt    DateTime @updatedAt
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, sku])
+  @@index([tenantId, category])
+  @@map("campus_inventory_items")
+}
+
+model CampusPurchaseOrder {
+  id          String   @id @db.VarChar(24)
+  tenantId    String   @db.VarChar(24)
+  orderNumber String
+  supplier    String
+  lines       Json
+  total       Decimal  @db.Decimal(12, 2)
+  status      String   @default("draft")
+  orderedAt   DateTime @default(now())
+  receivedAt  DateTime?
+  createdById String   @db.VarChar(24)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, orderNumber])
+  @@index([tenantId, status, orderedAt])
+  @@map("campus_purchase_orders")
+}
+
+model CampusLedgerEntry {
+  id            String    @id @db.VarChar(24)
+  tenantId      String    @db.VarChar(24)
+  entryNumber   String
+  account       String
+  direction     String
+  category      String
+  memo          String
+  reference     String?
+  amount        Decimal   @db.Decimal(12, 2)
+  occurredAt    DateTime  @db.Date
+  reconciledAt  DateTime?
+  createdById   String    @db.VarChar(24)
+  createdAt     DateTime  @default(now())
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, entryNumber])
+  @@index([tenantId, occurredAt, direction])
+  @@index([tenantId, reconciledAt])
+  @@map("campus_ledger_entries")
+}
+
+model CampusEvent {
+  id          String   @id @db.VarChar(24)
+  tenantId    String   @db.VarChar(24)
+  title       String
+  details     String?
+  location    String
+  startsAt    DateTime
+  endsAt      DateTime
+  capacity    Int?
+  published   Boolean  @default(false)
+  createdById String   @db.VarChar(24)
+  createdAt   DateTime @default(now())
+  registrations CampusEventRegistration[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, published, startsAt])
+  @@map("campus_events")
+}
+
+model CampusEventRegistration {
+  id        String     @id @db.VarChar(24)
+  tenantId  String     @db.VarChar(24)
+  eventId   String     @db.VarChar(24)
+  userId    String     @db.VarChar(24)
+  createdAt DateTime   @default(now())
+  event     CampusEvent @relation(fields: [tenantId, eventId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, eventId, userId])
+  @@index([tenantId, userId, createdAt])
+  @@map("campus_event_registrations")
+}
+
+model FeedbackSurvey {
+  id          String   @id @db.VarChar(24)
+  tenantId    String   @db.VarChar(24)
+  title       String
+  question    String
+  active      Boolean  @default(true)
+  closesAt    DateTime?
+  createdById String   @db.VarChar(24)
+  createdAt   DateTime @default(now())
+  responses  FeedbackResponse[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, active, createdAt])
+  @@map("feedback_surveys")
+}
+
+model FeedbackResponse {
+  id        String        @id @db.VarChar(24)
+  tenantId  String        @db.VarChar(24)
+  surveyId  String        @db.VarChar(24)
+  userId    String        @db.VarChar(24)
+  rating    Int?
+  comment   String?
+  createdAt DateTime      @default(now())
+  survey    FeedbackSurvey @relation(fields: [tenantId, surveyId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, surveyId, userId])
+  @@index([tenantId, surveyId, createdAt])
+  @@map("feedback_responses")
+}
+
+model DigitalCourse {
+  id          String   @id @db.VarChar(24)
+  tenantId    String   @db.VarChar(24)
+  title       String
+  summary     String?
+  subjectId   String   @db.VarChar(24)
+  branchId    String   @db.VarChar(24)
+  year        Int
+  semester    Int
+  section     String   @default("A")
+  lessons     Json
+  published   Boolean  @default(false)
+  createdById String   @db.VarChar(24)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, id])
+  @@index([tenantId, published, branchId, year, semester, section])
+  @@index([tenantId, subjectId])
+  @@map("digital_courses")
+}
+
+model GstSalesInvoice {
+  id             String   @id @db.VarChar(24)
+  tenantId       String   @db.VarChar(24)
+  invoiceNumber  String
+  sellerGstin    String
+  recipientName  String
+  recipientGstin String?
+  sellerState    String
+  recipientState String
+  supplyType     String
+  lines          Json
+  taxableAmount  Decimal  @db.Decimal(12, 2)
+  cgstAmount     Decimal  @db.Decimal(12, 2) @default(0)
+  sgstAmount     Decimal  @db.Decimal(12, 2) @default(0)
+  igstAmount     Decimal  @db.Decimal(12, 2) @default(0)
+  totalAmount    Decimal  @db.Decimal(12, 2)
+  status         String   @default("draft")
+  issueDate      DateTime @db.Date
+  createdById    String   @db.VarChar(24)
+  createdAt      DateTime @default(now())
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, invoiceNumber])
+  @@index([tenantId, issueDate, status])
+  @@map("gst_sales_invoices")
+}
+
+model DigitalQuiz {
+  id          String   @id @db.VarChar(24)
+  tenantId    String   @db.VarChar(24)
+  courseId    String   @db.VarChar(24)
+  title       String
+  instructions String?
+  questions   Json
+  published   Boolean  @default(false)
+  maxAttempts Int      @default(1)
+  createdById String   @db.VarChar(24)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, id])
+  @@index([tenantId, courseId, published])
+  @@map("digital_quizzes")
+}
+
+model DigitalQuizAttempt {
+  id          String   @id @db.VarChar(24)
+  tenantId    String   @db.VarChar(24)
+  quizId      String   @db.VarChar(24)
+  studentId   String   @db.VarChar(24)
+  attempt     Int
+  answers     Json
+  score       Float
+  maxScore    Float
+  submittedAt DateTime @default(now())
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, quizId, studentId, attempt])
+  @@index([tenantId, studentId, quizId, submittedAt])
+  @@map("digital_quiz_attempts")
+}
+
+model ExamIntegrityEvent {
+  id        String   @id @db.VarChar(24)
+  tenantId  String   @db.VarChar(24)
+  examId    String   @db.VarChar(24)
+  studentId String   @db.VarChar(24)
+  eventType String
+  occurredAt DateTime @default(now())
+
+  @@unique([tenantId, id])
+  @@index([tenantId, examId, studentId, occurredAt])
+  @@map("exam_integrity_events")
 }

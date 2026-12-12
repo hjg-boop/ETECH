@@ -4,6 +4,7 @@ import DashboardLayout from "../../layouts/DashboardLayout";
 import api, { apiErrorMessage } from "../../services/api";
 import { useToast } from "../../context/ToastContext";
 import { useAuth } from "../../context/AuthContext";
+import "../../styles/fee-management.css";
 
 const money = (n) => `\u20B9${Number(n || 0).toLocaleString("en-IN")}`;
 
@@ -52,7 +53,10 @@ const AccountantStudents = () => {
                   <td>{account ? (account.transportOpted ? "Yes" : "No") : "-"}</td>
                   <td>{account ? money(account.totalAmount) : "-"}</td>
                   <td>{account ? money(account.paidAmount) : "-"}</td>
-                  <td style={{ fontWeight: 600, color: account && account.balance > 0 ? "var(--danger, #c0392b)" : "inherit" }}>{account ? money(account.balance) : "No account yet"}</td>
+                  <td>{account ? <div className={`fee-balance-cell ${account.balance > 0 ? "is-due" : "is-clear"}`}>
+                    <strong>{money(account.balance)}</strong>
+                    <span>{account.balance > 0 ? "Fee due" : "Nothing due"}</span>
+                  </div> : <span className="fee-balance-empty">No account yet</span>}</td>
                   <td><button className="btn btn-secondary btn-sm" onClick={() => navigate(`${base}/${student._id}`)}>Manage</button></td>
                 </tr>
               ))}

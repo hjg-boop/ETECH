@@ -4,6 +4,7 @@ import DashboardLayout from "../../layouts/DashboardLayout";
 import api, { apiErrorMessage, openReceipt } from "../../services/api";
 import { useToast } from "../../context/ToastContext";
 import StudentFeeCard from "../../components/StudentFeeCard";
+import "../../styles/fee-management.css";
 
 const money = (n) => `\u20B9${Number(n || 0).toLocaleString("en-IN")}`;
 const MODES = ["Cash", "Card", "UPI", "Bank Transfer", "Cheque", "Other"];
@@ -52,6 +53,7 @@ const AccountantCollectFees = () => {
 
   const unpaid = (account?.heads || []).filter((h) => h.amount - h.paid > 0);
   const selected = unpaid.find((h) => h._id === form.headId);
+  const balance = account ? Math.max(0, Number(account.totalAmount) - Number(account.paidAmount)) : 0;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -88,10 +90,10 @@ const AccountantCollectFees = () => {
       {student && account && (
         <div style={{ maxWidth: 620 }}>
           <StudentFeeCard student={student} account={account} />
-          <p style={{ fontSize: 13.5 }}>Total {money(account.totalAmount)} - Paid {money(account.paidAmount)} - Balance <strong>{money(account.totalAmount - account.paidAmount)}</strong></p>
+          <p style={{ fontSize: 13.5 }}>Total {money(account.totalAmount)} - Paid {money(account.paidAmount)} - Balance <strong style={{ color: balance > 0 ? "#b42318" : "#15803d" }}>{money(balance)}</strong></p>
 
           {unpaid.length === 0 ? (
-            <p style={{ color: "var(--grey-700)" }}>Nothing is due on this account.</p>
+            <p className="fee-balance-status is-clear" role="status">Nothing is due on this account.</p>
           ) : (
             <form onSubmit={submit}>
               <div className="field">

@@ -11,7 +11,7 @@ const FEATURES = {
   credentials: ["certificates", "idCards"],
   campus: ["onlineExams", "library", "transport", "hostel"],
   alerts: ["parentAlerts"],
-  enterprise: ["customDomain", "prioritySupport"],
+  enterprise: ["customDomain", "prioritySupport", "campusTools"],
 };
 
 const PLANS = {
