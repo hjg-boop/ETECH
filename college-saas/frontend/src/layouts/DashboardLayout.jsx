@@ -13,7 +13,7 @@ import "../styles/campus-workspace.css";
 import WorkspaceIcon, { navigationIcon } from "../components/WorkspaceIcon";
 
 // Sidebar entries that belong to a plan feature: hidden when the plan lacks it.
-const FEATURE_PATHS = { "/online-exams": "onlineExams", "/library": "library", "/transport": "transport", "/student/bus": "transport", "/hostel": "hostel" };
+const FEATURE_PATHS = { "/online-exams": "onlineExams", "/library": "library", "/transport": "transport", "/student/bus": "transport", "/hostel": "hostel", "/admin/campus-tools": "campusTools", "/admin/campus-operations-plus": "campusTools", "/student/campus": "campusTools" };
 const gatedBy = (to) => Object.entries(FEATURE_PATHS).find(([frag]) => to.includes(frag))?.[1];
 
 const SetTitle = createContext(null);

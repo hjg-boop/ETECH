@@ -7,17 +7,31 @@ export const PLATFORM_NAME = import.meta.env.VITE_PLATFORM_NAME || "Campus Cloud
 const SALES_EMAIL = import.meta.env.VITE_SALES_EMAIL || "";
 
 const MODULES = [
-  ["Students & admissions", "Profiles, bulk import from Excel, roll numbers, sections and year/semester promotion."],
-  ["Attendance", "Period-wise attendance with auto-detected current class and low-attendance alerts."],
-  ["Student Success Radar", "Spot low attendance and published-mark signals early, then download a focused student follow-up list for your team."],
-  ["Data Health Center", "Find missing student and faculty contacts and current-year fee accounts before onboarding, alerts or finance reports are affected."],
-  ["Exams & results", "Internal and external marks, online exams with analytics, published results."],
-  ["Fees & receipts", "Fee heads, instalments, a collection counter and PDF receipts with QR verification."],
-  ["Timetable", "Section-wise timetables for students and faculty."],
-  ["Certificates & ID cards", "Generate verifiable certificates and ID cards with your own branding."],
-  ["Notices & materials", "Department or college-wide notices, study materials and assignments."],
-  ["Role-based access", "Admin, HOD, faculty, accountant and student - each sees only what they should."],
-  ["Library, transport, hostel", "Book issue and returns, bus allocation and hostel complaints (Growth plan)."],
+  ["Admissions & enquiries", "Capture admission enquiries and manage the college's student intake."],
+  ["Student information & promotion", "Student profiles, Excel import, roll numbers, sections, academic years and controlled year/semester promotion."],
+  ["Academic management", "Manage departments, branches, subjects, sections, teaching assignments and academic-year fee structures."],
+  ["Attendance & class operations", "Period-wise student attendance, staff attendance and class-scoped faculty workspaces."],
+  ["Exams, results & approvals", "Exam schedules, marks, online exams, result review, published results and hall-ticket workflows."],
+  ["Fees, hostel & transport charges", "Cohort-aware fee heads, student balances, service-based hostel/bus fees, collections and printable receipts."],
+  ["Timetables & teaching", "Section timetables, faculty schedules, teaching records and academic duties."],
+  ["Parent portal & alerts", "Give parents access to linked student information and send configured college updates."],
+  ["Library & study resources", "Manage book issues and returns, study materials and assignments."],
+  ["Hostel & transport operations", "Manage hostel rooms and complaints, transport records and student bus information."],
+  ["Recruitment & employee records", "Manage hiring, employment terms, onboarding, exits and staff roles."],
+  ["Payroll & staff workspaces", "Prepare employee payroll records, payslips and role-specific staff workspaces."],
+  ["Approvals & campus requests", "Route leave, grievance and operational requests to the right college approvers."],
+  ["Reports & student follow-up", "Use reports, the Student Success Radar and Data Health Center to find records needing attention."],
+  ["Certificates & ID cards", "Generate college-branded certificates and ID cards with verification support."],
+  ["Assets & visitor passes", "Track campus assets and maintenance tasks, and issue reception visitor passes."],
+  ["Campus budgets & canteen counter", "Create and approve department budgets, record spend, manage a canteen menu, and track counter orders (Enterprise)."],
+  ["RFID device event integration", "Accept secured RFID card events from compatible device adapters; the vendor adapter and hardware setup are required (Enterprise)."],
+  ["Inventory and purchase approvals", "Track stock, low-stock thresholds, supplier purchase drafts, approvals and received quantities (Enterprise)."],
+  ["Cashbook and event reconciliation", "Record basic income/expense entries and mark transactions reconciled (Enterprise); not a statutory accounting or GST system."],
+  ["Campus events and feedback", "Publish events for student registration and collect one response per student for each survey (Enterprise)."],
+  ["Student canteen ordering", "Let students order available canteen items and track counter preparation; pay at collection (Enterprise)."],
+  ["Class-matched digital course resources", "Publish reading, video and file links to the matching branch, year, semester and section (Enterprise)."],
+  ["College website & branding", "Edit college branding and public website content from the admin workspace."],
+  ["Role-based, tenant-isolated access", "Give each role the records and workflows it needs, with college data kept separate."],
 ];
 
 const VALUE = [
@@ -36,12 +50,29 @@ const STEPS = [
 ];
 
 const FEATURE_ROWS = [
+  ["Admissions, students & student promotion", []],
+  ["Academic years, departments, branches & sections", []],
+  ["Faculty workspaces and teaching assignments", []],
+  ["Attendance, marks, timetable and notices", []],
+  ["Exams, results, result review and hall tickets", []],
+  ["Parent portal and linked student records", []],
+  ["Recruitment, employee records and payroll", []],
+  ["Approval workflows and campus requests", []],
+  ["Student Success Radar and Data Health Center", []],
   ["Fees, receipts & certificates", ["fees", "certificates"]],
   ["Online exams", ["onlineExams"]],
   ["Parent SMS / WhatsApp alerts", ["parentAlerts"]],
   ["Library", ["library"]],
   ["Transport", ["transport"]],
   ["Hostel", ["hostel"]],
+  ["Budget management & canteen counter", ["campusTools"]],
+  ["RFID device event endpoint", ["campusTools"]],
+  ["Inventory register and purchase orders", ["campusTools"]],
+  ["Basic cashbook and reconciliation status", ["campusTools"]],
+  ["Campus events and student feedback surveys", ["campusTools"]],
+  ["Student canteen orders", ["campusTools"]],
+  ["Class-based course resources and auto-graded quizzes", ["campusTools"]],
+  ["Basic GST sales register and CSV export", ["campusTools"]],
   ["Your own domain", ["customDomain"]],
   ["Priority support", ["prioritySupport"]],
 ];
@@ -145,7 +176,12 @@ const Landing = () => {
                       <li>{p.limits.students == null ? "Unlimited" : `Up to ${p.limits.students.toLocaleString("en-IN")}`} students</li>
                       <li>{p.limits.faculty == null ? "Unlimited" : `Up to ${p.limits.faculty}`} faculty</li>
                       <li>Editable public website</li>
-                      <li>Attendance, marks, timetable, notices</li>
+                      <li>Admissions, student records and student promotion</li>
+                      <li>Academic years, departments, branches and sections</li>
+                      <li>Attendance, marks, timetable, notices and assignments</li>
+                      <li>Exams, results, result review and hall tickets</li>
+                      <li>Faculty workspaces, teaching assignments and staff payroll</li>
+                      <li>Parent portal and approval workflows</li>
                       <li>Student Success Radar for early staff follow-up</li>
                       <li>Data Health checks for contacts and fee accounts</li>
                       {has(p, ["fees", "certificates"]) && <li>Fees, receipts, certificates & ID cards</li>}
@@ -179,7 +215,7 @@ const Landing = () => {
                 </tbody>
               </table>
             </div>
-            <p className="mk-sub" style={{ marginTop: 10 }}>Student limits count active students only. Alumni don't count.</p>
+            <p className="mk-sub" style={{ marginTop: 10 }}>Student limits count active students only. Alumni don't count. GST register is not return filing or IRP e-invoicing; provider usage and RFID hardware may have separate charges.</p>
           </section>
         )}
 

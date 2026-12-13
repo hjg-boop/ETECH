@@ -92,8 +92,17 @@ const updateEnquiry = asyncHandler(async (req, res) => {
     if (req.body.status !== undefined) {
       if (!STATUSES.includes(req.body.status)) {res.status(400);throw new Error("Unknown status");}
       data.status = req.body.status;
+      if (req.body.status === "contacted") data.lastContactAt = new Date();
     }
     if (req.body.notes !== undefined) data.notes = clean(req.body.notes, 1000);
+    if (req.body.followUpAt !== undefined) {
+      if (req.body.followUpAt === null || req.body.followUpAt === "") data.followUpAt = null;
+      else {
+        const followUpAt = new Date(req.body.followUpAt);
+        if (!Number.isFinite(followUpAt.getTime())) {res.status(400);throw new Error("Enter a valid follow-up date");}
+        data.followUpAt = followUpAt;
+      }
+    }
     try {
       const row = await pg().admissionEnquiry.update({ where: { ...pgScope(req), id: req.params.id }, data });
       return res.json({ success: true, message: "Enquiry updated", data: { ...row, _id: row.id } });
@@ -127,8 +136,8 @@ const exportEnquiries = asyncHandler(async (req, res) => {
   const rows =
   await pg().admissionEnquiry.findMany({ where: pgScope(req), orderBy: { createdAt: "desc" }, take: 10000 });
 
-  const head = ["Date", "Name", "Phone", "Email", "Course", "Parent", "Status", "Message", "Notes"];
-  const lines = rows.map((r) => [new Date(r.createdAt).toISOString().slice(0, 10), r.name, r.phone, r.email, r.course, r.isParent ? "Yes" : "No", r.status, r.message, r.notes].map(csvCell).join(","));
+  const head = ["Date", "Name", "Phone", "Email", "Course", "Parent", "Status", "Follow-up", "Last contacted", "Message", "Notes"];
+  const lines = rows.map((r) => [new Date(r.createdAt).toISOString().slice(0, 10), r.name, r.phone, r.email, r.course, r.isParent ? "Yes" : "No", r.status, r.followUpAt?.toISOString?.().slice(0, 10), r.lastContactAt?.toISOString?.().slice(0, 10), r.message, r.notes].map(csvCell).join(","));
   res.set({ "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="admission-enquiries.csv"' });
   res.send(`\uFEFF${head.join(",")}\n${lines.join("\n")}`);
 });

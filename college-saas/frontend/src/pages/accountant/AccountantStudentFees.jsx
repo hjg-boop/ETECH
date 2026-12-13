@@ -6,6 +6,7 @@ import api, { apiErrorMessage, openReceipt } from "../../services/api";
 import { useToast } from "../../context/ToastContext";
 import StudentFeeCard from "../../components/StudentFeeCard";
 import { useAuth } from "../../context/AuthContext";
+import "../../styles/fee-management.css";
 
 const money = (n) => `\u20B9${Number(n || 0).toLocaleString("en-IN")}`;
 const CATEGORY_LABEL = { college: "College (mandatory)", hostel: "Hostel", transport: "Transport", other: "Other" };
@@ -61,7 +62,7 @@ const AccountantStudentFees = () => {
   if (loading) return <DashboardLayout title="Student Fees"><div className="loading-state"><span className="spinner" /></div></DashboardLayout>;
   if (!account) return <DashboardLayout title="Student Fees"><p>Fee account not available.</p></DashboardLayout>;
 
-  const balance = account.totalAmount - account.paidAmount;
+  const balance = Math.max(0, Number(account.totalAmount) - Number(account.paidAmount));
 
   return (
     <DashboardLayout title="Student Fees">
@@ -70,7 +71,7 @@ const AccountantStudentFees = () => {
           <h2>{student?.user?.name}</h2>
           <p>{student?.rollNumber} - {student?.branch?.code} - Academic year {account.academicYear}</p>
         </div>
-        <div style={{ display: "flex", gap: 10 }}>
+          <div className="fee-detail-actions">
           <Link to={backPath} className="btn btn-ghost btn-sm">&larr; All students</Link>
           <Link to={`${collectPath}?student=${studentId}`} className="btn btn-primary btn-sm">Collect payment</Link>
         </div>
@@ -81,7 +82,7 @@ const AccountantStudentFees = () => {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 14, marginBottom: 24 }}>
         <div className="card" style={{ padding: 16 }}><div style={{ fontSize: 22, fontWeight: 700 }}>{money(account.totalAmount)}</div><div style={{ fontSize: 13, color: "var(--grey-700)" }}>Total fees</div></div>
         <div className="card" style={{ padding: 16 }}><div style={{ fontSize: 22, fontWeight: 700 }}>{money(account.paidAmount)}</div><div style={{ fontSize: 13, color: "var(--grey-700)" }}>Paid</div></div>
-        <div className="card" style={{ padding: 16 }}><div style={{ fontSize: 22, fontWeight: 700, color: balance > 0 ? "var(--danger, #c0392b)" : "inherit" }}>{money(balance)}</div><div style={{ fontSize: 13, color: "var(--grey-700)" }}>Balance</div></div>
+        <div className="card" style={{ padding: 16 }}><div style={{ fontSize: 22, fontWeight: 700, color: balance > 0 ? "#b42318" : "#15803d" }}>{money(balance)}</div><div style={{ fontSize: 13, color: "var(--grey-700)" }}>Balance</div><div className={`fee-balance-status ${balance > 0 ? "is-due" : "is-clear"}`}>{balance > 0 ? "Payment due" : "Nothing due"}</div></div>
       </div>
 
       <div className="card" style={{ padding: 20, marginBottom: 24 }}>
@@ -125,10 +126,10 @@ const AccountantStudentFees = () => {
 
       <div className="card" style={{ padding: 20, marginBottom: 24 }}>
         <h3 style={{ marginTop: 0 }}>Add another fee</h3>
-        <form onSubmit={addOther} style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
-          <div className="field" style={{ minWidth: 220 }}><label>Description</label><input required value={other.label} onChange={(e) => setOther({ ...other, label: e.target.value })} placeholder="e.g. Lab fine, Fest registration" /></div>
-          <div className="field" style={{ width: 140 }}><label>Amount</label><input required type="number" min={1} value={other.amount} onChange={(e) => setOther({ ...other, amount: e.target.value })} /></div>
-          <button className="btn btn-secondary" disabled={busy}>Add fee</button>
+        <form onSubmit={addOther} className="fee-other-form">
+          <div className="field"><label>Description</label><input required value={other.label} onChange={(e) => setOther({ ...other, label: e.target.value })} placeholder="e.g. Lab fine, Fest registration" /></div>
+          <div className="field fee-other-amount"><label>Amount</label><input required type="number" min={1} value={other.amount} onChange={(e) => setOther({ ...other, amount: e.target.value })} placeholder="₹ Amount" /></div>
+          <button className="btn btn-primary fee-add-button" disabled={busy} aria-label="Add fee"><span aria-hidden="true">+</span><span>Add fee</span></button>
         </form>
       </div>
 

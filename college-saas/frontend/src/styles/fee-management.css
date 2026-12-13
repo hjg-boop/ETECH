@@ -10,3 +10,25 @@
   .fee-cohort-toggle { grid-column: auto; }
   .fee-head-submit { justify-self: stretch; width: 100%; }
 }
+
+.fee-detail-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.fee-balance-status { margin-top: 4px; font-size: .75rem; font-weight: 700; }
+.fee-balance-status.is-clear { color: #15803d; }
+.fee-balance-status.is-due { color: #b42318; }
+.fee-balance-cell { display: grid; gap: 2px; line-height: 1.25; }
+.fee-balance-cell.is-clear { color: #15803d; }
+.fee-balance-cell.is-due { color: #b42318; }
+.fee-balance-cell span { font-size: .72rem; font-weight: 700; }
+.fee-balance-empty { color: var(--dash-muted, #52617a); font-size: .86rem; }
+.fee-other-form { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(150px, 200px) auto; gap: 14px; align-items: end; }
+.fee-other-form .field { min-width: 0; margin: 0; }
+.fee-other-form .field input { min-height: 46px; width: 100%; }
+.fee-add-button { display: inline-flex; min-height: 46px; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; padding-inline: 18px; }
+.fee-add-button > span:first-child { display: inline-grid; width: 22px; height: 22px; place-items: center; border: 1px solid currentColor; border-radius: 50%; font-size: 1.1rem; line-height: 1; }
+@media (max-width: 640px) {
+  .fee-detail-actions { width: 100%; justify-content: stretch; }
+  .fee-detail-actions .btn { flex: 1; justify-content: center; }
+  .fee-other-form { grid-template-columns: minmax(0, 1fr); }
+  .fee-other-form .fee-other-amount { width: auto; }
+  .fee-other-form .fee-add-button { width: 100%; }
+}

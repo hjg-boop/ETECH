@@ -3,7 +3,7 @@ const asyncHandler = require('express-async-handler');
 const prisma = require('../../services/db/prisma');
 const { buildReceiptPdf } = require('../../utils/receiptPdf');
 const { money, validateCategory, validatePaymentMode, id, receiptNumber, number, summarizeAccount } = require('../../services/fees/feeRules');
-const { serializable } = require("../../services/postgres/operations");
+const { serializable } = require('../../services/postgres/operations');
 
 const tenantIdOf = req => String(req.tenant?._id || req.tenant?.id || '');
 const fail = (res, status, message) => { res.status(status); throw new Error(message); };
@@ -21,10 +21,24 @@ const refreshTotals = async (tx, tenantId, accountId) => {
 async function ensureFeeAccount(tenantId, studentId, academicYear, addedById) {
   const student = await prisma.student.findFirst({ where: { tenantId, id: studentId }, select: { id: true, admissionYear: true, rollNumber: true, year: true, branchId: true, residence: true, usesCollegeBus: true } });
   if (!student) { const e = new Error('Student not found'); e.statusCode = 404; throw e; }
-  return prisma.$transaction(async tx => {
+  const studentIsHosteller = student.residence === 'hosteller';
+  const studentUsesTransport = student.usesCollegeBus === true;
+  return serializable(async tx => {
     let account = await tx.studentFeeAccount.findUnique({ where: { tenantId_studentId_academicYear: { tenantId, studentId, academicYear } } });
     if (!account) {
-      account = await tx.studentFeeAccount.create({ data: { id: id(), tenantId, studentId, academicYear, hostelOpted: student.residence === 'hosteller', transportOpted: student.usesCollegeBus === true } });
+      account = await tx.studentFeeAccount.create({ data: { id: id(), tenantId, studentId, academicYear, hostelOpted: studentIsHosteller, transportOpted: studentUsesTransport } });
+    } else {
+      // Student service flags are authoritative for existing fee accounts too.
+      // Accounts may have been created before hostel/bus data was entered.
+      const serviceUpdates = {};
+      if (studentIsHosteller && !account.hostelOpted) serviceUpdates.hostelOpted = true;
+      if (studentUsesTransport && !account.transportOpted) serviceUpdates.transportOpted = true;
+      if (Object.keys(serviceUpdates).length) {
+        account = await tx.studentFeeAccount.update({
+          where: { tenantId_id: { tenantId, id: account.id } },
+          data: serviceUpdates,
+        });
+      }
     }
     account = await tx.studentFeeAccount.findUnique({ where: { tenantId_id: { tenantId, id: account.id } }, include: accountInclude });
     const categories = ['college', 'other', ...(account.hostelOpted ? ['hostel'] : []), ...(account.transportOpted ? ['transport'] : [])];
@@ -44,7 +58,7 @@ async function ensureFeeAccount(tenantId, studentId, academicYear, addedById) {
       }
     }
     return refreshTotals(tx, tenantId, account.id);
-  }, { isolationLevel: 'Serializable' });
+  });
 }
 
 async function setStudentService(tenantId, accountId, category, enabled, addedById) {
@@ -120,88 +134,16 @@ const deleteFeeHead = asyncHandler(async (req, res) => {
 
 // Student fee accounts ------------------------------------------------------
 const listStudentFees = asyncHandler(async (req, res) => {
-  const tenantId = tenantIdOf(req);
-  const academicYear = await yearOf(req);
-  const page = Math.max(1, Number(req.query.page) || 1);
-  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
-  const search = String(req.query.search || '').trim();
-
-  const where = {
-    tenantId,
-    ...(search
-      ? {
-          OR: [
-            { rollNumber: { contains: search, mode: 'insensitive' } },
-            { user: { name: { contains: search, mode: 'insensitive' } } },
-            { user: { email: { contains: search, mode: 'insensitive' } } },
-          ],
-        }
-      : {}),
-  };
-
-  const [students, total] = await prisma.$transaction([
-    prisma.student.findMany({
-      where,
-      include: {
-        user: { select: { name: true, email: true, phone: true } },
-        branch: { select: { name: true, code: true } },
-      },
-      orderBy: { rollNumber: 'asc' },
-      skip: (page - 1) * limit,
-      take: limit,
-    }),
-    prisma.student.count({ where }),
-  ]);
-
-  // ఒక్కో account‌ను వరుసగా సిద్ధం చేయడం వల్ల concurrent write conflicts తగ్గుతాయి.
+  const tenantId = tenantIdOf(req); const academicYear = await yearOf(req);
+  const page = Math.max(1, Number(req.query.page) || 1); const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
+  const search = String(req.query.search || '').trim(); const where = { tenantId, ...(search ? { OR: [ { rollNumber: { contains: search, mode: 'insensitive' } }, { user: { name: { contains: search, mode: 'insensitive' } } }, { user: { email: { contains: search, mode: 'insensitive' } } } ] } : {}) };
+  const [students, total] = await prisma.$transaction([prisma.student.findMany({ where, include: { user: { select: { name: true, email: true, phone: true } }, branch: { select: { name: true, code: true } } }, orderBy: { rollNumber: 'asc' }, skip: (page - 1) * limit, take: limit }), prisma.student.count({ where })]);
   for (const student of students) {
-    await ensureFeeAccount(
-      tenantId,
-      student.id,
-      academicYear,
-      req.user.id
-    );
+    await ensureFeeAccount(tenantId, student.id, academicYear, req.user.id);
   }
-
-  const hydrated = await prisma.student.findMany({
-    where: {
-      tenantId,
-      id: { in: students.map((student) => student.id) },
-    },
-    include: {
-      user: { select: { name: true, email: true, phone: true } },
-      branch: { select: { name: true, code: true } },
-      feeAccounts: {
-        where: { academicYear },
-        include: accountInclude,
-      },
-    },
-    orderBy: { rollNumber: 'asc' },
-  });
-
-  const rows = hydrated.map((student) => {
-    const account = student.feeAccounts[0] || null;
-    delete student.feeAccounts;
-
-    return {
-      student: { ...student, _id: student.id },
-      account: account
-        ? summarizeAccount({ ...account, _id: account.id })
-        : null,
-    };
-  });
-
-  res.json({
-    success: true,
-    message: 'Student fees fetched',
-    data: {
-      rows,
-      total,
-      page,
-      pages: Math.ceil(total / limit),
-      academicYear,
-    },
-  });
+  const hydrated = await prisma.student.findMany({ where: { tenantId, id: { in: students.map((student) => student.id) } }, include: { user: { select: { name: true, email: true, phone: true } }, branch: { select: { name: true, code: true } }, feeAccounts: { where: { academicYear }, include: accountInclude } }, orderBy: { rollNumber: 'asc' } });
+  const rows = hydrated.map(s => { const account = s.feeAccounts[0] || null; delete s.feeAccounts; return { student: { ...s, _id: s.id }, account: account ? summarizeAccount({ ...account, _id: account.id }) : null }; });
+  res.json({ success: true, message: 'Student fees fetched', data: { rows, total, page, pages: Math.ceil(total / limit), academicYear } });
 });
 const getStudentAccount = asyncHandler(async (req, res) => {
   const tenantId = tenantIdOf(req); const studentId = String(req.params.studentId); const academicYear = await yearOf(req);

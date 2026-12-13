@@ -191,6 +191,7 @@ app.use("/api/advanced-campus", require("./routes/advancedCampusRoutes"));
 app.use("/api/extended-operations", require("./routes/extendedOperationsRoutes"));
 app.use("/api/campus-operations", require("./routes/campusOperationsRoutes"));
 app.use("/api/college-support", require("./routes/collegeSupportRoutes"));
+app.use("/api/campus-modules", require("./routes/campusModulesRoutes"));
 app.use("/api/result-reviews", require("./routes/resultReviewRoutes"));
 app.use("/api/library", libraryRoutes);
 

@@ -125,6 +125,22 @@ const submitExam = asyncHandler(async (req, res) => {
   }
 });
 
+// Transparent, non-biometric session signals. These are review notes only and never affect marks.
+const recordIntegrityEvent = asyncHandler(async (req, res) => {
+  const tenantId = tenantOf(req); const student = await forStudent(req);
+  if (!student) throw fail(403, "Only students can record exam session events");
+  const { id: studentId, ...classroom } = student;
+  const exam = await prisma.onlineExam.findFirst({ where: { tenantId, id: req.params.id, ...classroom } });
+  if (!exam || new Date() < exam.startTime || new Date() > exam.endTime) throw fail(404, "Active exam not found");
+  const allowed = new Set(["visibility_hidden", "fullscreen_exit"]);
+  const eventType = String(req.body?.eventType || "");
+  if (!allowed.has(eventType)) throw fail(400, "Unsupported exam session event");
+  const recent = await prisma.examIntegrityEvent.count({ where: { tenantId, examId: exam.id, studentId, eventType, occurredAt: { gte: new Date(Date.now() - 60_000) } } });
+  if (recent >= 3) return reply(res, "Exam session event already recorded", { recorded: false });
+  const row = await prisma.examIntegrityEvent.create({ data: { id: newId(), tenantId, examId: exam.id, studentId, eventType } });
+  reply(res, "Exam session event recorded for instructor review", { id: row.id, eventType: row.eventType, recorded: true }, 201);
+});
+
 const getExamAnalytics = asyncHandler(async (req, res) => {
   const exam = await prisma.onlineExam.findUnique({ where: ownedExam(req), include: { submissions: { include: { student: studentName } } } });
   if (!exam) throw fail(404, "Exam not found");
@@ -135,8 +151,10 @@ const getExamAnalytics = asyncHandler(async (req, res) => {
     const correctCount = submissions.filter((row) => row.answers.some((answer) => answer.question === question._id && answer.selectedOption === question.correctOption)).length;
     return { ...result, correctCount, totalAttempts: submissions.length };
   });
-  reply(res, "Analytics fetched", { submissions, questionStats,
+  const integrityEvents = await prisma.examIntegrityEvent.findMany({ where: { tenantId: tenantOf(req), examId: exam.id }, orderBy: { occurredAt: "desc" }, take: 500 });
+  reply(res, "Analytics fetched", { submissions, questionStats, integrityEvents,
+    integrityNotice: "Browser session signals are for human review only; they are not proof of misconduct and do not affect marks.",
     avgScore: submissions.length ? submissions.reduce((sum, row) => sum + row.score, 0) / submissions.length : 0 });
 });
 
-module.exports = { getExams, getAvailableExams, createExam, deleteExam, submitExam, getExamAnalytics };
+module.exports = { getExams, getAvailableExams, createExam, deleteExam, submitExam, recordIntegrityEvent, getExamAnalytics };

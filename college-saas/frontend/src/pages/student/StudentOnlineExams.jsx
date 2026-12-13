@@ -20,6 +20,19 @@ const StudentOnlineExams = () => {
   };
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (!active) return undefined;
+    let lastHiddenAt = 0;
+    const record = (eventType) => api.post(`/online-exams/${active._id}/session-event`, { eventType }).catch(() => {});
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden" && Date.now() - lastHiddenAt > 5000) {
+        lastHiddenAt = Date.now(); record("visibility_hidden");
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [active]);
+
   const openExam = (exam) => { setActive(exam); setAnswers({}); };
 
   const submit = async () => {
@@ -60,6 +73,9 @@ const StudentOnlineExams = () => {
 
       {active && (
         <Modal title={active.title} onClose={() => setActive(null)} width="600px">
+          <div role="note" style={{ padding: 10, marginBottom: 12, borderRadius: 8, background: "#eef6ff", color: "#244c78", fontSize: 13 }}>
+            Exam integrity notice: leaving this tab may be recorded for instructor review. This is only a browser event, not proof of misconduct. No camera, microphone, face recognition or biometric data is used.
+          </div>
           {active.questions.map((q, i) => (
             <div key={q._id} className="field">
               <label>{i + 1}. {q.text}</label>

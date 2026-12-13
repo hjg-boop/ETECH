@@ -35,6 +35,9 @@ import AdminMessaging from "./pages/admin/AdminMessaging";
 import AdminInsights from "./pages/admin/AdminInsights";
 import StudentSuccessRadar from "./pages/shared/StudentSuccessRadar";
 import AdminDataHealth from "./pages/admin/AdminDataHealth";
+import AdminCampusTools from "./pages/admin/AdminCampusTools";
+import AdminOperationsPlus from "./pages/admin/AdminOperationsPlus";
+import StudentCampusServices from "./pages/student/StudentCampusServices";
 import AdminApprovalWorkflows from "./pages/admin/AdminApprovalWorkflows";
 import ApprovalCenter from "./pages/shared/ApprovalCenter";
 import AdminOnlinePayments from "./pages/admin/AdminOnlinePayments";
@@ -274,6 +277,9 @@ function App() {
       <Route path="/admin/insights" element={<ProtectedRoute roles={["admin"]}><AdminInsights /></ProtectedRoute>} />
       <Route path="/admin/student-success" element={<ProtectedRoute roles={["admin"]}><StudentSuccessRadar /></ProtectedRoute>} />
       <Route path="/admin/data-health" element={<ProtectedRoute roles={["admin"]}><AdminDataHealth /></ProtectedRoute>} />
+      <Route path="/admin/campus-tools" element={<ProtectedRoute roles={["admin"]}><AdminCampusTools /></ProtectedRoute>} />
+      <Route path="/admin/campus-operations-plus" element={<ProtectedRoute roles={["admin"]}><AdminOperationsPlus /></ProtectedRoute>} />
+      <Route path="/student/campus" element={<ProtectedRoute roles={["student"]}><StudentCampusServices /></ProtectedRoute>} />
       <Route path="/admin/approval-workflows" element={<ProtectedRoute roles={["admin"]}><AdminApprovalWorkflows /></ProtectedRoute>} />
       <Route path="/approvals" element={<ProtectedRoute roles={["admin", "faculty", "hod", "accountant", "staff", "student"]}><ApprovalCenter /></ProtectedRoute>} />
       <Route path="/admin/messaging" element={<ProtectedRoute roles={["admin"]}><AdminMessaging /></ProtectedRoute>} />

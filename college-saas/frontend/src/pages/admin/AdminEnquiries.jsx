@@ -137,13 +137,19 @@ const AdminEnquiries = ({ title = "Admission Enquiries" } = {}) => {
               <table className="admin-enquiries-table">
                 <thead>
                   <tr>
-                    <th>Date</th><th>Name</th><th>Phone</th><th>Course</th><th>Message</th><th>Status</th><th>Notes</th><th aria-label="Actions" />
+                    <th>Date</th><th>Name</th><th>Phone</th><th>Course</th><th>Message</th><th>Status</th><th>Follow-up</th><th>Notes</th><th aria-label="Actions" />
                   </tr>
                 </thead>
                 <tbody>
                   {data.items.map((e) => (
                     <tr key={e._id}>
                       <td className="admin-enquiries-date">{fmt(e.createdAt)}</td>
+                      <td>
+                        <label style={{ display: "grid", gap: 4, minWidth: 145, fontSize: 11 }}>
+                          {e.lastContactAt ? `Contacted ${fmt(e.lastContactAt)}` : "Schedule follow-up"}
+                          <input type="date" aria-label={`Follow-up date for ${e.name}`} value={e.followUpAt ? new Date(e.followUpAt).toISOString().slice(0, 10) : ""} onChange={(ev) => patch(e._id, { followUpAt: ev.target.value || null })} />
+                        </label>
+                      </td>
                       <td>
                         <strong>{e.name}</strong>
                         {e.isParent && <span className="badge badge-info admin-enquiries-parent">Parent</span>}
