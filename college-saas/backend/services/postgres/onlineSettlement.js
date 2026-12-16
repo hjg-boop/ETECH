@@ -26,6 +26,19 @@ async function recordOnlinePayment(tenantId, order, gp, client = prisma) {
       academicYear: (await tx.studentFeeAccount.findFirst({ where: { tenantId, id: order.accountId }, select: { academicYear: true } })).academicYear,
       collectedById: order.paidById,
     } });
+    if (!head.label.startsWith('Late fine:')) {
+      let applied = amount;
+      const installments = await tx.feeInstallment.findMany({ where: { tenantId, accountId: order.accountId }, orderBy: { sequence: 'asc' } });
+      for (const installment of installments) {
+        const due = Math.max(0, number(installment.amount) - number(installment.paidAmount));
+        const portion = Math.min(applied, due);
+        if (portion > 0) {
+          await tx.feeInstallment.update({ where: { tenantId_id: { tenantId, id: installment.id } }, data: { paidAmount: money(number(installment.paidAmount) + portion) } });
+          applied = money(applied - portion);
+        }
+        if (applied <= 0) break;
+      }
+    }
     const rows = await tx.feeAccountHead.findMany({ where: { tenantId, accountId: order.accountId }, select: { amount: true, paid: true } });
     await tx.studentFeeAccount.update({ where: { tenantId_id: { tenantId, id: order.accountId } }, data: {
       totalAmount: money(rows.reduce((n, h) => n + Number(h.amount), 0)), paidAmount: money(rows.reduce((n, h) => n + Number(h.paid), 0)) } });

@@ -4,6 +4,7 @@ import api, { apiErrorMessage } from "../../services/api";
 import { useToast } from "../../context/ToastContext";
 
 const STATUSES = [["new", "New"], ["contacted", "Contacted"], ["admitted", "Admitted"], ["closed", "Closed"]];
+const APPLICATION_STATUSES = ["submitted", "under_review", "shortlisted", "selected", "waitlisted", "rejected"];
 const fmt = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 const AdminEnquiries = ({ title = "Admission Enquiries" } = {}) => {
@@ -11,6 +12,9 @@ const AdminEnquiries = ({ title = "Admission Enquiries" } = {}) => {
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
+  const [applications, setApplications] = useState(false);
+  const [showMerit, setShowMerit] = useState(false);
+  const [merit, setMerit] = useState([]);
   const [loading, setLoading] = useState(true);
   const { showToast } = useToast();
   const limit = 25;
@@ -18,14 +22,14 @@ const AdminEnquiries = ({ title = "Admission Enquiries" } = {}) => {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.get("/enquiries", { params: { status, q, page, limit } });
+      const res = await api.get("/enquiries", { params: { status: applications ? undefined : status, applications: applications ? "true" : undefined, q, page, limit } });
       setData(res.data.data);
     } catch (e) {
       showToast(apiErrorMessage(e), "error");
     } finally {
       setLoading(false);
     }
-  }, [status, q, page]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [status, q, page, applications]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const t = setTimeout(load, q ? 300 : 0);
     return () => clearTimeout(t);
@@ -61,6 +65,13 @@ const AdminEnquiries = ({ title = "Admission Enquiries" } = {}) => {
       showToast(apiErrorMessage(e), "error");
     }
   };
+  const toggleMerit = async () => {
+    if (!showMerit) {
+      try { const response = await api.get("/enquiries/merit-list"); setMerit(response.data.data); }
+      catch (e) { showToast(apiErrorMessage(e), "error"); return; }
+    }
+    setShowMerit((value) => !value);
+  };
 
   const pages = Math.max(1, Math.ceil(data.total / limit));
   const all = Object.values(data.counts).reduce((s, n) => s + n, 0);
@@ -76,10 +87,15 @@ const AdminEnquiries = ({ title = "Admission Enquiries" } = {}) => {
             <h2>Admission Enquiries</h2>
             <p>Follow up with prospective students and parents, and track each enquiry.</p>
           </div>
-          <button className="btn btn-primary admin-enquiries-export" onClick={exportCsv}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button className="btn btn-secondary" onClick={() => { setApplications((value) => !value); setPage(1); }}>{applications ? "Show enquiries" : "Show applications"}</button>
+            <button className="btn btn-secondary" onClick={toggleMerit}>{showMerit ? "Hide merit list" : "View merit list"}</button>
+            <button className="btn btn-primary admin-enquiries-export" onClick={exportCsv}>
             <span aria-hidden="true">⇩</span> Export CSV
-          </button>
+            </button></div>
         </div>
+
+        {showMerit && <section className="card" style={{ padding: 16, marginBottom: 18 }}><h3>Course merit list</h3><p>Ranks are computed by course from the score entered below. Equal scores share the same rank.</p><div style={{ overflowX: "auto" }}><table className="data-table"><thead><tr><th>Rank</th><th>Application</th><th>Name</th><th>Course</th><th>Score</th><th>Decision</th></tr></thead><tbody>{merit.map((row) => <tr key={row._id}><td>{row.meritRank}</td><td>{row.applicationNumber}</td><td>{row.name}</td><td>{row.course}</td><td>{row.entranceScore}</td><td>{row.applicationStatus}</td></tr>)}{!merit.length && <tr><td colSpan={6}>No scored applications yet.</td></tr>}</tbody></table></div></section>}
 
         <div className="admin-enquiries-toolbar">
           <div className="admin-enquiries-tabs" role="group" aria-label="Filter enquiries by status">
@@ -137,19 +153,13 @@ const AdminEnquiries = ({ title = "Admission Enquiries" } = {}) => {
               <table className="admin-enquiries-table">
                 <thead>
                   <tr>
-                    <th>Date</th><th>Name</th><th>Phone</th><th>Course</th><th>Message</th><th>Status</th><th>Follow-up</th><th>Notes</th><th aria-label="Actions" />
+                    <th>Date</th><th>Name</th><th>Phone</th><th>Course</th><th>Message</th><th>Status</th>{applications && <><th>Application</th><th>Merit score</th><th>Fee ₹</th><th>Fee status</th><th>Document</th></>}<th>Follow-up</th><th>Notes</th><th aria-label="Actions" />
                   </tr>
                 </thead>
                 <tbody>
                   {data.items.map((e) => (
                     <tr key={e._id}>
                       <td className="admin-enquiries-date">{fmt(e.createdAt)}</td>
-                      <td>
-                        <label style={{ display: "grid", gap: 4, minWidth: 145, fontSize: 11 }}>
-                          {e.lastContactAt ? `Contacted ${fmt(e.lastContactAt)}` : "Schedule follow-up"}
-                          <input type="date" aria-label={`Follow-up date for ${e.name}`} value={e.followUpAt ? new Date(e.followUpAt).toISOString().slice(0, 10) : ""} onChange={(ev) => patch(e._id, { followUpAt: ev.target.value || null })} />
-                        </label>
-                      </td>
                       <td>
                         <strong>{e.name}</strong>
                         {e.isParent && <span className="badge badge-info admin-enquiries-parent">Parent</span>}
@@ -167,6 +177,19 @@ const AdminEnquiries = ({ title = "Admission Enquiries" } = {}) => {
                         >
                           {STATUSES.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                         </select>
+                      </td>
+                      {applications && <>
+                        <td><select aria-label={`Application decision for ${e.name}`} value={APPLICATION_STATUSES.includes(e.applicationStatus) ? e.applicationStatus : "submitted"} onChange={(ev) => patch(e._id, { applicationStatus: ev.target.value })}>{APPLICATION_STATUSES.map((value) => <option key={value} value={value}>{value.replaceAll("_", " ")}</option>)}</select></td>
+                        <td><input aria-label={`Merit score for ${e.name}`} type="number" min="0" max="1000" step="0.01" defaultValue={e.entranceScore ?? ""} placeholder="0–1000" onBlur={(ev) => { if (ev.target.value !== "" && Number(ev.target.value) !== Number(e.entranceScore)) patch(e._id, { entranceScore: Number(ev.target.value) }); }} /></td>
+                        <td><input aria-label={`Application fee for ${e.name}`} type="number" min="0" max="100000" step="1" defaultValue={e.applicationFeeAmount ?? ""} placeholder="0 = free" disabled={e.applicationFeeStatus === "paid"} onBlur={(ev) => { if (ev.target.value !== "" && Number(ev.target.value) !== Number(e.applicationFeeAmount || 0)) patch(e._id, { applicationFeeAmount: Number(ev.target.value) }); }} /></td>
+                        <td>{e.applicationFeeStatus || "not_required"}</td>
+                        <td>{e.applicationDocument?.fileUrl ? <a href={e.applicationDocument.fileUrl} target="_blank" rel="noreferrer">View file</a> : "—"}</td>
+                      </>}
+                      <td>
+                        <label style={{ display: "grid", gap: 4, minWidth: 145, fontSize: 11 }}>
+                          {e.lastContactAt ? `Contacted ${fmt(e.lastContactAt)}` : "Schedule follow-up"}
+                          <input type="date" aria-label={`Follow-up date for ${e.name}`} value={e.followUpAt ? new Date(e.followUpAt).toISOString().slice(0, 10) : ""} onChange={(ev) => patch(e._id, { followUpAt: ev.target.value || null })} />
+                        </label>
                       </td>
                       <td>
                         <input

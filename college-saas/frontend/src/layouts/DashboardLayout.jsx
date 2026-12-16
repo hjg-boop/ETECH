@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import { SIDEBAR_LINKS } from "../utils/sidebarLinks";
 import { SITE } from "../config/siteConfig";
 import { useTenant } from "../context/TenantContext";
+import InstallPortal from "../components/InstallPortal";
 import SubscriptionBanner from "../components/SubscriptionBanner";
 import VerifyEmailBanner from "../components/VerifyEmailBanner";
 import SupportModeBanner from "../components/SupportModeBanner";
@@ -11,6 +12,7 @@ import ThemeToggle from "../components/ThemeToggle";
 import "../styles/dashboard-refresh.css";
 import "../styles/campus-workspace.css";
 import WorkspaceIcon, { navigationIcon } from "../components/WorkspaceIcon";
+import { tr } from "../utils/language";
 
 // Sidebar entries that belong to a plan feature: hidden when the plan lacks it.
 const FEATURE_PATHS = { "/online-exams": "onlineExams", "/library": "library", "/transport": "transport", "/student/bus": "transport", "/hostel": "hostel", "/admin/campus-tools": "campusTools", "/admin/campus-operations-plus": "campusTools", "/student/campus": "campusTools" };
@@ -55,6 +57,7 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [language, setLanguage] = useState(() => localStorage.getItem("cp_language") === "te" ? "te" : "en");
   const [closed, setClosed] = useState(() => readNav(storageKey).closed || {});
   const sidebar = useRef(null);
   const scrollTop = useRef(readNav(storageKey).scrollTop || 0);
@@ -77,7 +80,8 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
   }, [mobileOpen]);
 
   if (!user) return null;
-  const roleName = ({ admin: "College Admin", hod: "HOD", staff: "Staff" })[user.role] || user.role.replaceAll("_", " ");
+  const roleName = tr(({ admin: "College Admin", hod: "HOD", staff: "Staff" })[user.role] || user.role.replaceAll("_", " "), language);
+  const toggleLanguage = () => setLanguage((current) => { const next = current === "en" ? "te" : "en"; localStorage.setItem("cp_language", next); return next; });
   const links = (SIDEBAR_LINKS[user.role] || []).filter((l) => !gatedBy(l.to) || hasFeature(gatedBy(l.to)));
   const groups = new Map();
   for (const link of links) {
@@ -160,21 +164,21 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
                 <button type="button" aria-expanded={!closed[group]} aria-controls={id}
                   className={active && closed[group] ? "sidebar-group-toggle has-active" : "sidebar-group-toggle"}
                   onClick={() => toggle(group)}>
-                  {group}<span aria-hidden="true">{closed[group] ? "+" : "−"}</span>
+                  {tr(group, language)}<span aria-hidden="true">{closed[group] ? "+" : "−"}</span>
                   {active && closed[group] && <span className="sr-only"> (contains current page)</span>}
                 </button>
               </h2>}
               <div id={id} hidden={Boolean(closed[group])}>
                 {entries.map((link) => <NavLink key={link.label} to={link.to} end={link.end}
                   onClick={() => setMobileOpen(false)}
-                  className={({ isActive }) => `sidebar-link${isActive ? " active" : ""}`}><WorkspaceIcon name={navigationIcon(link.label)} /><span>{link.label}</span></NavLink>)}
+                  className={({ isActive }) => `sidebar-link${isActive ? " active" : ""}`}><WorkspaceIcon name={navigationIcon(link.label)} /><span>{tr(link.label, language)}</span></NavLink>)}
               </div>
             </div>;
           })}
         </nav>
         <div style={{ borderTop: "1px solid rgba(255,255,255,0.1)", marginTop: 12, paddingTop: 12 }}>
           <button type="button" className="sidebar-link dashboard-signout" onClick={handleLogout}>
-            <WorkspaceIcon name="exit" /> Logout
+            <WorkspaceIcon name="exit" /> {tr("Logout", language)}
           </button>
         </div>
       </aside>
@@ -193,10 +197,12 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
           </button>
           <div className="workspace-heading">
             <span className="workspace-role">{roleName} Workspace</span>
-            <strong className="dashboard-topbar-title">{title || "Overview"}</strong>
+            <strong className="dashboard-topbar-title">{tr(title || "Overview", language)}</strong>
             <strong className="workspace-mobile-brand">{import.meta.env.VITE_PLATFORM_NAME || "Campus Cloud"}</strong>
           </div>
           <div className="dashboard-user-actions">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={toggleLanguage} aria-label={language === "en" ? "Switch to Telugu" : "Switch to English"}>{language === "en" ? "తెలుగు" : "English"}</button>
+            {["parent", "student"].includes(user.role) && <InstallPortal />}
             <ThemeToggle />
             {user.role === "student" && <Link to="/student/notices" className="workspace-icon-button workspace-notices" aria-label="Notices"><WorkspaceIcon name="bell" /></Link>}
             <span className="workspace-avatar" aria-hidden="true">{user.name?.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</span>
@@ -221,7 +227,7 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
               className={({ isActive }) => `mobile-bottom-link${isActive ? " active" : ""}`}
             >
               <span className="mobile-bottom-icon" aria-hidden="true"><WorkspaceIcon name={link.icon} /></span>
-              <span>{link.label}</span>
+              <span>{tr(link.label, language)}</span>
             </NavLink>
           ))}
           {user.role !== "student" && <button className="mobile-bottom-link" onClick={() => setMobileOpen(true)} aria-label="Open more navigation options">

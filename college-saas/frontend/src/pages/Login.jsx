@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import InstallPortal from "../components/InstallPortal";
 import { useAuth } from "../context/AuthContext";
 import { SITE } from "../config/siteConfig";
 
@@ -174,6 +175,7 @@ const Login = () => {
           )}
           {googleError && <p className="login-google-error" role="alert">{googleError}</p>}
 
+          <InstallPortal />
           <div className="login-help">
             Need help accessing your account? <a href={`mailto:${SITE.contactEmail}`}>Contact the college</a>
           </div>

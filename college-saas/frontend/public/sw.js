@@ -1,28 +1,21 @@
-/* Minimal app-shell service worker: makes the portal installable and lets it open offline (data still needs the
-   network). It NEVER touches API calls, uploads, other origins or non-GET requests, so logged-in data is never cached. */
-const CACHE = "portal-shell-v1";
+const CACHE = "portal-shell-v2";
+const OFFLINE = "/offline.html";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.add("/")).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.add(OFFLINE)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  event.waitUntil(caches.keys().then((keys) => Promise.all(keys
+    .filter((key) => key !== CACHE && key.startsWith("portal-shell-"))
+    .map((key) => caches.delete(key)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener("fetch", (event) => {
-  const req = event.request;
-  const url = new URL(req.url);
-  if (req.method !== "GET" || url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api") || url.pathname.startsWith("/uploads")) return;
-
-  // Page loads: network first, fall back to the cached shell when offline.
-  if (req.mode === "navigate") {
-    event.respondWith(fetch(req).catch(() => caches.match("/")));
-    return;
-  }
-  // Built assets are content-hashed by Vite: cache first.
-  if (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/icons/")) {
-    event.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); return res; })));
+  const request = event.request;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (request.mode === "navigate" && !/^\/(api|uploads|cloud-files)(\/|$)/.test(url.pathname)) {
+    event.respondWith(fetch(request).catch(() => caches.match(OFFLINE)));
   }
 });

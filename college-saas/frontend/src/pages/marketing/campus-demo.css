@@ -1,0 +1,11 @@
+.campus-demo { padding-bottom: 2rem; }
+.campus-demo-heading { padding: 2rem 0 1rem; max-width: 48rem; }
+.campus-demo-heading h1 { font-size: clamp(1.8rem, 5vw, 3rem); }
+.campus-demo-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; margin: 1rem 0; }
+.campus-demo-controls select { margin-inline-start: .35rem; }
+.campus-demo .mk-card { max-width: 56rem; }
+.campus-demo-list { list-style: none; padding: 0; margin: 1rem 0; }
+.campus-demo-list li { padding: .65rem 0; border-bottom: 1px solid currentColor; }
+.campus-demo-list label { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; min-height: 2.75rem; cursor: pointer; }
+.campus-demo-list label span { margin-inline-start: auto; }
+.campus-demo-note { margin-top: 1rem; font-size: .9rem; }

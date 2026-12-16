@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { createEnquiry, listEnquiries, updateEnquiry, deleteEnquiry, exportEnquiries } = require("../controllers/enquiryController");
+const { createEnquiry, createApplication, applicationPaymentStatus, createApplicationPaymentOrder, verifyApplicationPayment, listEnquiries, listMerit, updateEnquiry, deleteEnquiry, exportEnquiries } = require("../controllers/enquiryController");
 const { staffAccess } = require("../middleware/staffAccess");
 const manage = staffAccess("admission_officer");
 const { createLimiter } = require("../middleware/rateLimit");
@@ -14,10 +14,16 @@ const submitLimiter = createLimiter({
 });
 
 router.post("/", submitLimiter, createEnquiry); // public
+router.post("/apply", submitLimiter, require("../middleware/uploadMiddleware").singleFileUpload("document"), createApplication);
+const applicationPaymentLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: process.env.NODE_ENV === "test" ? 1000 : 10, keyFn: (req) => `${req.tenant?._id}:${req.ip}`, message: "Too many application payment attempts. Try again later." });
+router.post("/application/status", applicationPaymentLimiter, applicationPaymentStatus);
+router.post("/application/payment/order", applicationPaymentLimiter, createApplicationPaymentOrder);
+router.post("/application/payment/verify", applicationPaymentLimiter, verifyApplicationPayment);
 
 router.use(require("../middleware/postgresAuthMiddleware").protectPostgres, manage);
 router.get("/", listEnquiries);
 router.get("/export", exportEnquiries);
+router.get("/merit-list", listMerit);
 router.patch("/:id", updateEnquiry);
 router.delete("/:id", deleteEnquiry);
 

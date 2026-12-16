@@ -22,6 +22,8 @@ export default function AcademicDuties() {
   const [ending, setEnding] = useState("");
   const [revision, setRevision] = useState(0);
   const [rows, setRows] = useState(null);
+  const [checkins, setCheckins] = useState([]);
+  const [checkinDrafts, setCheckinDrafts] = useState({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -33,6 +35,10 @@ export default function AcademicDuties() {
       .catch((failure) => { if (!controller.signal.aborted) setError(apiErrorMessage(failure)); });
     return () => controller.abort();
   }, [offset, showEnded, revision]);
+
+  useEffect(() => {
+    api.get("/student-life/mentor/checkins").then(({ data }) => setCheckins(data.data)).catch((failure) => setError(apiErrorMessage(failure)));
+  }, [user.role, revision]);
 
   useEffect(() => {
     if (!manage) return;
@@ -120,6 +126,13 @@ export default function AcademicDuties() {
           <p>{[row.kind === "lab" ? "Lab responsibility" : "Student mentor", !student && row.faculty.user.name,
             row.department.code, date(row.createdAt), row.endedAt && `Ended ${date(row.endedAt)}`].filter(Boolean).join(" · ")}</p>
           {row.instruction && <p>{row.instruction}</p>}
+          {!student && row.kind === "mentor" && !row.endedAt && row.student && <form onSubmit={(event) => {
+            event.preventDefault(); const draft = checkinDrafts[row.id] || {};
+            save(async () => { await api.post("/student-life/mentor/checkins", { studentId: row.studentId, notes: draft.notes, riskLevel: draft.riskLevel || "normal", followUpOn: draft.followUpOn || undefined }); setCheckinDrafts((state) => ({ ...state, [row.id]: { notes: "", riskLevel: "normal", followUpOn: "" } })); }, "Mentor check-in saved.");
+          }} style={{ display: "grid", gap: 8, margin: "12px 0" }}>
+            <label>Meeting notes<textarea required maxLength={3000} rows={3} value={checkinDrafts[row.id]?.notes || ""} onChange={(event) => setCheckinDrafts((state) => ({ ...state, [row.id]: { ...state[row.id], notes: event.target.value } }))} /></label>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><label>Risk<select value={checkinDrafts[row.id]?.riskLevel || "normal"} onChange={(event) => setCheckinDrafts((state) => ({ ...state, [row.id]: { ...state[row.id], riskLevel: event.target.value } }))}><option value="normal">Normal</option><option value="watch">Needs follow-up</option><option value="urgent">Urgent</option></select></label><label>Follow-up date<input type="date" value={checkinDrafts[row.id]?.followUpOn || ""} onChange={(event) => setCheckinDrafts((state) => ({ ...state, [row.id]: { ...state[row.id], followUpOn: event.target.value } }))} /></label><button className="btn btn-primary" disabled={busy}>Save mentor check-in</button></div>
+          </form>}
           {manage && !row.endedAt && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setEnding(ending === row.id ? "" : row.id)}>
             {ending === row.id ? "Cancel" : "End assignment"}
           </button>}
@@ -137,6 +150,7 @@ export default function AcademicDuties() {
           {rows?.hasMore && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setOffset(offset + 25)}>Next</button>}
         </div>
       </section>
+      {kind === "mentor" && <section className="card campus-panel"><h3>{student ? "Mentor meeting notes shared with you" : "Recent mentor check-ins"}</h3>{checkins.length ? checkins.map((item) => <article key={item.id} className="campus-row"><strong>{student ? date(item.meetingAt || item.createdAt) : `${item.student.user.name} · ${item.student.rollNumber}`}</strong><p>{item.notes}</p><small>{item.riskLevel} · {item.followUpOn ? `follow-up ${date(item.followUpOn)}` : "no follow-up date"} · {date(item.meetingAt || item.createdAt)}</small></article>) : <p>No mentor check-ins recorded yet.</p>}</section>}
     </div>
   </DashboardLayout>;
 }

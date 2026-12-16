@@ -29,9 +29,9 @@ This is a source-code audit of the current project snapshot, not a live producti
 | 23 | Parent portal | Available | Parent accounts and linked student information are present. |
 | 24 | Transport | Available | Buses, routes, student allocations and student bus views are present. |
 | 25 | GPS live tracking | Available | Driver links can send location pings; this requires a driver device and active trip. |
-| 26 | RFID bus attendance | Partial | A token-authenticated event endpoint maps active bus-eligible students by roll number; physical reader adapter and production hardware test remain. It does not write class attendance sessions. |
+| 26 | RFID bus attendance | Partial | A token-authenticated event endpoint maps active bus-eligible students by roll number; physical reader adapter and production hardware test remain. |
 | 27 | Library | Available | Book catalog, issue/return, renewals and fines are present. |
-| 28 | E-library and LMS | Partial | Class-matched courses/resources, MCQ quiz authoring, published quizzes, configurable attempts and auto-grading are included; lesson tracking, video hosting, rich question types, essay grading and full LMS analytics remain. |
+| 28 | E-library and LMS | Partial | Class-matched PDF/file/video/reading resources, MCQ quiz authoring, published quizzes, configurable attempts and auto-grading are included; lesson tracking, video hosting, rich question types, essay grading and full LMS analytics remain. |
 | 29 | Hostel management | Available | Hostel rooms, allocations and complaints are present. |
 | 30 | Inventory | Partial | Stock register, reorder thresholds and draft/approve/receive purchase orders are included; supplier reconciliation and full stock accounting are not. |
 | 31 | Asset management | Available | Asset register, assignment, condition, retirement and maintenance workflows are present. |
@@ -39,10 +39,10 @@ This is a source-code audit of the current project snapshot, not a live producti
 | 33 | Analytics dashboard | Available | College and role dashboards, reports and insights are present. |
 | 34 | AI reports | Conditional | Optional OpenAI Responses API reports accept college-level aggregate metrics only; server API key/model and provider billing are required. AI does not make student-level decisions. |
 | 35 | AI student insights | Partial | Student Success Radar uses attendance/result signals; it is not represented as an AI model. |
-| 36 | Mobile app | Partial | The portal is responsive/installable web; native iOS and Android apps were not found. |
+| 36 | Mobile app | Partial | The responsive portal is installable as a PWA and registers a service worker; native iOS and Android apps were not found. |
 | 37 | Role-based access | Available | College roles, route authorization and tenant scoping are present. |
 | 38 | APIs and integrations | Partial | REST APIs and configured provider integrations exist; no public developer portal or universal integration catalog is included. |
-| 39 | Biometric integration | Not available | Raw biometric templates or identity matching are not collected. The attendance-code device adapter can be used with a provider that sends only a non-biometric event/code. |
+| 39 | Biometric integration | Partial | Device gateway accepts a token-authenticated check-in mapped to a student code. A compatible vendor adapter is required; biometric matching must remain on-device, and this portal does not accept or store biometric images/templates. |
 | 40 | Events and activities | Partial | Enterprise event publishing and student registration are included; attendance scanning, event fees and calendar sync are not. |
 | 41 | Certificate generator | Available | Certificate generation and verification pages are present. |
 | 42 | Feedback and surveys | Partial | Enterprise single-question surveys with ratings/comments and response summaries are included; multi-question builders and NPS analytics are not. |
@@ -67,6 +67,17 @@ The marketing page should describe ETECH's implemented workflows and plan-gated 
 - GST module stores draft/issued sales register entries and CSV exports. It is not statutory accounting, an IRP integration or GST return filing.
 - Face matching and biometric-template handling are intentionally excluded. Use QR/RFID identifiers or staff-verified attendance.
 - Face recognition and biometric identity matching remain excluded. Use an RFID card, QR code or staff-reviewed process.
+
+## Additional student and family capabilities added
+
+- Scholarship award/disbursement tracking, installments with capped daily late fines, and fee concessions that require an audited principal/admin decision before changing balances.
+- Leave requests flow student → linked parent → assigned faculty/HOD/admin; approved leave is recorded as excused for scheduled sessions. Student out-pass uses parent SMS OTP and receptionist exit/return tracking.
+- Parents can book a 20-minute faculty meeting. An admin can preview/send reminders for meetings in the next 24 hours; automatic sending requires a scheduled Render cron request to the reminder endpoint.
+- Assigned mentors can create private check-ins with risk and follow-up labels.
+- WhatsApp inbound notice publishing verifies Twilio signatures and enforces a tenant-specific allowed-sender list. Provider webhook and credentials must be configured by the college/SaaS operator.
+- NAAC/NBA-style indicators summarize available records and data gaps; they are not an official accreditation score or filing.
+- Operations assistant can answer supported rule-based questions about today's recorded absences and fee balances. It is not a general-purpose LLM assistant.
+- Telugu/English toggle translates the shared dashboard shell and selected common labels; full translation of module page content remains incomplete.
 
 ## Provider and production checks still needed
 

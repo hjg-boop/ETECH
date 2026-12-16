@@ -24,8 +24,8 @@ const consoleSend = (what, to, body) => {
 
 const http = async (url, options) => {
   try {
-    const res = await fetch(url, options);
-    if (res.ok) return { ok: true };
+    const res = await fetch(url, { ...options, signal: AbortSignal.timeout(8000) });
+    if (res.ok) return { ok: true, data: await res.json?.().catch(() => null) };
     const text = await res.text().catch(() => "");
     return { ok: false, error: `HTTP ${res.status} ${text.slice(0, 200)}` };
   } catch (e) {
@@ -49,28 +49,71 @@ const sendEmailRaw = async ({ to, subject, text, html }) => {
   return consoleSend("email", to, `${subject} - ${text}`);
 };
 
-const twilio = async (channel, to, body) => {
-  const { TWILIO_ACCOUNT_SID: sid, TWILIO_AUTH_TOKEN: token, TWILIO_SMS_FROM: smsFrom, TWILIO_WHATSAPP_FROM: waFrom } = process.env;
-  const from = channel === "whatsapp" ? waFrom : smsFrom;
-  if (!sid || !token || !from) return { status: "failed", provider: "twilio", error: "Twilio settings are not complete" };
+const contentKeys = {
+  "attendance-absence": "ABSENCE",
+  "fee-reminder": "FEE",
+  "mid-results-published": "RESULT",
+  test: "TEST",
+};
+const templateFor = (channel, event) => {
+  const key = contentKeys[event];
+  return key && process.env[`TWILIO_${channel.toUpperCase()}_${key}_CONTENT_SID`];
+};
+const twilioSettings = () => {
+  const { TWILIO_ACCOUNT_SID: sid, TWILIO_AUTH_TOKEN: token } = process.env;
+  return {
+    url: `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages`,
+    configured: Boolean(sid && token),
+    auth: `Basic ${Buffer.from(`${sid}:${token}`).toString("base64")}`,
+  };
+};
+const phoneSetup = () => Object.fromEntries(["sms", "whatsapp"].map((channel) => [channel, {
+  senderConfigured: smsProvider() === "twilio" && twilioSettings().configured &&
+    Boolean(process.env[`TWILIO_${channel.toUpperCase()}_FROM`]),
+  templates: Object.fromEntries(Object.keys(contentKeys).map((event) => [event, Boolean(templateFor(channel, event))])),
+}]));
+
+const twilio = async (channel, to, body, { event, collegeName } = {}) => {
+  const settings = twilioSettings();
+  const from = process.env[`TWILIO_${channel.toUpperCase()}_FROM`];
+  if (!settings.configured || !from) return { status: "failed", provider: "twilio", error: "Twilio settings are not complete" };
   const e164 = toE164(to);
   if (!e164) return { status: "failed", provider: "twilio", error: "Invalid phone number" };
   const form = new URLSearchParams({
     To: channel === "whatsapp" ? `whatsapp:${e164}` : e164,
     From: channel === "whatsapp" && !from.startsWith("whatsapp:") ? `whatsapp:${from}` : from,
-    Body: body,
   });
-  const r = await http(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+  const template = templateFor(channel, event);
+  if (template) {
+    form.set("ContentSid", template);
+    form.set("ContentVariables", JSON.stringify({ 1: String(collegeName || "Campus Cloud").replace(/\s+/g, " ").slice(0, 100) }));
+  } else if (channel === "whatsapp" && (event || isProd())) {
+    return { status: "failed", provider: "twilio", error: "Configure the approved WhatsApp template for this alert" };
+  } else {
+    form.set("Body", body);
+  }
+  const r = await http(`${settings.url}.json`, {
     method: "POST",
-    headers: { Authorization: `Basic ${Buffer.from(`${sid}:${token}`).toString("base64")}`, "Content-Type": "application/x-www-form-urlencoded" },
+    headers: { Authorization: settings.auth, "Content-Type": "application/x-www-form-urlencoded" },
     body: form.toString(),
   });
-  return r.ok ? { status: "sent", provider: "twilio" } : { status: "failed", provider: "twilio", error: r.error };
+  return r.ok
+    ? { status: "sent", provider: "twilio", providerMessageId: r.data?.sid }
+    : { status: "failed", provider: "twilio", error: "Twilio rejected the request. Check the provider console." };
 };
 
-const sendPhoneRaw = async (channel, to, body) => {
-  if (smsProvider() === "twilio") return twilio(channel, to, body);
-  return consoleSend(channel, to, body);
+const phoneDeliveryStatus = async (messageId) => {
+  const settings = twilioSettings();
+  if (!settings.configured || !/^SM[0-9a-f]{32}$/i.test(messageId)) return null;
+  const r = await http(`${settings.url}/${messageId}.json`, { headers: { Authorization: settings.auth } });
+  return r.ok ? r.data?.status ?? null : null;
 };
 
-module.exports = { toE164, sendEmailRaw, sendPhoneRaw, emailProvider, smsProvider };
+const sendPhoneRaw = async (channel, to, body, options) => {
+  if (smsProvider() === "twilio") return twilio(channel, to, body, options);
+  if (isProd()) return { status: "skipped", provider: "console", error: "Phone provider not configured" };
+  // Keep test/dev simulations distinct from real provider deliveries.
+  return { status: "sent", provider: "console" };
+};
+
+module.exports = { toE164, sendEmailRaw, sendPhoneRaw, emailProvider, smsProvider, phoneSetup, phoneDeliveryStatus };

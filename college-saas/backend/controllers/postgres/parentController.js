@@ -38,14 +38,15 @@ const myChildren = asyncHandler(async (req, res) => {
 const overview = asyncHandler(async (req, res) => {
   const student = await myChild(req);
   const tenantId = student.tenantId;
-  const [attendance, totals, midExams, promotion] = await Promise.all([
+  const [attendance, totals, midExams, promotion, scholarshipReceipts] = await Promise.all([
     attendanceFor(tenantId, student.id),
     prisma.studentFeeAccount.aggregate({ where: { tenantId, studentId: student.id }, _sum: { totalAmount: true, paidAmount: true } }),
     available(tenantId, student.id),
     latestPromotion(tenantId, student.id, student),
+    prisma.scholarshipAward.aggregate({ where: { tenantId, account: { studentId: student.id } }, _sum: { receivedAmount: true, awardedAmount: true } }),
   ]);
-  const feeDue = Math.max(0, Number(totals._sum.totalAmount || 0) - Number(totals._sum.paidAmount || 0));
-  reply(res, "Overview", { student: basics(student), attendance: attendance.overall, feeDue, midExams, promotion, busEnabled: hasFeature(req.tenant, "transport") });
+  const feeDue = Math.max(0, Number(totals._sum.totalAmount || 0) - Number(totals._sum.paidAmount || 0) - Number(scholarshipReceipts._sum.receivedAmount || 0));
+  reply(res, "Overview", { student: basics(student), attendance: attendance.overall, feeDue, scholarshipPending: Math.max(0, Number(scholarshipReceipts._sum.awardedAmount || 0) - Number(scholarshipReceipts._sum.receivedAmount || 0)), midExams, promotion, busEnabled: hasFeature(req.tenant, "transport") });
 });
 
 const childAttendance = asyncHandler(async (req, res) => {
@@ -65,15 +66,18 @@ const childFees = asyncHandler(async (req, res) => {
   const student = await myChild(req);
   const where = { tenantId: student.tenantId, studentId: student.id };
   const [accounts, payments] = await prisma.$transaction([
-    prisma.studentFeeAccount.findMany({ where, include: { heads: true } }),
+    prisma.studentFeeAccount.findMany({ where, include: { heads: true, scholarships: true, concessions: { where: { status: { in: ["approved", "pending"] } } } } }),
     prisma.payment.findMany({ where, take: 20, orderBy: { createdAt: "desc" },
       select: { id: true, receiptNumber: true, amount: true, paymentMode: true, createdAt: true } }),
   ]);
   reply(res, "Fees", {
     accounts: accounts.map((row) => ({ ...shape(row), totalAmount: Number(row.totalAmount), paidAmount: Number(row.paidAmount),
+      scholarships: row.scholarships.map((award) => ({ ...shape(award), awardedAmount: Number(award.awardedAmount), receivedAmount: Number(award.receivedAmount), pendingAmount: Math.max(0, Number(award.awardedAmount) - Number(award.receivedAmount)) })),
+      concessions: row.concessions.map((item) => ({ ...shape(item), amount: Number(item.amount) })),
       heads: row.heads.map((head) => ({ ...shape(head), amount: Number(head.amount), paid: Number(head.paid) })) })),
     payments: payments.map((row) => ({ ...shape(row), amount: Number(row.amount) })),
-    due: accounts.reduce((sum, row) => sum + Number(row.totalAmount) - Number(row.paidAmount), 0),
+    due: accounts.reduce((sum, row) => sum + Number(row.totalAmount) - Number(row.paidAmount) - row.scholarships.reduce((received, award) => received + Number(award.receivedAmount), 0), 0),
+    scholarshipPending: accounts.reduce((sum, row) => sum + row.scholarships.reduce((pending, award) => pending + Math.max(0, Number(award.awardedAmount) - Number(award.receivedAmount)), 0), 0),
   });
 });
 

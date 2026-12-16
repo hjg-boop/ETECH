@@ -121,7 +121,7 @@ const Landing = () => {
           <h1>One portal for your whole college</h1>
           <p>Admissions to attendance, exams, fees and certificates - plus a beautiful public website your admin can edit without a developer. Up and running in a day.</p>
           <Link to="/signup" className="mk-btn mk-btn-primary">Create your college portal</Link>
-          <Link to="/demo" className="mk-btn" style={{ marginLeft: 8 }}>Request a guided demo</Link>
+          <Link to="/try-demo" className="mk-btn" style={{ marginLeft: 8 }}>Try demo college</Link>
           <ul className="mk-trust">
             <li>{catalog ? `${catalog.trialDays}-day` : "Free"} trial with every feature</li>
             <li>No credit card needed</li>

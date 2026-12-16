@@ -12,7 +12,7 @@ const monthStart = (now = new Date()) => new Date(Date.UTC(now.getUTCFullYear(),
 
 const log = async (channel, to, event, r) => {
   try {
-    const data = { channel, to, event, status: r.status, provider: r.provider, error: r.error };
+    const data = { channel, to, event, status: r.status, provider: r.provider, error: r.error, providerMessageId: r.providerMessageId };
     {
       const tenantId = getTenantId();
       if (tenantId) await require("./db/prisma").messageDelivery.create({ data: { ...data, tenantId: String(tenantId), id: newId() } });
@@ -37,13 +37,13 @@ const smsUsageThisMonth = () => {
   const tenantId = getTenantId();
   if (!tenantId) throw new Error("College context is missing");
   return require("./db/prisma").messageDelivery.count({
-    where: { tenantId: String(tenantId), channel: { in: ["sms", "whatsapp"] }, status: "sent", createdAt: { gte: monthStart() } }
+    where: { tenantId: String(tenantId), channel: { in: ["sms", "whatsapp"] }, status: { in: ["sent", "delivered", "undelivered", "provider-failed", "read"] }, createdAt: { gte: monthStart() } }
   });
 };
 
 const getAlerts = async () => {
   const s = await readCollegeSettings();
-  return { parentChannel: "sms", parentResultAlerts: false, parentFeeAlerts: false, emailOnEnquiry: true, ...(s?.alerts || {}) };
+  return { parentChannel: "sms", parentResultAlerts: false, parentAbsenceAlerts: false, parentFeeAlerts: false, emailOnEnquiry: true, ...(s?.alerts || {}) };
 };
 
 /**
@@ -62,19 +62,23 @@ const sendPhoneMessage = async ({ to, text, channel = "sms", event }) => {
       return r;
     }
   }
-  const r = await sendPhoneRaw(channel, to, text);
+  const r = await sendPhoneRaw(channel, to, text, { event, collegeName: tenant?.name });
   await log(channel, to, event, r);
   return r;
 };
 
 /**
  * Message the parents of the given students (deduplicated by phone, so siblings don't get two texts).
- * `kind` is "result" or "fee" and must be switched on in the college's alert settings, unless force=true (tests).
+ * `kind` is "result", "fee" or "absence" and must be switched on in the college's alert settings, unless force=true (tests).
  * `build(studentsOfThatParent) -> text`.
  */
 const notifyParents = async ({ studentIds, kind, event, build, force = false }) => {
   const alerts = await getAlerts();
-  const enabled = kind === "result" ? alerts.parentResultAlerts : alerts.parentFeeAlerts;
+  const enabled = {
+    result: alerts.parentResultAlerts,
+    fee: alerts.parentFeeAlerts,
+    absence: alerts.parentAbsenceAlerts,
+  }[kind];
   const summary = { enabled: Boolean(enabled || force), parents: 0, sent: 0, skipped: 0, failed: 0, noPhone: 0 };
   if (!summary.enabled) return summary;
 
