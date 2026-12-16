@@ -136,7 +136,19 @@ const webhook = asyncHandler(async (req, res) => {
   const event = req.body?.event; const entity = req.body?.payload?.payment?.entity;
   if (!['payment.captured', 'order.paid', 'payment.authorized'].includes(event) || !entity?.order_id) return res.json({ success: true, message: 'Ignored' });
   const order = await prisma.onlineOrder.findFirst({ where: { tenantId, razorpayOrderId: String(entity.order_id) } });
-  if (!order) return res.json({ success: true, message: 'Not one of ours' });
+  if (!order) {
+    const admissionPayment = await prisma.admissionPayment.findFirst({ where: { tenantId, razorpayOrderId: String(entity.order_id) } });
+    if (!admissionPayment) return res.json({ success: true, message: 'Not one of ours' });
+    if (event !== 'payment.captured' || entity.status !== 'captured' || Number(entity.amount) !== Math.round(Number(admissionPayment.amount) * 100)) return res.json({ success: true, message: 'Application payment is not captured yet' });
+    await require('../../services/postgres/operations').serializable(async (tx) => {
+      const current = await tx.admissionPayment.findFirst({ where: { tenantId, id: admissionPayment.id } });
+      if (current.status === 'paid') return;
+      await tx.admissionPayment.update({ where: { tenantId_id: { tenantId, id: current.id } }, data: { status: 'paid', razorpayPaymentId: String(entity.id) } });
+      await tx.admissionEnquiry.update({ where: { tenantId_id: { tenantId, id: admissionPayment.applicationId } }, data: { applicationFeeStatus: 'paid' } });
+    });
+    await audit(null, tenantId, { action: 'Application fee paid by webhook', module: 'admissions', entityType: 'AdmissionPayment', entityId: admissionPayment.id, meta: { razorpayPaymentId: String(entity.id) } });
+    return res.json({ success: true, message: 'Application payment recorded' });
+  }
   const r = await settleOrder(tenantId, creds, order, String(entity.id));
   await audit(null, tenantId, { action: `Webhook ${event}: ${r.status}`, module: 'fees', entityType: 'OnlineOrder', entityId: order.id, meta: { razorpayPaymentId: String(entity.id) } });
   res.json({ success: true, message: r.status });

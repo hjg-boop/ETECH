@@ -7,7 +7,7 @@ const { accessLevel } = require("../utils/subscription");
 const { hasFeature, getPlan } = require("../config/plans");
 
 // Routes that work with no tenant (marketing signup, platform back-office, webhooks).
-const EXEMPT = [/^\/health/, /^\/platform/, /^\/demo-requests/, /^\/billing\/webhook/, /^\/online-fees\/webhook\//, /^\/campus-modules\/devices\/ingest$/, /^\/tenants\/(signup|slug-available|plans)/];
+const EXEMPT = [/^\/health/, /^\/platform/, /^\/demo-requests/, /^\/billing\/webhook/, /^\/online-fees\/webhook\//, /^\/messaging\/whatsapp\/inbound$/, /^\/campus-modules\/devices\/ingest$/, /^\/tenants\/(signup|slug-available|plans)/];
 // While a tenant is read-only these still work (so they can log in and pay).
 const READONLY_ALLOWED = [/^\/auth\//, /^\/billing\//, /^\/enquiries\/?$/, /^\/transport\/driver\//];
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);

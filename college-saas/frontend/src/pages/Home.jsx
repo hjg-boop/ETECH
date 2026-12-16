@@ -324,6 +324,7 @@ const Home = () => {
               <li>Campus visit and answers to every question</li>
             </ul>
             <Link to="/fee-details" className="hm-link-btn">See the fee details &rarr;</Link>
+            <Link to="/apply" className="hm-link-btn" style={{ marginLeft: 12 }}>Apply online &rarr;</Link>
           </div>
           <EnquiryForm />
         </div>

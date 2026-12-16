@@ -37,14 +37,36 @@ router.post("/devices/ingest", asyncHandler(async (req, res) => {
   if (!device || suppliedHash.length !== storedHash.length || !crypto.timingSafeEqual(storedHash, suppliedHash)) throw fail(401, "Invalid or disabled device credentials");
   const when = occurredAt ? new Date(occurredAt) : new Date();
   if (!Number.isFinite(when.getTime()) || when.getTime() > Date.now() + 5 * 60000 || when.getTime() < Date.now() - 30 * 86400000) throw fail(400, "Event time must be within the last 30 days");
-  const student = await prisma.student.findFirst({ where: { tenantId: device.tenantId, rollNumber: identity, studentStatus: "active", ...(eventType === "bus_boarding" ? { usesCollegeBus: true } : {}) }, select: { id: true } });
+  const student = await prisma.student.findFirst({ where: { tenantId: device.tenantId, rollNumber: identity, studentStatus: "active", ...(eventType === "bus_boarding" ? { usesCollegeBus: true } : {}) }, select: { id: true, branchId: true, year: true, semester: true, section: true } });
   const event = await prisma.campusDeviceEvent.upsert({
     where: { tenantId_deviceId_externalId: { tenantId: device.tenantId, deviceId: device.id, externalId: ext } },
     create: { id: newId(), tenantId: device.tenantId, deviceId: device.id, externalId: ext, identifier: identity, studentId: student?.id || null, outcome: student ? "student_mapped" : "unmapped_identifier", eventType, occurredAt: when },
     update: {},
   });
+  let attendanceRecorded = false;
+  if (student && eventType === "attendance_checkin") {
+    const local = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", weekday: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(when).reduce((o, p) => (o[p.type] = p.value, o), {});
+    const localDay = local.weekday.toLowerCase(); const localTime = `${local.hour}:${local.minute}`;
+    const slot = await prisma.timetableSlot.findFirst({ where: { tenantId: device.tenantId, branchId: student.branchId, year: student.year, semester: student.semester, section: student.section, day: { equals: localDay, mode: "insensitive" } }, orderBy: { periodNumber: "asc" } });
+    const activeSlot = slot && localTime >= slot.startTime && localTime <= slot.endTime ? slot : null;
+    if (activeSlot) {
+      const ymd = `${local.year}-${local.month}-${local.day}`; const date = new Date(`${ymd}T00:00:00.000Z`);
+      const roster = await prisma.student.findMany({ where: { tenantId: device.tenantId, branchId: student.branchId, year: student.year, semester: student.semester, section: student.section, studentStatus: "active" }, select: { id: true } });
+      const key = { tenantId: device.tenantId, branchId: student.branchId, year: student.year, semester: student.semester, section: student.section, subjectId: activeSlot.subjectId, date, periodNumber: activeSlot.periodNumber };
+      await prisma.$transaction(async (tx) => {
+        const session = await tx.attendanceSession.findUnique({ where: { tenantId_branchId_year_semester_section_subjectId_date_periodNumber: key } });
+        const records = Array.isArray(session?.records) ? [...session.records] : roster.map(({ id }) => ({ student: id, status: "absent" }));
+        const idx = records.findIndex((r) => r.student === student.id);
+        if (idx >= 0) records[idx] = { ...records[idx], status: "present" };
+        else records.push({ student: student.id, status: "present" });
+        if (session) await tx.attendanceSession.update({ where: { tenantId_id: { tenantId: device.tenantId, id: session.id } }, data: { records } });
+        else await tx.attendanceSession.create({ data: { id: newId(), ...key, markedById: device.createdById, records } });
+      }, { isolationLevel: "Serializable" });
+      attendanceRecorded = true;
+    }
+  }
   await prisma.campusDevice.update({ where: { tenantId_id: { tenantId: device.tenantId, id: device.id } }, data: { lastSeenAt: new Date() } });
-  res.status(202).json({ success: true, message: student ? "Device event matched to active student by roll number" : "Device event received; identifier did not match an active eligible student", data: { id: event.id, outcome: event.outcome, studentMatched: Boolean(event.studentId) } });
+  res.status(202).json({ success: true, message: attendanceRecorded ? "RFID event matched and attendance marked for the active timetable period" : student ? "Device event matched by roll number; no active timetable period was found for attendance" : "Device event received; identifier did not match an active eligible student", data: { id: event.id, outcome: event.outcome, studentMatched: Boolean(event.studentId), attendanceRecorded } });
 }));
 
 // Student self-service routes are separate from the admin-only management area below.
@@ -257,6 +279,51 @@ router.get("/reports/overview", wrap(async (_req, res, tenantId) => {
   ];
   reply(res, "College report overview", { generatedAt: new Date().toISOString(), method: "rule-based summary", activeStudents, feeAccounts: feeSummary._count._all, feeTotal: total, feePaid: paid, collectionRate, publishedMarks: publishedMarks._count._all, averageMarks, attendanceSessionsLast30Days: sessions, approvedBudgets: budgetCount, openCanteenOrders: openOrders, insights });
 }));
+router.get("/reports/accreditation", wrap(async (_req, res, tenantId) => {
+  const now = new Date(); const cutoff = new Date(now.getTime() - 30 * 86400000);
+  const [students, faculty, qualifiedFaculty, marks, attendanceSessions, verifiedPlacements, evidence, branches] = await Promise.all([
+    prisma.student.count({ where: { tenantId, studentStatus: "active" } }),
+    prisma.faculty.count({ where: { tenantId } }),
+    prisma.faculty.count({ where: { tenantId, qualification: { not: null } } }),
+    prisma.mark.findMany({ where: { tenantId, status: "published" }, select: { total: true, maxMarks: true } }),
+    prisma.attendanceSession.count({ where: { tenantId, date: { gte: cutoff } } }),
+    prisma.placementOutcome.count({ where: { tenantId, verifiedAt: { not: null }, outcome: { in: ["placed", "higher_studies"] } } }),
+    prisma.governanceRecord.findMany({ where: { tenantId, kind: { contains: "accredit", mode: "insensitive" } }, select: { id: true, title: true, state: true, updatedAt: true }, take: 300, orderBy: { updatedAt: "desc" } }),
+    prisma.branch.count({ where: { tenantId } }),
+  ]);
+  const passCount = marks.filter((m) => Number(m.maxMarks) > 0 && Number(m.total) / Number(m.maxMarks) >= 0.4).length;
+  const passPercentage = marks.length ? Math.round(passCount / marks.length * 1000) / 10 : null;
+  const indicators = [
+    { key: "student_strength", label: "Active student strength", value: students, available: students > 0, source: "active student profiles" },
+    { key: "faculty_qualifications", label: "Faculty with qualification recorded", value: qualifiedFaculty, total: faculty, available: faculty > 0, source: "faculty profiles; qualification completion" },
+    { key: "published_results", label: "Published mark records", value: marks.length, available: marks.length > 0, source: "published marks" },
+    { key: "pass_percentage", label: "Pass percentage (40% threshold)", value: passPercentage, available: marks.length > 0, source: "published marks; pass is total/maxMarks >= 40%" },
+    { key: "attendance_evidence", label: "Attendance sessions · last 30 days", value: attendanceSessions, available: attendanceSessions > 0, source: "attendance sessions" },
+    { key: "verified_outcomes", label: "Verified placement / higher-study outcomes", value: verifiedPlacements, available: verifiedPlacements > 0, source: "verified placement outcome records" },
+    { key: "branches", label: "Branches in scope", value: branches, available: branches > 0, source: "college branch records" },
+    { key: "evidence_records", label: "Accreditation evidence records", value: evidence.length, available: evidence.length > 0, source: "governance records tagged accreditation", evidence },
+  ];
+  reply(res, "Accreditation evidence dashboard", { generatedAt: now.toISOString(), indicators, notice: "Operational evidence summary only; verify criteria, reporting period, and evidence with your accreditation coordinator before NAAC/NBA submission." });
+}));
+router.post("/assistant/query", wrap(async (req, res, tenantId) => {
+  const question = String(req.body?.question || "").trim().slice(0, 300);
+  if (!question) throw fail(400, "Ask a college operations question");
+  const q = question.toLowerCase();
+  if (/(absent|absence|absentee)/.test(q)) {
+    const local = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    const day = new Date(`${local}T00:00:00.000Z`);
+    const sessions = await prisma.attendanceSession.findMany({ where: { tenantId, date: day }, select: { records: true } });
+    const absentIds = [...new Set(sessions.flatMap((session) => (session.records || []).filter((item) => item.status === "absent").map((item) => item.student)))];
+    const students = await prisma.student.findMany({ where: { tenantId, id: { in: absentIds }, studentStatus: "active" }, select: { id: true, rollNumber: true, branch: { select: { code: true } }, user: { select: { name: true } } }, orderBy: { rollNumber: "asc" } });
+    return reply(res, "Attendance answer", { question, answer: students.length ? `${students.length} absent attendance record(s) today. ${students.map((s) => `${s.user.name} (${s.rollNumber}, ${s.branch.code})`).join("; ")}` : "No students are marked absent in today's recorded class sessions.", count: students.length, generatedAt: new Date().toISOString(), method: "tenant-scoped attendance query", dataCoverage: "Only class sessions already recorded for today are included." });
+  }
+  if (/(fee|due|defaulter|balance)/.test(q)) {
+    const rows = await prisma.studentFeeAccount.findMany({ where: { tenantId }, include: { student: { include: { user: { select: { name: true } }, branch: { select: { code: true } } } } }, orderBy: { updatedAt: "desc" }, take: 1000 });
+    const due = rows.filter((row) => Number(row.totalAmount) > Number(row.paidAmount)).map((row) => ({ name: row.student.user.name, rollNumber: row.student.rollNumber, branch: row.student.branch.code, due: Number(row.totalAmount) - Number(row.paidAmount) }));
+    return reply(res, "Fee answer", { question, answer: `${due.length} account(s) have a balance.`, students: due.slice(0, 100), count: due.length, generatedAt: new Date().toISOString(), method: "tenant-scoped fee query", dataCoverage: "First 1,000 fee accounts are scanned; use fee reports for a complete large-college export." });
+  }
+  reply(res, "Supported questions", { question, answer: "I can answer attendance absence questions for today and student fee balance questions. Example: ‘Who was absent today?’", generatedAt: new Date().toISOString(), method: "rule-based query", supported: ["today absentees", "fee balances"] });
+}));
 router.post("/reports/ai", wrap(async (_req, res, tenantId) => {
   const key = process.env.OPENAI_API_KEY;
   const model = process.env.OPENAI_MODEL;
@@ -292,7 +359,7 @@ router.get("/devices", wrap(async (_req, res, tenantId) => {
 }));
 router.post("/devices", wrap(async (req, res, tenantId) => {
   const { name, kind } = req.body || {};
-  if (!["rfid", "attendance_code"].includes(kind)) throw fail(400, "Choose RFID or attendance-code device mode");
+  if (!["rfid", "attendance_code", "biometric_gateway"].includes(kind)) throw fail(400, "Choose RFID, attendance-code or privacy-preserving biometric gateway mode");
   const token = crypto.randomBytes(32).toString("base64url");
   const row = await prisma.campusDevice.create({ data: { id: newId(), tenantId, deviceCode: `dev_${crypto.randomBytes(12).toString("hex")}`, name: text(name, "device name", 100), kind, tokenHash: hash(token), createdById: req.user.id } });
   reply(res, "Device registered. Copy its token now; it will not be shown again.", { id: row.id, deviceCode: row.deviceCode, name: row.name, kind: row.kind, token }, 201);

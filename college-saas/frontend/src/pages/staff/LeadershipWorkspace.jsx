@@ -1,4 +1,5 @@
 import { EmploymentReview } from "./EmploymentTerms";
+import { Link } from "react-router-dom";
 import { SettlementReview } from "./EmploymentExits";
 import PayrollBreakdown from "../shared/PayrollBreakdown";
 import { GovernancePanel } from "./AdvancedCampus";
@@ -127,7 +128,7 @@ export default function LeadershipWorkspace({ title, workspace }) {
 
   return <DashboardLayout title={title}>
     <div className="campus-facility">
-      <div className="page-header"><h2>{title}</h2></div>
+      <div className="page-header"><h2>{title}</h2>{permissions?.includes("fees") && <Link className="btn btn-secondary btn-sm" to="/staff/fee-concessions">Review fee concessions</Link>}</div>
       {error && <p role="alert">{error}</p>}
       {!overview && !error && <p role="status">Loading college overview…</p>}
       {permissions?.length === 0 && <p>Your college admin can enable reports and approvals in Staff Access.</p>}

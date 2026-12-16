@@ -119,6 +119,13 @@ model Tenant {
   marks                  Mark[]
   feeHeads               FeeHead[]
   feeAccounts            StudentFeeAccount[]
+  feeInstallments        FeeInstallment[]
+  studentLeaveRequests   StudentLeaveRequest[]
+  parentTeacherMeetings  ParentTeacherMeeting[]
+  mentorCheckins         MentorCheckin[]
+  studentOutpasses       StudentOutpass[]
+  scholarshipAwards      ScholarshipAward[]
+  feeConcessionRequests  FeeConcessionRequest[]
   payments               Payment[]
   paymentGateway         PaymentGateway?
   onlineOrders           OnlineOrder[]
@@ -129,6 +136,7 @@ model Tenant {
   billingEvents      BillingEvent[]
   messageDeliveries  MessageDelivery[]
   admissionEnquiries AdmissionEnquiry[]
+  admissionPayments  AdmissionPayment[]
 
   hostels             Hostel[]
   hostelComplaints    HostelComplaint[]
@@ -357,6 +365,11 @@ model Student {
   parents           ParentChild[]
   marks             Mark[]              @relation("MarkStudent")
   feeAccounts       StudentFeeAccount[]
+  feeInstallments   FeeInstallment[]
+  leaveRequests     StudentLeaveRequest[]
+  ptmMeetings       ParentTeacherMeeting[]
+  mentorCheckins    MentorCheckin[]
+  outpasses         StudentOutpass[]
   payments          Payment[]
   onlineOrders      OnlineOrder[]
   branch            Branch              @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
@@ -696,11 +709,172 @@ model StudentFeeAccount {
   heads          FeeAccountHead[]
   payments       Payment[]
   onlineOrders   OnlineOrder[]
+  scholarships   ScholarshipAward[]
+  concessions    FeeConcessionRequest[]
+  installments   FeeInstallment[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, studentId, academicYear])
   @@index([tenantId, academicYear])
   @@map("student_fee_accounts")
+}
+
+// Scholarship disbursements are tracked separately from student payments so
+// an expected government grant is never misreported as cash collected.
+model ScholarshipAward {
+  id             String            @id @db.VarChar(24)
+  tenantId       String            @db.VarChar(24)
+  accountId      String            @db.VarChar(24)
+  schemeName     String
+  reference      String?
+  awardedAmount  Decimal           @db.Decimal(12, 2)
+  receivedAmount Decimal           @default(0) @db.Decimal(12, 2)
+  status         String            @default("pending")
+  notes          String?
+  createdById    String            @db.VarChar(24)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  tenant         Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account        StudentFeeAccount @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, accountId, status])
+  @@map("scholarship_awards")
+}
+
+// A concession request changes fee items only after an authorized approval.
+model FeeConcessionRequest {
+  id          String            @id @db.VarChar(24)
+  tenantId    String            @db.VarChar(24)
+  accountId   String            @db.VarChar(24)
+  amount      Decimal           @db.Decimal(12, 2)
+  reason      String
+  status      String            @default("pending")
+  requestedById String          @db.VarChar(24)
+  reviewedById  String?         @db.VarChar(24)
+  reviewedAt    DateTime?
+  reviewNote    String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account       StudentFeeAccount @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, accountId, createdAt])
+  @@map("fee_concession_requests")
+}
+
+model FeeInstallment {
+  id             String            @id @db.VarChar(24)
+  tenantId       String            @db.VarChar(24)
+  accountId      String            @db.VarChar(24)
+  sequence       Int
+  dueDate        DateTime          @db.Date
+  amount         Decimal           @db.Decimal(12, 2)
+  paidAmount     Decimal           @default(0) @db.Decimal(12, 2)
+  lateFinePerDay Decimal           @default(0) @db.Decimal(12, 2)
+  fineCap        Decimal           @default(0) @db.Decimal(12, 2)
+  fineAccrued    Decimal           @default(0) @db.Decimal(12, 2)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  tenant         Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account        StudentFeeAccount @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Cascade)
+  student        Student           @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Cascade)
+  studentId      String            @db.VarChar(24)
+  @@unique([tenantId, id])
+  @@unique([tenantId, accountId, sequence])
+  @@index([tenantId, dueDate])
+  @@map("fee_installments")
+}
+
+model StudentLeaveRequest {
+  id                  String   @id @db.VarChar(24)
+  tenantId            String   @db.VarChar(24)
+  studentId           String   @db.VarChar(24)
+  startDate           DateTime @db.Date
+  endDate             DateTime @db.Date
+  reason              String
+  status              String   @default("parent_pending")
+  parentId            String?  @db.VarChar(24)
+  parentConfirmedAt   DateTime?
+  reviewedById        String?  @db.VarChar(24)
+  reviewedAt          DateTime?
+  reviewNote          String?
+  attendanceReflected Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  tenant              Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student             Student  @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Cascade)
+  @@unique([tenantId, id])
+  @@index([tenantId, studentId, startDate, endDate])
+  @@index([tenantId, status, createdAt])
+  @@map("student_leave_requests")
+}
+
+model ParentTeacherMeeting {
+  id            String   @id @db.VarChar(24)
+  tenantId      String   @db.VarChar(24)
+  studentId     String   @db.VarChar(24)
+  parentId      String   @db.VarChar(24)
+  facultyUserId String   @db.VarChar(24)
+  startsAt      DateTime
+  endsAt        DateTime
+  topic         String
+  status        String   @default("booked")
+  reminderSentAt DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student       Student  @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Cascade)
+  @@unique([tenantId, id])
+  @@index([tenantId, facultyUserId, startsAt, status])
+  @@index([tenantId, parentId, startsAt])
+  @@map("parent_teacher_meetings")
+}
+
+model MentorCheckin {
+  id            String   @id @db.VarChar(24)
+  tenantId      String   @db.VarChar(24)
+  studentId     String   @db.VarChar(24)
+  facultyUserId String   @db.VarChar(24)
+  meetingAt     DateTime?
+  notes         String
+  riskLevel     String   @default("normal")
+  followUpOn    DateTime? @db.Date
+  createdById   String   @db.VarChar(24)
+  createdAt     DateTime @default(now())
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student       Student  @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Cascade)
+  @@unique([tenantId, id])
+  @@index([tenantId, studentId, createdAt])
+  @@index([tenantId, riskLevel, followUpOn])
+  @@map("mentor_checkins")
+}
+
+model StudentOutpass {
+  id              String   @id @db.VarChar(24)
+  tenantId        String   @db.VarChar(24)
+  studentId       String   @db.VarChar(24)
+  parentId        String   @db.VarChar(24)
+  reason          String
+  destination     String
+  startsAt        DateTime
+  expectedReturn  DateTime
+  otpHash         String
+  otpExpiresAt    DateTime
+  otpAttempts     Int      @default(0)
+  status          String   @default("parent_pending")
+  parentApprovedAt DateTime?
+  checkedOutAt    DateTime?
+  checkedInAt     DateTime?
+  createdAt       DateTime @default(now())
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student         Student  @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Cascade)
+  @@unique([tenantId, id])
+  @@index([tenantId, studentId, status, startsAt])
+  @@index([tenantId, status, startsAt])
+  @@map("student_outpasses")
 }
 
 model FeeAccountHead {
@@ -983,6 +1157,7 @@ model MessageDelivery {
   status    String
   provider  String?
   error     String?
+  providerMessageId String?
   createdAt DateTime @default(now())
   tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -1257,6 +1432,16 @@ model AdmissionEnquiry {
   followUpAt DateTime?
   lastContactAt DateTime?
   assignedToId String? @db.VarChar(24)
+  applicationNumber String?
+  applicationStatus String @default("enquiry")
+  entranceScore Decimal? @db.Decimal(7, 2)
+  guardianName String?
+  parentPhone String?
+  applicationDocument Json?
+  applicationTokenHash String?
+  applicationFeeAmount Decimal? @db.Decimal(10, 2)
+  applicationFeeStatus String @default("not_required")
+  admissionPayments AdmissionPayment[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -1264,7 +1449,29 @@ model AdmissionEnquiry {
   @@index([tenantId, status, createdAt])
   @@index([tenantId, phone, createdAt])
   @@index([tenantId, followUpAt])
+  @@unique([tenantId, applicationNumber])
+  @@unique([tenantId, id])
+  @@unique([tenantId, applicationTokenHash])
+  @@index([tenantId, applicationStatus, course, entranceScore])
   @@map("admission_enquiries")
+}
+
+model AdmissionPayment {
+  id               String   @id @db.VarChar(24)
+  tenantId         String   @db.VarChar(24)
+  applicationId    String   @db.VarChar(24)
+  amount           Decimal  @db.Decimal(10, 2)
+  razorpayOrderId  String   @unique
+  razorpayPaymentId String? @unique
+  status           String   @default("created")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  application      AdmissionEnquiry @relation(fields: [tenantId, applicationId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, applicationId, status])
+  @@map("admission_payments")
 }
 
 model Document {

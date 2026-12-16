@@ -3,6 +3,8 @@ const asyncHandler = require('express-async-handler');
 const crypto = require('crypto');
 const prisma = require('../../services/db/prisma');
 const { serializable } = require('../../services/postgres/operations');
+const { notifyParents } = require('../../services/messaging');
+const { tenantUrl } = require('../../utils/tenantUrl');
 
 const id = () => crypto.randomBytes(12).toString('hex');
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -87,9 +89,10 @@ const getAttendanceSession = asyncHandler(async (req, res) => {
   const where = { tenantId, branchId: branch.id, year: cls.year, semester: cls.semester, section: cls.section, subjectId: subject.id, date: dateOnly(q.date), periodNumber: Number(q.periodNumber) };
   const [students, session] = await Promise.all([prisma.student.findMany({ where: { tenantId, ...cls }, select: { id: true, rollNumber: true }, orderBy: { rollNumber: 'asc' } }), prisma.attendanceSession.findFirst({ where })]);
   const byStudent = new Map((session?.records || []).map((r) => [r.student, r.status]));
-  const records = session ? students.map((s) => ({ rollNumber: s.rollNumber, status: byStudent.get(s.id) === 'absent' ? 'Absent' : 'Present' })) : [];
+  const records = session ? students.map((s) => ({ rollNumber: s.rollNumber, status: byStudent.get(s.id) === 'absent' ? 'Absent' : byStudent.get(s.id) === 'excused' ? 'Excused leave' : 'Present' })) : [];
   const absentees = records.filter((r) => r.status === 'Absent').map((r) => r.rollNumber);
-  res.json({ success: true, message: 'Attendance session fetched', data: { sessionExists: Boolean(session), date: q.date, periodNumber: Number(q.periodNumber), totalStudents: students.length, presentCount: session ? students.length - absentees.length : 0, absentCount: absentees.length, absentees, records } });
+  const excusedCount = records.filter((r) => r.status === "Excused leave").length;
+  res.json({ success: true, message: 'Attendance session fetched', data: { sessionExists: Boolean(session), date: q.date, periodNumber: Number(q.periodNumber), totalStudents: students.length, presentCount: session ? students.length - absentees.length - excusedCount : 0, absentCount: absentees.length, excusedCount, absentees, records } });
 });
 const markAttendance = asyncHandler(async (req, res) => {
   const tenantId = tenantOf(req); const b = req.body || {}; const records = b.records;
@@ -104,10 +107,29 @@ const markAttendance = asyncHandler(async (req, res) => {
   if (validStudents.length !== ids.length) throw fail(400, 'Attendance includes a student outside this class');
   const date = dateOnly(b.date); const periodNumber = Number(b.periodNumber || 1);
   if (!Number.isInteger(periodNumber) || periodNumber < 1) throw fail(400, 'Invalid period number');
-  const payload = records.map((r) => ({ student: String(r.student), status: String(r.status).toLowerCase() }));
+  const excusedRows = await prisma.studentLeaveRequest.findMany({ where: { tenantId, studentId: { in: ids }, status: "approved", startDate: { lte: date }, endDate: { gte: date } }, select: { studentId: true } });
+  const excusedStudents = new Set(excusedRows.map((row) => row.studentId));
+  const payload = records.map((r) => ({ student: String(r.student), status: excusedStudents.has(String(r.student)) ? "excused" : String(r.status).toLowerCase() }));
   const data = { branchId: branch.id, year: cls.year, semester: cls.semester, section, markedById: userIdOf(req), records: payload };
-  const session = await prisma.attendanceSession.upsert({ where: { tenantId_branchId_year_semester_section_subjectId_date_periodNumber: { tenantId, branchId: branch.id, year: cls.year, semester: cls.semester, section, subjectId: subject.id, date, periodNumber } }, update: data, create: { id: id(), tenantId, subjectId: subject.id, date, periodNumber, ...data } });
-  res.json({ success: true, message: 'Attendance updated successfully.', data: legacy(session) });
+  const key = { tenantId, branchId: branch.id, year: cls.year, semester: cls.semester, section, subjectId: subject.id, date, periodNumber };
+  const where = { tenantId_branchId_year_semester_section_subjectId_date_periodNumber: key };
+  const saved = await serializable(async (tx) => {
+    const existing = await tx.attendanceSession.findUnique({ where, select: { id: true } });
+    if (existing) return { session: await tx.attendanceSession.update({ where, data }), firstSave: false };
+    return { session: await tx.attendanceSession.create({ data: { ...key, id: id(), ...data } }), firstSave: true };
+  });
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const absent = payload.filter((record) => record.status === "absent").map((record) => record.student);
+  if (saved.firstSave && date.toISOString().slice(0, 10) === today && absent.length) {
+    const college = req.tenant.name;
+    const link = tenantUrl(req.tenant, "/login");
+    // The attendance save has already committed. A provider problem must not undo it.
+    void notifyParents({
+      studentIds: absent, kind: "absence", event: "attendance-absence",
+      build: () => `${college}: An attendance absence was recorded today. Check your college portal: ${link}`,
+    }).catch(() => console.error("Could not process parent absence alerts", saved.session.id));
+  }
+  res.json({ success: true, message: 'Attendance updated successfully.', data: legacy(saved.session) });
 });
 const getStudentAttendance = asyncHandler(async (req, res) => {
   const tenantId = tenantOf(req); let studentId = String(req.params.studentId || '');
@@ -127,8 +149,8 @@ const getDepartmentOverview = asyncHandler(async (req, res) => {
   const today = new Date(); const start = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
   const [todaySessions, allSessions] = await Promise.all([prisma.attendanceSession.findMany({ where: { tenantId, branchId: { in: branchIds }, date: start } }), prisma.attendanceSession.findMany({ where: { tenantId, branchId: { in: branchIds } } })]);
   let presentToday = 0; let absentToday = 0; const counts = new Map();
-  for (const session of todaySessions) for (const rec of session.records || []) { if (rec.status === 'present') presentToday++; else absentToday++; }
-  for (const session of allSessions) for (const rec of session.records || []) { const c = counts.get(rec.student) || { total: 0, present: 0 }; c.total++; if (rec.status === 'present') c.present++; counts.set(rec.student, c); }
+  for (const session of todaySessions) for (const rec of session.records || []) { if (rec.status === "excused") continue; if (rec.status === 'present') presentToday++; else absentToday++; }
+  for (const session of allSessions) for (const rec of session.records || []) { if (rec.status === "excused") continue; const c = counts.get(rec.student) || { total: 0, present: 0 }; c.total++; if (rec.status === 'present') c.present++; counts.set(rec.student, c); }
   const threshold = 75; const low = [...counts.entries()].filter(([, c]) => c.total && (c.present / c.total) * 100 < threshold);
   const lowStudents = await prisma.student.findMany({ where: { tenantId, id: { in: low.map(([sid]) => sid) } }, include: studentInclude });
   const lowAttendanceStudents = lowStudents.map((s) => ({ student: shapeStudent(s), percentage: Math.round((counts.get(s.id).present / counts.get(s.id).total) * 1000) / 10 }));
@@ -220,4 +242,41 @@ const upsertMarks = asyncHandler(async (req, res) => { const tenantId = tenantOf
 const getStudentResult = asyncHandler(async (req, res) => { const tenantId = tenantOf(req); let studentId = String(req.params.studentId || ''); if (req.user.role === 'student') { const me = await prisma.student.findFirst({ where: { tenantId, userId: userIdOf(req) } }); if (!me) return res.json({ success: true, message: 'Result fetched', data: [] }); studentId = me.id; } const student = await prisma.student.findFirst({ where: { tenantId, id: studentId }, include: { branch: true } }); if (!student) throw fail(404, 'Student not found'); if (req.user.role === 'hod' && student.branch.departmentId !== String(req.user.departmentId || req.user.department?._id || req.user.department || '')) throw fail(403, 'Not authorized to view this student'); const where = { tenantId, studentId, ...(['student', 'faculty'].includes(req.user.role) && { status: 'published' }) }; if (req.query.semester) where.semester = Number(req.query.semester); const rows = await prisma.mark.findMany({ where, orderBy: { semester: 'asc' } }); const subjectIds = [...new Set(rows.map((r) => r.subjectId))]; const subjects = await prisma.subject.findMany({ where: { tenantId, id: { in: subjectIds } } }); const sm = new Map(subjects.map((s) => [s.id, s])); const groups = new Map(); for (const r of rows) { const g = groups.get(r.semester) || { semester: r.semester, subjects: [], totalCredits: 0, totalPoints: 0 }; const sub = sm.get(r.subjectId); const credits = sub?.credits || 3; g.subjects.push({ ...legacy(r), subject: sub ? { ...legacy(sub) } : null }); g.totalCredits += credits; g.totalPoints += credits * (r.gradePoints || 0); groups.set(r.semester, g); } const result = [...groups.values()].map((g) => ({ ...g, sgpa: g.totalCredits ? Number((g.totalPoints / g.totalCredits).toFixed(2)) : 0 })); res.json({ success: true, message: 'Result fetched', data: result }); });
 const getDepartmentResults = asyncHandler(async (req, res) => { const tenantId = tenantOf(req); let deptId = String(req.query.department || req.user.departmentId || req.user.department?._id || req.user.department || ''); if (!deptId) throw fail(400, 'department is required'); if (req.user.role === 'hod' && deptId !== String(req.user.departmentId || req.user.department?._id || req.user.department || '')) throw fail(403, 'You can only view your own department'); const branches = await prisma.branch.findMany({ where: { tenantId, departmentId: deptId }, select: { id: true } }); const branchIds = branches.map((b) => b.id); const students = await prisma.student.findMany({ where: { tenantId, branchId: { in: branchIds } }, select: { id: true } }); const marks = await prisma.mark.findMany({ where: { tenantId, studentId: { in: students.map((s) => s.id) } } }); const subjectIds = [...new Set(marks.map((m) => m.subjectId))]; const subjects = await prisma.subject.findMany({ where: { tenantId, id: { in: subjectIds } } }); const sm = new Map(subjects.map((s) => [s.id, s])); const agg = new Map(); for (const m of marks) { const v = agg.get(m.subjectId) || { subject: sm.get(m.subjectId), totalMarks: 0, count: 0 }; v.totalMarks += m.total; v.count++; agg.set(m.subjectId, v); } res.json({ success: true, message: 'Department results fetched', data: [...agg.values()].filter((v) => v.subject).map((v) => ({ subject: legacy(v.subject), averageMarks: v.count ? Number((v.totalMarks / v.count).toFixed(1)) : 0, studentsGraded: v.count })) }); });
 
-module.exports = { getCurrentClass, getRoster, getAttendanceSession, markAttendance, getStudentAttendance, getDepartmentOverview, getTimetable, getMyTimetable, upsertSlot, deleteSlot, getExams, getMyExams, createExam, updateExam, deleteExam, getMarksSheet, upsertMarks, getStudentResult, getDepartmentResults, gradeFor, validDate };
+const exportAttendanceShortage = asyncHandler(async (req, res) => {
+  const tenantId = tenantOf(req);
+  const threshold = Math.min(100, Math.max(1, Number(req.query.threshold) || 75));
+  const days = Math.min(365, Math.max(1, Number(req.query.days) || 90));
+  const since = new Date(); since.setUTCHours(0, 0, 0, 0); since.setUTCDate(since.getUTCDate() - days + 1);
+  const branchWhere = { tenantId };
+  if (req.user.role === 'hod') {
+    const departmentId = req.user.departmentId || req.user.department?._id || req.user.department;
+    if (!departmentId) throw fail(403, 'Your account has no department assigned');
+    branchWhere.departmentId = String(departmentId);
+  }
+  const branches = await prisma.branch.findMany({ where: branchWhere, select: { id: true } });
+  const branchIds = branches.map((branch) => branch.id);
+  const [students, sessions] = await Promise.all([
+    prisma.student.findMany({ where: { tenantId, branchId: { in: branchIds }, studentStatus: 'active' }, select: { id: true, rollNumber: true, year: true, section: true, parentPhone: true, branch: { select: { code: true } }, user: { select: { name: true } } }, orderBy: { rollNumber: 'asc' }, take: 50001 }),
+    prisma.attendanceSession.findMany({ where: { tenantId, branchId: { in: branchIds }, date: { gte: since } }, select: { records: true }, take: 100001 }),
+  ]);
+  if (students.length > 50000 || sessions.length > 100000) throw fail(400, 'Narrow the attendance report or shorten the date window to fit the export limit.');
+  const counts = new Map();
+  for (const session of sessions) for (const record of session.records || []) {
+    const count = counts.get(record.student) || { total: 0, present: 0 };
+    if (record.status === "excused") continue;
+    count.total += 1; if (record.status === 'present') count.present += 1;
+    counts.set(record.student, count);
+  }
+  const quote = (value) => { let s = String(value ?? ''); if (/^[\s]*[=+@-]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
+  const header = ['Roll number', 'Student', 'Branch', 'Year', 'Section', 'Parent phone', 'Sessions attended', 'Sessions held', 'Attendance %'];
+  const rows = students.flatMap((student) => {
+    const count = counts.get(student.id);
+    if (!count?.total) return [];
+    const percentage = Math.round((count.present / count.total) * 1000) / 10;
+    return percentage < threshold ? [[student.rollNumber, student.user.name, student.branch.code, student.year, student.section, student.parentPhone, count.present, count.total, percentage]] : [];
+  });
+  res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="attendance-shortage-${days}days.csv"` });
+  res.send(`\uFEFF${header.map(quote).join(',')}\r\n${rows.map((row) => row.map(quote).join(',')).join('\r\n')}`);
+});
+
+module.exports = { getCurrentClass, getRoster, getAttendanceSession, markAttendance, getStudentAttendance, getDepartmentOverview, exportAttendanceShortage, getTimetable, getMyTimetable, upsertSlot, deleteSlot, getExams, getMyExams, createExam, updateExam, deleteExam, getMarksSheet, upsertMarks, getStudentResult, getDepartmentResults, gradeFor, validDate };

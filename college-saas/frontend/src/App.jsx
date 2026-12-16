@@ -21,6 +21,8 @@ import Signup from "./pages/marketing/Signup";
 import PlatformLogin from "./pages/platform/PlatformLogin";
 import PlatformDashboard from "./pages/platform/PlatformDashboard";
 import DemoRequest from "./pages/marketing/DemoRequest";
+import CampusDemo from "./pages/marketing/CampusDemo";
+import CollegeAdmissionApply from "./pages/marketing/CollegeAdmissionApply";
 import AdminBilling from "./pages/admin/AdminBilling";
 import AdminPlatformSupport from "./pages/admin/AdminPlatformSupport";
 import AdminWebsite from "./pages/admin/AdminWebsite";
@@ -127,6 +129,10 @@ import AdminResults from "./pages/admin/AdminResults";
 import AdminTimetable from "./pages/admin/AdminTimetable";
 import AdminNotices from "./pages/admin/AdminNotices";
 import AdminReports from "./pages/admin/AdminReports";
+import AdminFeeConcessions from "./pages/admin/AdminFeeConcessions";
+import StudentLife from "./pages/student/StudentLife";
+import StudentLeaveReview from "./pages/shared/StudentLeaveReview";
+import AdminOnboardingWizard from "./pages/admin/AdminOnboardingWizard";
 import { AdminHostel, StudentHostel, AdminLibrary, StudentLibrary } from "./pages/shared/CampusFacilities";
 import FacultyPayroll from "./pages/shared/FacultyPayroll";
 import AdminSettings from "./pages/admin/AdminSettings";
@@ -149,6 +155,7 @@ function App() {
         <Route path="/" element={<Landing />} />
         <Route path="/signup" element={<Signup />} />
         <Route path="/demo" element={<DemoRequest />} />
+        <Route path="/try-demo" element={<CampusDemo />} />
         <Route path="/careers/apply/:tenant/:requisitionId" element={<ApplyForCollegeJob />} />
         <Route path="/terms" element={<Terms />} />
         <Route path="/privacy" element={<Privacy />} />
@@ -164,6 +171,9 @@ function App() {
     <Routes>
       {/* Public pages - each is its own route */}
       <Route path="/" element={<Home />} />
+      <Route path="/try-demo" element={<CampusDemo />} />
+      <Route path="/demo" element={<DemoRequest />} />
+      <Route path="/apply" element={<CollegeAdmissionApply />} />
       <Route path="/academics" element={<InnerPage slug="academics" legacy={<CollegeInfo page="academics" />} />} />
       <Route path="/placements" element={<InnerPage slug="placements" legacy={<CollegeInfo page="placements" />} />} />
       <Route path="/campus-life" element={<InnerPage slug="campus-life" legacy={<CollegeInfo page="campus-life" />} />} />
@@ -198,6 +208,7 @@ function App() {
       <Route path="/student/online-exams" element={<ProtectedRoute roles={["student"]}><StudentOnlineExams /></ProtectedRoute>} />
       <Route path="/student/results" element={<ProtectedRoute roles={["student"]}><StudentResults /></ProtectedRoute>} />
       <Route path="/student/fees" element={<ProtectedRoute roles={["student"]}><StudentFees /></ProtectedRoute>} />
+      <Route path="/student/life" element={<ProtectedRoute roles={["student"]}><StudentLife /></ProtectedRoute>} />
       <Route path="/student/receipts" element={<ProtectedRoute roles={["student"]}><StudentReceipts /></ProtectedRoute>} />
       <Route path="/student/id-card" element={<ProtectedRoute roles={["student"]}><MyIdCard /></ProtectedRoute>} />
       <Route path="/student/certificates" element={<ProtectedRoute roles={["student"]}><StudentCertificates /></ProtectedRoute>} />
@@ -240,7 +251,8 @@ function App() {
       {/* Accountant */}
       <Route path="/accountant" element={<ProtectedRoute roles={["accountant"]}><AccountantDashboard /></ProtectedRoute>} />
       <Route path="/accountant/students" element={<ProtectedRoute roles={["accountant"]}><AccountantStudents /></ProtectedRoute>} />
-      <Route path="/accountant/fee-structure" element={<ProtectedRoute roles={["accountant"]}><AccountantFeeStructure /></ProtectedRoute>} />
+      <Route path="/accountant/fee-structure" element={<ProtectedRoute roles={["accountant", "admin"]}><AccountantFeeStructure /></ProtectedRoute>} />
+      <Route path="/admin/fee-structure" element={<ProtectedRoute roles={["admin"]}><AccountantFeeStructure /></ProtectedRoute>} />
       <Route path="/accountant/collect-fees" element={<ProtectedRoute roles={["accountant"]}><AccountantCollectFees /></ProtectedRoute>} />
       <Route path="/accountant/payment-history" element={<ProtectedRoute roles={["accountant"]}><AccountantPaymentHistory /></ProtectedRoute>} />
       <Route path="/accountant/receipts" element={<ProtectedRoute roles={["accountant"]}><AccountantReceipts /></ProtectedRoute>} />
@@ -248,6 +260,7 @@ function App() {
 
       {/* Admin */}
       <Route path="/admin" element={<ProtectedRoute roles={["admin"]}><AdminDashboard /></ProtectedRoute>} />
+      <Route path="/admin/onboarding" element={<ProtectedRoute roles={["admin"]}><AdminOnboardingWizard /></ProtectedRoute>} />
       <Route path="/admin/students" element={<ProtectedRoute roles={["admin"]}><AdminStudents /></ProtectedRoute>} />
       <Route path="/admin/faculty" element={<ProtectedRoute roles={["admin"]}><AdminFaculty /></ProtectedRoute>} />
       <Route path="/admin/departments" element={<ProtectedRoute roles={["admin"]}><AdminDepartments /></ProtectedRoute>} />
@@ -295,6 +308,11 @@ function App() {
       <Route path="/admin/materials" element={<ProtectedRoute roles={["admin"]}><AdminDocuments /></ProtectedRoute>} />
       <Route path="/admin/fees" element={<ProtectedRoute roles={["admin"]}><AccountantStudents /></ProtectedRoute>} />
       <Route path="/admin/fees/:studentId" element={<ProtectedRoute roles={["admin"]}><AccountantStudentFees /></ProtectedRoute>} />
+      <Route path="/admin/fee-concessions" element={<ProtectedRoute roles={["admin"]}><AdminFeeConcessions /></ProtectedRoute>} />
+      <Route path="/staff/fee-concessions" element={<ProtectedRoute roles={["admin", "faculty", "hod", "accountant", "staff"]}><AdminFeeConcessions /></ProtectedRoute>} />
+      <Route path="/admin/student-leaves" element={<ProtectedRoute roles={["admin"]}><StudentLeaveReview /></ProtectedRoute>} />
+      <Route path="/hod/student-leaves" element={<ProtectedRoute roles={["hod"]}><StudentLeaveReview /></ProtectedRoute>} />
+      <Route path="/faculty/student-leaves" element={<ProtectedRoute roles={["faculty"]}><StudentLeaveReview /></ProtectedRoute>} />
       <Route path="/admin/collect-fees" element={<ProtectedRoute roles={["admin"]}><AccountantCollectFees /></ProtectedRoute>} />
       <Route path="/admin/certificates" element={<ProtectedRoute roles={["admin"]}><AdminCertificates /></ProtectedRoute>} />
 

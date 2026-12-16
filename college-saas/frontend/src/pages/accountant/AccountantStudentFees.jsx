@@ -22,10 +22,15 @@ const AccountantStudentFees = () => {
   const [student, setStudent] = useState(null);
   const [account, setAccount] = useState(null);
   const [payments, setPayments] = useState([]);
+  const [relief, setRelief] = useState({ scholarships: [], concessions: [], totals: {} });
+  const [installments, setInstallments] = useState({ installments: [], lateFineTotal: 0 });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [other, setOther] = useState({ label: "", amount: "" });
   const [removeTarget, setRemoveTarget] = useState(null);
+  const [scholarship, setScholarship] = useState({ schemeName: "", awardedAmount: "", receivedAmount: "", reference: "" });
+  const [concession, setConcession] = useState({ amount: "", reason: "" });
+  const [plan, setPlan] = useState({ count: "2", firstDueDate: "", intervalDays: "30", lateFinePerDay: "0", fineCap: "0" });
   const { showToast } = useToast();
 
   const load = async () => {
@@ -35,6 +40,10 @@ const AccountantStudentFees = () => {
       setAccount(res.data.data.account);
       const p = await api.get(`/fees/payments/student/${studentId}`);
       setPayments(p.data.data);
+      const r = await api.get(`/fees/accounts/${res.data.data.account._id}/relief`);
+      setRelief(r.data.data);
+      const i = await api.get(`/fees/accounts/${res.data.data.account._id}/installments`);
+      setInstallments(i.data.data);
     } catch (err) { showToast(apiErrorMessage(err), "error"); } finally { setLoading(false); }
   };
   useEffect(() => { load(); }, [studentId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -57,6 +66,21 @@ const AccountantStudentFees = () => {
     const id = removeTarget._id;
     setRemoveTarget(null);
     run(() => api.delete(`/fees/accounts/${account._id}/heads/${id}`), "Fee removed");
+  };
+  const addScholarship = async (e) => {
+    e.preventDefault(); setBusy(true);
+    try { await api.post(`/fees/accounts/${account._id}/scholarships`, scholarship); setScholarship({ schemeName: "", awardedAmount: "", receivedAmount: "", reference: "" }); await load(); showToast("Scholarship recorded", "success"); }
+    catch (err) { showToast(apiErrorMessage(err), "error"); } finally { setBusy(false); }
+  };
+  const requestConcession = async (e) => {
+    e.preventDefault(); setBusy(true);
+    try { await api.post(`/fees/accounts/${account._id}/concessions`, concession); setConcession({ amount: "", reason: "" }); await load(); showToast("Sent for principal approval", "success"); }
+    catch (err) { showToast(apiErrorMessage(err), "error"); } finally { setBusy(false); }
+  };
+  const createPlan = async (e) => {
+    e.preventDefault(); setBusy(true);
+    try { await api.post(`/fees/accounts/${account._id}/installments`, plan); await load(); showToast("Installment schedule created", "success"); }
+    catch (err) { showToast(apiErrorMessage(err), "error"); } finally { setBusy(false); }
   };
 
   if (loading) return <DashboardLayout title="Student Fees"><div className="loading-state"><span className="spinner" /></div></DashboardLayout>;
@@ -98,6 +122,42 @@ const AccountantStudentFees = () => {
           </label>
         </div>
         <p style={{ fontSize: 12.5, color: "var(--grey-500)", marginBottom: 0 }}>These follow the student's record (Admin → Students). Changing them here updates the record too. A service can't be switched off once a payment has been made toward it.</p>
+      </div>
+
+      <div className="card" style={{ padding: 20, marginBottom: 24 }}>
+        <h3 style={{ marginTop: 0 }}>Scholarships and fee concession</h3>
+        <p>Scholarships are tracked separately from student payments. Pending means the college has not marked the grant as received.</p>
+        <div style={{ display: "flex", gap: 18, flexWrap: "wrap", marginBottom: 16 }}>
+          <span>Awarded: <strong>{money(relief.totals.scholarshipAwarded)}</strong></span>
+          <span>Received: <strong>{money(relief.totals.scholarshipReceived)}</strong></span>
+          <span>Scholarship pending: <strong style={{ color: relief.totals.scholarshipPending > 0 ? "#b42318" : "#15803d" }}>{money(relief.totals.scholarshipPending)}</strong></span>
+          <span>Approved concession: <strong>{money(relief.totals.approvedConcession)}</strong></span>
+        </div>
+        <form onSubmit={addScholarship} style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "end", marginBottom: 14 }}>
+          <label className="field">Scheme<input required value={scholarship.schemeName} onChange={(e) => setScholarship({ ...scholarship, schemeName: e.target.value })} placeholder="e.g. Jagananna Vidya Deevena" /></label>
+          <label className="field">Award amount<input required type="number" min="0.01" step="0.01" value={scholarship.awardedAmount} onChange={(e) => setScholarship({ ...scholarship, awardedAmount: e.target.value })} /></label>
+          <label className="field">Received so far<input type="number" min="0" step="0.01" value={scholarship.receivedAmount} onChange={(e) => setScholarship({ ...scholarship, receivedAmount: e.target.value })} /></label>
+          <label className="field">Application/reference<input value={scholarship.reference} onChange={(e) => setScholarship({ ...scholarship, reference: e.target.value })} /></label>
+          <button className="btn btn-secondary" disabled={busy}>Track scholarship</button>
+        </form>
+        <form onSubmit={requestConcession} style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "end", marginBottom: 14 }}>
+          <label className="field">Concession amount<input required type="number" min="0.01" step="0.01" value={concession.amount} onChange={(e) => setConcession({ ...concession, amount: e.target.value })} /></label>
+          <label className="field" style={{ flex: "1 1 260px" }}>Reason<input required value={concession.reason} onChange={(e) => setConcession({ ...concession, reason: e.target.value })} placeholder="Scholarship, merit, hardship…" /></label>
+          <button className="btn btn-secondary" disabled={busy}>Request concession</button>
+        </form>
+        {relief.concessions.length > 0 && <div className="table-wrap"><table className="data-table"><thead><tr><th>Request</th><th>Amount</th><th>Status</th><th>Review note</th></tr></thead><tbody>{relief.concessions.map((c) => <tr key={c._id}><td>{c.reason}</td><td>{money(c.amount)}</td><td>{c.status}</td><td>{c.reviewNote || "—"}</td></tr>)}</tbody></table></div>}
+      </div>
+
+      <div className="card" style={{ padding: 20, marginBottom: 24 }}>
+        <h3 style={{ marginTop: 0 }}>Installment plan and late fine</h3>
+        {!installments.installments.length ? <form onSubmit={createPlan} style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "end" }}>
+          <label className="field">Installments<select value={plan.count} onChange={(e) => setPlan({ ...plan, count: e.target.value })}><option value="2">2</option><option value="3">3</option></select></label>
+          <label className="field">First due date<input required type="date" value={plan.firstDueDate} onChange={(e) => setPlan({ ...plan, firstDueDate: e.target.value })} /></label>
+          <label className="field">Days between<input type="number" min="14" max="120" value={plan.intervalDays} onChange={(e) => setPlan({ ...plan, intervalDays: e.target.value })} /></label>
+          <label className="field">Fine per late day (₹)<input type="number" min="0" max="1000" step="0.01" value={plan.lateFinePerDay} onChange={(e) => setPlan({ ...plan, lateFinePerDay: e.target.value })} /></label>
+          <label className="field">Fine cap per installment (₹)<input type="number" min="0" max="100000" step="0.01" value={plan.fineCap} onChange={(e) => setPlan({ ...plan, fineCap: e.target.value })} /></label>
+          <button className="btn btn-secondary" disabled={busy}>Create schedule</button>
+        </form> : <div className="table-wrap"><table className="data-table"><thead><tr><th>Installment</th><th>Due date</th><th>Amount</th><th>Paid</th><th>Balance</th><th>Late fine</th></tr></thead><tbody>{installments.installments.map((i) => <tr key={i._id}><td>{i.sequence}</td><td>{new Date(i.dueDate).toLocaleDateString()}</td><td>{money(i.amount)}</td><td>{money(i.paidAmount)}</td><td>{money(i.balance)}</td><td>{money(i.fineAccrued)}</td></tr>)}</tbody></table></div>}
       </div>
 
       <h3>Fee breakdown</h3>

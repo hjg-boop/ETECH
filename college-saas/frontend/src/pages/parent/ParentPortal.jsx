@@ -8,7 +8,7 @@ import PayOnline from "../../components/PayOnline";
 import AcademicDocs from "../../components/AcademicDocs";
 import api, { apiErrorMessage } from "../../services/api";
 
-const TABS = ["Overview", "Attendance", "Mid Results", "Fees", "Documents", "Bus"];
+const TABS = ["Overview", "Attendance", "Mid Results", "Fees", "Documents", "Bus", "Requests", "Meetings"];
 const inr = (n) => `₹${Math.round(n || 0).toLocaleString("en-IN")}`;
 
 const Stat = ({ label, value, tone }) => (
@@ -74,6 +74,8 @@ const ParentPortal = () => {
               {tab === 3 && <Fees kid={kid} />}
               {tab === 4 && <AcademicDocs studentId={kid} />}
               {tab === 5 && <Bus kid={kid} />}
+              {tab === 6 && <StudentRequests kid={kid} />}
+              {tab === 7 && <ParentMeetings kid={kid} />}
             </>
           )}
         </>
@@ -133,10 +135,12 @@ const Fees = ({ kid }) => {
       <PayOnline studentId={kid} onPaid={() => setTick((t) => t + 1)} />
       <div className="card card-pad" style={{ marginBottom: 14 }}>
         <strong>Total due: {inr(d.due)}</strong>
+        {d.scholarshipPending > 0 && <div style={{ marginTop: 6, color: "#a16207" }}>Government scholarship pending: {inr(d.scholarshipPending)}</div>}
         <div style={{ fontSize: 13, opacity: 0.75 }}>Fees can be paid online above (if your college has enabled it) or at the college accounts office. <Link to="/fee-details">See the fee structure</Link>.</div>
       </div>
       {d.accounts.map((a) => (
         <div className="table-wrap" key={a._id} style={{ marginBottom: 14 }}>
+          {a.scholarships?.length > 0 && <div style={{ padding: 12 }}><strong>Scholarship tracking</strong>{a.scholarships.map((s) => <div key={s._id}>{s.schemeName}: awarded {inr(s.awardedAmount)}, received {inr(s.receivedAmount)}, pending {inr(s.pendingAmount)}</div>)}</div>}
           <table><thead><tr><th>{a.academicYear}</th><th>Amount</th><th>Paid</th><th>Balance</th></tr></thead>
             <tbody>{a.heads.map((h) => <tr key={h._id}><td>{h.label}</td><td>{inr(h.amount)}</td><td>{inr(h.paid)}</td><td>{inr(h.amount - h.paid)}</td></tr>)}</tbody></table>
         </div>
@@ -149,6 +153,25 @@ const Fees = ({ kid }) => {
       )}
     </>
   );
+};
+
+const StudentRequests = ({ kid }) => {
+  const [tick, setTick] = useState(0); const [busy, setBusy] = useState(""); const [otp, setOtp] = useState({});
+  const [leaves, leaveErr] = useGet(`/student-life/leaves/parent/${kid}?v=${tick}`);
+  const [passes, passErr] = useGet(`/student-life/outpasses/parent/${kid}?v=${tick}`);
+  const act = async (url, body, label) => { setBusy(url); try { await api.post(url, body); setTick((n) => n + 1); } catch (e) { window.alert(apiErrorMessage(e)); } finally { setBusy(""); } };
+  if (leaveErr || passErr) return <div className="form-error">{leaveErr || passErr}</div>;
+  if (!leaves || !passes) return <div className="loading-state"><span className="spinner" /></div>;
+  return <div style={{ display: "grid", gap: 14 }}><section className="card card-pad"><h3>Leave confirmations</h3>{leaves.map((r) => <div key={r.id} style={{ padding: 10, borderBottom: "1px solid var(--border,#e5e7eb)" }}><strong>{new Date(r.startDate).toLocaleDateString()} – {new Date(r.endDate).toLocaleDateString()}</strong><p>{r.reason}</p><span>Status: {r.status}</span>{r.status === "parent_pending" && <button className="btn btn-primary btn-sm" disabled={Boolean(busy)} onClick={() => act(`/student-life/leaves/${r.id}/parent-confirm`, {}, "Confirm")}>Confirm leave</button>}</div>)}{!leaves.length && <p>No leave requests.</p>}</section>
+    <section className="card card-pad"><h3>Out-pass OTP approvals</h3>{passes.map((r) => <div key={r.id} style={{ padding: 10, borderBottom: "1px solid var(--border,#e5e7eb)" }}><strong>{r.destination} · {r.status}</strong><p>{r.reason} · Return by {new Date(r.expectedReturn).toLocaleString()}</p>{r.status === "parent_pending" && <form onSubmit={(e) => { e.preventDefault(); act(`/student-life/outpasses/${r.id}/parent-confirm`, { otp: otp[r.id] }, "Approve"); }}><input inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required placeholder="6-digit SMS OTP" value={otp[r.id] || ""} onChange={(e) => setOtp({ ...otp, [r.id]: e.target.value })} /><button className="btn btn-primary btn-sm" disabled={Boolean(busy)}>Confirm out-pass</button></form>}</div>)}{!passes.length && <p>No out-pass requests.</p>}</section></div>;
+};
+
+const ParentMeetings = ({ kid }) => {
+  const [staff, setStaff] = useState([]); const [meetings, setMeetings] = useState([]); const [form, setForm] = useState({ facultyUserId: "", startsAt: "", topic: "" }); const [busy, setBusy] = useState(false); const [error, setError] = useState("");
+  const load = async () => { const [people, booked] = await Promise.all([api.get("/student-life/ptm/faculty"), api.get("/student-life/ptm/mine")]); setStaff(people.data.data); setMeetings(booked.data.data); };
+  useEffect(() => { load().catch((e) => setError(apiErrorMessage(e))); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const book = async (e) => { e.preventDefault(); setBusy(true); setError(""); try { await api.post("/student-life/ptm/book", { ...form, studentId: kid }); setForm({ ...form, startsAt: "", topic: "" }); await load(); } catch (err) { setError(apiErrorMessage(err)); } finally { setBusy(false); } };
+  return <div className="card card-pad"><h3>Book a parent-teacher meeting</h3>{error && <p role="alert" className="form-error">{error}</p>}<form onSubmit={book} style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "end" }}><label>Faculty<select required value={form.facultyUserId} onChange={(e) => setForm({ ...form, facultyUserId: e.target.value })}><option value="">Choose faculty</option>{staff.map((f) => <option key={f.id} value={f.id}>{f.name}{f.department ? ` · ${f.department}` : ""}</option>)}</select></label><label>Time<input type="datetime-local" required value={form.startsAt} onChange={(e) => setForm({ ...form, startsAt: e.target.value })} /></label><label>Topic<input value={form.topic} maxLength={500} onChange={(e) => setForm({ ...form, topic: e.target.value })} placeholder="Progress, attendance…" /></label><button className="btn btn-primary" disabled={busy}>Book 20-minute slot</button></form><h4>My bookings</h4>{meetings.map((m) => <p key={m.id}>{new Date(m.startsAt).toLocaleString()} · {m.topic} · {m.student?.user?.name}</p>)}{!meetings.length && <p>No bookings yet.</p>}</div>;
 };
 
 const Bus = ({ kid }) => {

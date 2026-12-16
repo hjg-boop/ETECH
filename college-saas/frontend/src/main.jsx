@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App.jsx";
+import { InstallPortalProvider } from "./components/InstallPortal.jsx";
 import { AuthProvider } from "./context/AuthContext.jsx";
 import { TenantProvider } from "./context/TenantContext.jsx";
 import { ToastProvider } from "./context/ToastContext.jsx";
@@ -19,7 +20,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
       <ToastProvider>
         <TenantProvider>
           <AuthProvider>
-            <App />
+            <InstallPortalProvider><App /></InstallPortalProvider>
           </AuthProvider>
         </TenantProvider>
       </ToastProvider>

@@ -150,14 +150,18 @@ const getStudentAccount = asyncHandler(async (req, res) => {
   const student = await prisma.student.findFirst({ where: { tenantId, id: studentId }, include: { user: { select: { name: true, email: true, phone: true } }, branch: { select: { code: true, name: true } } } });
   if (!student) fail(res, 404, 'Student not found');
   const account = await ensureFeeAccount(tenantId, studentId, academicYear, req.user.id);
-  res.json({ success: true, message: 'Fee account fetched', data: { student: { ...student, _id: student.id }, account: summarizeAccount({ ...account, _id: account.id }) } });
+  await syncLateFines(tenantId, account.id);
+  const refreshed = await prisma.studentFeeAccount.findFirst({ where: { tenantId, id: account.id }, include: accountInclude });
+  res.json({ success: true, message: 'Fee account fetched', data: { student: { ...student, _id: student.id }, account: summarizeAccount({ ...refreshed, _id: refreshed.id }) } });
 });
 const getMyFeeAccounts = asyncHandler(async (req, res) => {
   const tenantId = tenantIdOf(req); const student = await prisma.student.findFirst({ where: { tenantId, userId: req.user.id } });
   if (!student) return res.json({ success: true, message: 'Fee accounts fetched', data: [] });
   await ensureFeeAccount(tenantId, student.id, await yearOf(req), req.user.id);
-  const accounts = await prisma.studentFeeAccount.findMany({ where: { tenantId, studentId: student.id }, include: accountInclude, orderBy: { academicYear: 'desc' } });
-  res.json({ success: true, message: 'Fee accounts fetched', data: accounts.map(a => summarizeAccount({ ...a, _id: a.id })) });
+  let accounts = await prisma.studentFeeAccount.findMany({ where: { tenantId, studentId: student.id }, include: { ...accountInclude, scholarships: true, concessions: { where: { status: { in: ["approved", "pending"] } } } }, orderBy: { academicYear: 'desc' } });
+  for (const account of accounts) await syncLateFines(tenantId, account.id);
+  accounts = await prisma.studentFeeAccount.findMany({ where: { tenantId, studentId: student.id }, include: { ...accountInclude, scholarships: true, concessions: { where: { status: { in: ["approved", "pending"] } } } }, orderBy: { academicYear: 'desc' } });
+  res.json({ success: true, message: 'Fee accounts fetched', data: accounts.map(a => ({ ...summarizeAccount({ ...a, _id: a.id }), scholarships: a.scholarships.map((s) => ({ ...s, _id: s.id, awardedAmount: number(s.awardedAmount), receivedAmount: number(s.receivedAmount), pendingAmount: Math.max(0, number(s.awardedAmount) - number(s.receivedAmount)) })), concessions: a.concessions.map((c) => ({ ...c, _id: c.id, amount: number(c.amount) })) })) });
 });
 const updateServices = asyncHandler(async (req, res) => {
   const tenantId = tenantIdOf(req); const accountId = String(req.params.id); const { hostel, transport, hostelAmount, transportAmount } = req.body || {};
@@ -249,6 +253,19 @@ const collectPayment = asyncHandler(async (req, res) => {
     if (!changed.count) fail(res, 409, 'This fee balance changed while the payment was being recorded. Refresh and try again.');
     const balanceAfter = money(outstanding - amount);
     const payment = await tx.payment.create({ data: { id: id(), tenantId, studentId, accountId: account.id, headId: head.id, category: head.category, feeHeadLabel: head.label, feeAmount: head.amount, balanceAfter, amount, paymentMode, transactionId: req.body.transactionId ? String(req.body.transactionId).trim() : null, receiptNumber: receiptNumber(), academicYear, collectedById: req.user.id }, include: { student: { include: { user: { select: { name: true } }, branch: { select: { name: true, code: true } } } }, collectedBy: { select: { name: true } } } });
+    if (!head.label.startsWith("Late fine:")) {
+      let applied = amount;
+      const installments = await tx.feeInstallment.findMany({ where: { tenantId, accountId: account.id }, orderBy: { sequence: "asc" } });
+      for (const installment of installments) {
+        const due = Math.max(0, number(installment.amount) - number(installment.paidAmount));
+        const portion = Math.min(applied, due);
+        if (portion > 0) {
+          await tx.feeInstallment.update({ where: { tenantId_id: { tenantId, id: installment.id } }, data: { paidAmount: money(number(installment.paidAmount) + portion) } });
+          applied = money(applied - portion);
+        }
+        if (applied <= 0) break;
+      }
+    }
     const updatedAccount = await refreshTotals(tx, tenantId, account.id);
     return { payment, account: updatedAccount };
   }, { isolationLevel: 'Serializable' });
@@ -306,4 +323,222 @@ const getFeeReport = asyncHandler(async (req, res) => {
   const data = await buildAdminFeeSummary(academicYear); res.json({ success: true, message: 'Fee report fetched', data });
 });
 
-module.exports = { getFeeHeads, getPublicFeeStructure, createFeeHead, updateFeeHead, deleteFeeHead, listStudentFees, getStudentAccount, updateServices, addOtherFeeToAccount, updateHeadAmount, removeOtherFee, getMyFeeAccounts, collectPayment, getReceiptPdf, getPaymentHistory, getAllPayments, getFeeReport, buildAdminFeeSummary, ensureFeeAccount, setStudentService };
+const syncLateFines = async (tenantId, accountId) => serializable(async (tx) => {
+  const installments = await tx.feeInstallment.findMany({ where: { tenantId, accountId }, orderBy: { sequence: "asc" } });
+  const today = new Date(); today.setUTCHours(0, 0, 0, 0);
+  for (const item of installments) {
+    const due = new Date(item.dueDate); due.setUTCHours(0, 0, 0, 0);
+    const unpaid = Math.max(0, number(item.amount) - number(item.paidAmount));
+    const daysLate = unpaid > 0 && today > due ? Math.floor((today - due) / 86400000) : 0;
+    // Once accrued, a fine remains due even after principal payment; it never
+    // silently disappears when a late installment is settled.
+    const fine = money(Math.max(number(item.fineAccrued), Math.min(number(item.fineCap), number(item.lateFinePerDay) * daysLate)));
+    if (fine !== number(item.fineAccrued)) {
+      await tx.feeInstallment.update({ where: { tenantId_id: { tenantId, id: item.id } }, data: { fineAccrued: fine } });
+      const label = `Late fine: Installment ${item.sequence}`;
+      const fineHead = await tx.feeAccountHead.findFirst({ where: { tenantId, accountId, label } });
+      if (fine > 0) {
+        if (fineHead) await tx.feeAccountHead.update({ where: { tenantId_id: { tenantId, id: fineHead.id } }, data: { amount: money(number(fineHead.paid) + fine), label } });
+        else await tx.feeAccountHead.create({ data: { id: id(), tenantId, accountId, category: "other", label, amount: fine, addedById: null } });
+      }
+    }
+  }
+  return refreshTotals(tx, tenantId, accountId);
+});
+
+const getInstallments = asyncHandler(async (req, res) => {
+  const tenantId = tenantIdOf(req); const accountId = String(req.params.id);
+  const account = await prisma.studentFeeAccount.findFirst({ where: { tenantId, id: accountId } });
+  if (!account) fail(res, 404, "Fee account not found");
+  await syncLateFines(tenantId, accountId);
+  const rows = await prisma.feeInstallment.findMany({ where: { tenantId, accountId }, orderBy: { sequence: "asc" } });
+  const items = rows.map((row) => ({ ...row, _id: row.id, amount: number(row.amount), paidAmount: number(row.paidAmount), balance: Math.max(0, number(row.amount) - number(row.paidAmount)), lateFinePerDay: number(row.lateFinePerDay), fineCap: number(row.fineCap), fineAccrued: number(row.fineAccrued) }));
+  res.json({ success: true, message: "Installments fetched", data: { installments: items, lateFineTotal: items.reduce((sum, item) => sum + item.fineAccrued, 0) } });
+});
+
+const getMyInstallments = asyncHandler(async (req, res) => {
+  const tenantId = tenantIdOf(req); let studentId;
+  if (req.user.role === "student") {
+    const student = await prisma.student.findFirst({ where: { tenantId, userId: req.user.id }, select: { id: true } });
+    studentId = student?.id;
+  } else if (req.user.role === "parent") {
+    studentId = String(req.params.studentId || "");
+    if (!await prisma.parentChild.findFirst({ where: { tenantId, parentId: req.user.id, studentId }, select: { studentId: true } })) fail(res, 403, "This student is not linked to your parent account");
+  }
+  if (!studentId) return res.json({ success: true, data: { installments: [], lateFineTotal: 0 } });
+  const account = await ensureFeeAccount(tenantId, studentId, await yearOf(req), req.user.id);
+  await syncLateFines(tenantId, account.id);
+  const rows = await prisma.feeInstallment.findMany({ where: { tenantId, accountId: account.id }, orderBy: { sequence: "asc" } });
+  const items = rows.map((row) => ({ ...row, _id: row.id, amount: number(row.amount), paidAmount: number(row.paidAmount), balance: Math.max(0, number(row.amount) - number(row.paidAmount)), lateFinePerDay: number(row.lateFinePerDay), fineCap: number(row.fineCap), fineAccrued: number(row.fineAccrued) }));
+  res.json({ success: true, data: { installments: items, lateFineTotal: items.reduce((sum, item) => sum + item.fineAccrued, 0) } });
+});
+
+const createInstallmentPlan = asyncHandler(async (req, res) => {
+  const tenantId = tenantIdOf(req); const accountId = String(req.params.id);
+  const count = Number(req.body.count); const startDate = new Date(`${String(req.body.firstDueDate || "")}T00:00:00.000Z`);
+  const intervalDays = Number(req.body.intervalDays || 30); const lateFinePerDay = money(req.body.lateFinePerDay || 0); const fineCap = money(req.body.fineCap || 0);
+  if (![2, 3].includes(count) || !/^\d{4}-\d{2}-\d{2}$/.test(String(req.body.firstDueDate || "")) || !Number.isFinite(startDate.getTime()) || startDate <= new Date(new Date().toISOString().slice(0, 10)) || !Number.isInteger(intervalDays) || intervalDays < 14 || intervalDays > 120) fail(res, 400, "Choose 2–3 installments, a future first due date and a 14–120 day interval");
+  if (lateFinePerDay > 1000 || fineCap > 100000) fail(res, 400, "Late fine is outside the allowed limit");
+  const account = await prisma.studentFeeAccount.findFirst({ where: { tenantId, id: accountId }, include: { heads: true } });
+  if (!account) fail(res, 404, "Fee account not found");
+  if (await prisma.feeInstallment.count({ where: { tenantId, accountId } })) fail(res, 409, "An installment plan already exists for this account");
+  const principalDue = Math.max(0, account.heads.filter((h) => !h.label.startsWith("Late fine:" )).reduce((sum, h) => sum + number(h.amount) - number(h.paid), 0));
+  if (!principalDue) fail(res, 400, "There is no unpaid fee to schedule");
+  const cents = Math.round(principalDue * 100); const base = Math.floor(cents / count); const remainder = cents % count;
+  const rows = await prisma.$transaction(async (tx) => {
+    const created = [];
+    for (let i = 0; i < count; i += 1) {
+      const dueDate = new Date(startDate); dueDate.setUTCDate(dueDate.getUTCDate() + intervalDays * i);
+      created.push(await tx.feeInstallment.create({ data: { id: id(), tenantId, accountId, studentId: account.studentId, sequence: i + 1, dueDate, amount: (base + (i < remainder ? 1 : 0)) / 100, lateFinePerDay, fineCap } }));
+    }
+    await writeFeeAudit(tx, req, tenantId, "fee_installment_plan_created", "StudentFeeAccount", accountId, { count, principalDue, intervalDays, lateFinePerDay, fineCap });
+    return created;
+  }, { isolationLevel: "Serializable" });
+  res.status(201).json({ success: true, message: "Installment plan created", data: rows.map((row) => ({ ...row, _id: row.id, amount: number(row.amount), paidAmount: number(row.paidAmount) })) });
+});
+
+// Spreadsheet-safe, tenant-scoped fee defaulters export. Deliberately bounded
+// so a single download cannot exhaust the API process on a large college.
+const exportFeeDefaulters = asyncHandler(async (req, res) => {
+  const tenantId = tenantIdOf(req); const academicYear = await yearOf(req);
+  const where = { tenantId, academicYear };
+  if (req.user.role === 'hod') {
+    const departmentId = req.user.departmentId || req.user.department?._id || req.user.department;
+    if (!departmentId) fail(res, 403, 'Your account has no department assigned');
+    where.student = { branch: { departmentId: String(departmentId) } };
+  }
+  const accounts = await prisma.studentFeeAccount.findMany({
+    where, take: 10001, orderBy: { student: { rollNumber: 'asc' } },
+    include: { student: { include: { user: { select: { name: true, email: true, phone: true } }, branch: { select: { code: true } } } } },
+  });
+  if (accounts.length > 10000) fail(res, 400, 'Narrow the report to a single branch or academic year (maximum 10,000 rows).');
+  const quote = (value) => { let s = String(value ?? ''); if (/^[\s]*[=+@-]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
+  const columns = ['Roll number', 'Student', 'Branch', 'Year', 'Section', 'Parent phone', 'Email', 'Academic year', 'Total fee', 'Paid', 'Balance'];
+  const rows = accounts.filter((a) => Number(a.totalAmount) > Number(a.paidAmount)).map((a) => [a.student.rollNumber, a.student.user.name, a.student.branch?.code, a.student.year, a.student.section, a.student.parentPhone, a.student.user.email, academicYear, Number(a.totalAmount), Number(a.paidAmount), Number(a.totalAmount) - Number(a.paidAmount)]);
+  res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="fee-defaulters-${academicYear.replace(/[^a-zA-Z0-9-]/g, '-')}.csv"` });
+  res.send(`\uFEFF${columns.map(quote).join(',')}\r\n${rows.map((row) => row.map(quote).join(',')).join('\r\n')}`);
+});
+
+// Scholarships remain a separate funding ledger; fee concessions are requests
+// until an admin (principal's admin account) approves them.
+const writeFeeAudit = async (tx, req, tenantId, action, entityType, entityId, meta) => tx.auditLog.create({
+  data: { id: id(), tenantId, userId: req.user.id, userName: req.user.name || null,
+    role: req.user.role || null, action, module: "fees", entityType, entityId,
+    meta, ip: req.ip || null },
+});
+
+const getFeeRelief = asyncHandler(async (req, res) => {
+  const tenantId = tenantIdOf(req);
+  const account = await prisma.studentFeeAccount.findFirst({ where: { tenantId, id: String(req.params.id) }, select: { id: true } });
+  if (!account) fail(res, 404, "Fee account not found");
+  const [scholarships, concessions] = await Promise.all([
+    prisma.scholarshipAward.findMany({ where: { tenantId, accountId: account.id }, orderBy: { createdAt: "desc" } }),
+    prisma.feeConcessionRequest.findMany({ where: { tenantId, accountId: account.id }, orderBy: { createdAt: "desc" } }),
+  ]);
+  const awards = scholarships.map((a) => ({ ...a, _id: a.id, awardedAmount: number(a.awardedAmount), receivedAmount: number(a.receivedAmount), pendingAmount: Math.max(0, number(a.awardedAmount) - number(a.receivedAmount)) }));
+  const approvedConcession = concessions.filter((c) => c.status === "approved").reduce((sum, c) => sum + number(c.amount), 0);
+  res.json({ success: true, message: "Scholarships and concessions fetched", data: { scholarships: awards, concessions: concessions.map((c) => ({ ...c, _id: c.id, amount: number(c.amount) })), totals: { scholarshipAwarded: awards.reduce((s, a) => s + a.awardedAmount, 0), scholarshipReceived: awards.reduce((s, a) => s + a.receivedAmount, 0), scholarshipPending: awards.reduce((s, a) => s + a.pendingAmount, 0), approvedConcession } } });
+});
+
+const addScholarshipAward = asyncHandler(async (req, res) => {
+  const tenantId = tenantIdOf(req); const accountId = String(req.params.id);
+  const schemeName = String(req.body.schemeName || "").trim();
+  if (!schemeName) fail(res, 400, "Scholarship scheme name is required");
+  const awardedAmount = money(req.body.awardedAmount, { allowZero: false });
+  const receivedAmount = money(req.body.receivedAmount || 0);
+  if (receivedAmount > awardedAmount) fail(res, 400, "Received amount cannot exceed the award amount");
+  const account = await prisma.studentFeeAccount.findFirst({ where: { tenantId, id: accountId }, select: { id: true } });
+  if (!account) fail(res, 404, "Fee account not found");
+  const status = receivedAmount >= awardedAmount ? "received" : receivedAmount > 0 ? "partial" : "pending";
+  const award = await prisma.$transaction(async (tx) => {
+    const row = await tx.scholarshipAward.create({ data: { id: id(), tenantId, accountId, schemeName, reference: req.body.reference ? String(req.body.reference).trim().slice(0, 120) : null, awardedAmount, receivedAmount, status, notes: req.body.notes ? String(req.body.notes).trim().slice(0, 1000) : null, createdById: req.user.id } });
+    await writeFeeAudit(tx, req, tenantId, "scholarship_award_created", "ScholarshipAward", row.id, { schemeName, awardedAmount, receivedAmount });
+    return row;
+  });
+  res.status(201).json({ success: true, message: "Scholarship award recorded", data: { ...award, _id: award.id, awardedAmount: number(award.awardedAmount), receivedAmount: number(award.receivedAmount), pendingAmount: awardedAmount - receivedAmount } });
+});
+
+const updateScholarshipReceived = asyncHandler(async (req, res) => {
+  const tenantId = tenantIdOf(req); const awardId = String(req.params.awardId);
+  const receivedAmount = money(req.body.receivedAmount);
+  const award = await prisma.$transaction(async (tx) => {
+    const current = await tx.scholarshipAward.findFirst({ where: { tenantId, id: awardId } });
+    if (!current) fail(res, 404, "Scholarship award not found");
+    if (receivedAmount > number(current.awardedAmount)) fail(res, 400, "Received amount cannot exceed the award amount");
+    const status = receivedAmount >= number(current.awardedAmount) ? "received" : receivedAmount > 0 ? "partial" : "pending";
+    const updated = await tx.scholarshipAward.update({ where: { tenantId_id: { tenantId, id: awardId } }, data: { receivedAmount, status } });
+    await writeFeeAudit(tx, req, tenantId, "scholarship_receipt_updated", "ScholarshipAward", awardId, { from: number(current.receivedAmount), to: receivedAmount });
+    return updated;
+  });
+  res.json({ success: true, message: "Scholarship receipt updated", data: { ...award, _id: award.id, awardedAmount: number(award.awardedAmount), receivedAmount: number(award.receivedAmount), pendingAmount: number(award.awardedAmount) - number(award.receivedAmount) } });
+});
+
+const requestFeeConcession = asyncHandler(async (req, res) => {
+  const tenantId = tenantIdOf(req); const accountId = String(req.params.id);
+  const amount = money(req.body.amount, { allowZero: false }); const reason = String(req.body.reason || "").trim();
+  if (!reason) fail(res, 400, "A reason is required");
+  const row = await prisma.$transaction(async (tx) => {
+    const account = await tx.studentFeeAccount.findFirst({ where: { tenantId, id: accountId }, include: { heads: true } });
+    if (!account) fail(res, 404, "Fee account not found");
+    const outstanding = account.heads.reduce((sum, h) => sum + Math.max(0, number(h.amount) - number(h.paid)), 0);
+    const pending = await tx.feeConcessionRequest.aggregate({ where: { tenantId, accountId, status: "pending" }, _sum: { amount: true } });
+    if (amount + number(pending._sum.amount || 0) > outstanding) fail(res, 400, "Requested concession exceeds the unpaid fee balance");
+    const created = await tx.feeConcessionRequest.create({ data: { id: id(), tenantId, accountId, amount, reason: reason.slice(0, 1000), requestedById: req.user.id } });
+    await writeFeeAudit(tx, req, tenantId, "fee_concession_requested", "FeeConcessionRequest", created.id, { accountId, amount, reason: reason.slice(0, 1000) });
+    return created;
+  }, { isolationLevel: "Serializable" });
+  res.status(201).json({ success: true, message: "Concession sent for principal approval; fee stays unchanged until approval", data: { ...row, _id: row.id, amount: number(row.amount) } });
+});
+
+const listConcessionRequests = asyncHandler(async (req, res) => {
+  const tenantId = tenantIdOf(req); const status = String(req.query.status || "pending");
+  const rows = await prisma.feeConcessionRequest.findMany({ where: { tenantId, ...(status === "all" ? {} : { status }) }, include: { account: { include: { student: { include: { user: { select: { name: true } }, branch: { select: { code: true } } } } } } }, orderBy: { createdAt: "asc" }, take: 200 });
+  res.json({ success: true, message: "Concession requests fetched", data: rows.map((r) => ({ ...r, _id: r.id, amount: number(r.amount), student: { name: r.account.student.user.name, rollNumber: r.account.student.rollNumber, branch: r.account.student.branch?.code, academicYear: r.account.academicYear } })) });
+});
+
+const reviewFeeConcession = asyncHandler(async (req, res) => {
+  const tenantId = tenantIdOf(req); const requestId = String(req.params.requestId);
+  const decision = String(req.body.decision || ""); const reviewNote = String(req.body.reviewNote || "").trim().slice(0, 1000);
+  if (!["approved", "rejected"].includes(decision)) fail(res, 400, "Decision must be approved or rejected");
+  const result = await prisma.$transaction(async (tx) => {
+    const request = await tx.feeConcessionRequest.findFirst({ where: { tenantId, id: requestId }, include: { account: { include: { heads: { orderBy: { createdAt: "asc" } } } } } });
+    if (!request) fail(res, 404, "Concession request not found");
+    if (request.status !== "pending") fail(res, 409, "This concession request has already been reviewed");
+    if (decision === "approved") {
+      let remaining = number(request.amount); let principalReduction = 0;
+      const heads = [...request.account.heads].sort((a, b) => Number(a.label.startsWith("Late fine:")) - Number(b.label.startsWith("Late fine:")));
+      for (const head of heads) {
+        const available = Math.max(0, number(head.amount) - number(head.paid));
+        const reduction = Math.min(remaining, available);
+        if (reduction > 0) {
+          await tx.feeAccountHead.update({ where: { tenantId_id: { tenantId, id: head.id } }, data: { amount: money(number(head.amount) - reduction) } });
+          if (!head.label.startsWith("Late fine:")) principalReduction = money(principalReduction + reduction);
+          remaining = money(remaining - reduction);
+        }
+        if (remaining <= 0) break;
+      }
+      if (remaining > 0) fail(res, 409, "Unpaid fee balance changed; refresh and review the request again");
+      if (principalReduction > 0) {
+        let toReduce = principalReduction;
+        const installments = await tx.feeInstallment.findMany({ where: { tenantId, accountId: request.accountId }, orderBy: { sequence: "desc" } });
+        for (const installment of installments) {
+          const available = Math.max(0, number(installment.amount) - number(installment.paidAmount));
+          const reduction = Math.min(toReduce, available);
+          if (reduction > 0) {
+            await tx.feeInstallment.update({ where: { tenantId_id: { tenantId, id: installment.id } }, data: { amount: money(number(installment.amount) - reduction) } });
+            toReduce = money(toReduce - reduction);
+          }
+          if (toReduce <= 0) break;
+        }
+        if (toReduce > 0) fail(res, 409, "Installment schedule changed; refresh and review the request again");
+      }
+      await refreshTotals(tx, tenantId, request.accountId);
+    }
+    const updated = await tx.feeConcessionRequest.update({ where: { tenantId_id: { tenantId, id: requestId } }, data: { status: decision, reviewedById: req.user.id, reviewedAt: new Date(), reviewNote } });
+    await writeFeeAudit(tx, req, tenantId, `fee_concession_${decision}`, "FeeConcessionRequest", requestId, { accountId: request.accountId, amount: number(request.amount), reason: request.reason, reviewNote });
+    return updated;
+  }, { isolationLevel: "Serializable" });
+  res.json({ success: true, message: decision === "approved" ? "Concession approved and applied to unpaid fee items" : "Concession rejected", data: { ...result, _id: result.id, amount: number(result.amount) } });
+});
+
+module.exports = { getFeeHeads, getPublicFeeStructure, createFeeHead, updateFeeHead, deleteFeeHead, listStudentFees, getStudentAccount, updateServices, addOtherFeeToAccount, updateHeadAmount, removeOtherFee, getMyFeeAccounts, collectPayment, getReceiptPdf, getPaymentHistory, getAllPayments, getFeeReport, exportFeeDefaulters, getFeeRelief, addScholarshipAward, updateScholarshipReceived, requestFeeConcession, listConcessionRequests, reviewFeeConcession, getInstallments, getMyInstallments, createInstallmentPlan, syncLateFines, buildAdminFeeSummary, ensureFeeAccount, setStudentService };

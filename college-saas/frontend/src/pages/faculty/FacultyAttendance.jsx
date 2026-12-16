@@ -28,6 +28,7 @@ const FacultyAttendance = () => {
   const [alreadyMarked, setAlreadyMarked] = useState(false);
   const [saving, setSaving] = useState(false);
   const [switchAvailable, setSwitchAvailable] = useState(false);
+  const [studentSearch, setStudentSearch] = useState("");
   const liveSlotIdRef = useRef(undefined);
   const { showToast } = useToast();
 
@@ -215,6 +216,7 @@ const FacultyAttendance = () => {
   if (loading) return <DashboardLayout title="Attendance"><div className="loading-state"><span className="spinner" /></div></DashboardLayout>;
 
   const presentCount = students.filter((student) => statusMap[student._id] === "present").length;
+  const visibleStudents = students.filter((student) => `${student.rollNumber} ${student.user?.name || ""}`.toLowerCase().includes(studentSearch.trim().toLowerCase()));
 
   return (
     <DashboardLayout title="Attendance">
@@ -293,8 +295,17 @@ const FacultyAttendance = () => {
             <div className="attendance-all-present-summary" role="status">All students were marked present for this session.</div>
           )}
 
+          <div className="attendance-session-actions" style={{ margin: "16px 0", flexWrap: "wrap" }}>
+            <label style={{ flex: "1 1 220px" }}>
+              <span className="sr-only">Find student by name or roll number</span>
+              <input type="search" value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} placeholder="Find student by name or roll no." aria-label="Find student by name or roll number" />
+            </label>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStatusMap(Object.fromEntries(students.map((student) => [student._id, "present"]))) } disabled={!students.length}>Mark all present</button>
+            <span>{students.length - presentCount} absent · {presentCount} present</span>
+          </div>
+
           <div className="attendance-student-grid">
-            {students.map((student) => {
+            {visibleStudents.map((student) => {
               const present = statusMap[student._id] === "present";
               return (
                 <button
@@ -310,6 +321,7 @@ const FacultyAttendance = () => {
               );
             })}
             {students.length === 0 && <p>No students found for this class.</p>}
+            {students.length > 0 && visibleStudents.length === 0 && <p>No students match that search.</p>}
           </div>
 
           <button className="btn btn-primary" onClick={handleSave} disabled={saving || students.length === 0}>

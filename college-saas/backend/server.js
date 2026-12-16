@@ -183,6 +183,7 @@ app.use("/api/employment-terms", require("./routes/employmentActionRoutes"));
 app.use("/api/college-governance", require("./routes/governanceRoutes"));
 app.use("/api/teaching-records", require("./routes/teachingRecordsRoutes"));
 app.use("/api/academic-duties", require("./routes/academicDutiesRoutes"));
+app.use("/api/student-life", require("./routes/studentWorkflowRoutes"));
 app.use("/api/college-roles", require("./routes/collegeRoleRoutes"));
 app.use("/api/staff-access", require("./routes/staffAccessRoutes"));
 app.use("/api/leadership", require("./routes/leadershipRoutes"));
