@@ -9,7 +9,7 @@ const date = (d) => (d ? new Date(d).toLocaleDateString() : "-");
 const dateTime = (d) => new Date(d).toLocaleString();
 
 const PILL = {
-  trialing: ["#2563eb", "Trial"], active: ["#16a34a", "Active"], past_due: ["#d97706", "Payment failed"],
+  trialing: ["#2563eb", "Trial"], active: ["#16a34a", "Active"], past_due: ["#f59e0b", "Payment failed"],
   canceled: ["#6b7280", "Cancelled"], suspended: ["#dc2626", "Suspended"],
 };
 const Pill = ({ status, access }) => {
@@ -44,6 +44,7 @@ const PlatformDashboard = () => {
   const [limFor, setLimFor] = useState(null); // college whose limits we are editing
   const [lim, setLim] = useState({ students: "", faculty: "", messages: "" });
   const [pay, setPay] = useState({ plan: "growth", months: 1, amount: "", reference: "" });
+  const [activeSection, setActiveSection] = useState("platform-colleges");
   const authed = Boolean(localStorage.getItem("cp_platform_token"));
 
   const onErr = (err) => {
@@ -159,15 +160,15 @@ const PlatformDashboard = () => {
   const attention = rows.filter((t) => ["past_due", "suspended"].includes(t.status) || t.accessLevel === "readonly").length;
 
   return (
-    <div className="dashboard-shell dashboard-refresh campus-platform">
+    <div className="dashboard-shell dashboard-refresh campus-platform" data-panel="platform" data-role="platform">
       <aside className="dashboard-sidebar" aria-label="Platform navigation">
         <div className="brand"><span className="campus-brand-icon"><WorkspaceIcon name="cap" size={31} /></span>
           <div><div className="brand-name">{import.meta.env.VITE_PLATFORM_NAME || "Campus Cloud"}</div><div className="brand-role">SaaS owner</div></div>
         </div>
-        <nav><a className="sidebar-link" href="#platform-colleges"><WorkspaceIcon name="users" /> Colleges</a>
-          <a className="sidebar-link" href="#platform-leads"><WorkspaceIcon name="calendar" /> Demo requests</a>
-          <a className="sidebar-link" href="#platform-support"><WorkspaceIcon name="message" /> Support inbox</a>
-          <a className="sidebar-link" href="#platform-activity"><WorkspaceIcon name="history" /> Recent actions</a></nav>
+        <nav><a className={`sidebar-link${activeSection === "platform-colleges" ? " active" : ""}`} aria-current={activeSection === "platform-colleges" ? "page" : undefined} onClick={() => setActiveSection("platform-colleges")} href="#platform-colleges"><WorkspaceIcon name="users" /> Colleges</a>
+          <a className={`sidebar-link${activeSection === "platform-leads" ? " active" : ""}`} aria-current={activeSection === "platform-leads" ? "page" : undefined} onClick={() => setActiveSection("platform-leads")} href="#platform-leads"><WorkspaceIcon name="calendar" /> Demo requests</a>
+          <a className={`sidebar-link${activeSection === "platform-support" ? " active" : ""}`} aria-current={activeSection === "platform-support" ? "page" : undefined} onClick={() => setActiveSection("platform-support")} href="#platform-support"><WorkspaceIcon name="message" /> Support inbox</a>
+          <a className={`sidebar-link${activeSection === "platform-activity" ? " active" : ""}`} aria-current={activeSection === "platform-activity" ? "page" : undefined} onClick={() => setActiveSection("platform-activity")} href="#platform-activity"><WorkspaceIcon name="history" /> Recent actions</a></nav>
       </aside>
       <div className="dashboard-main">
       <header className="dashboard-topbar">
