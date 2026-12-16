@@ -88,11 +88,11 @@ const Login = () => {
   };
 
   return (
-    <main className="login-page">
+    <main className="login-page" style={{ "--college-primary": SITE.primaryColor || "#1e3a8a", "--college-accent": SITE.accentColor || SITE.primaryColor || "#1e3a8a" }}>
       <div className="login-shell">
         <section className="login-welcome">
           <Link to="/" className="login-brand">
-            <span>{SITE.logoMark}</span>
+            <span>{SITE.logoUrl ? <img src={SITE.logoUrl} alt="" /> : SITE.logoMark}</span>
             <strong>{SITE.shortName}<small>College Portal</small></strong>
           </Link>
           <div className="login-welcome-copy">
@@ -105,7 +105,7 @@ const Login = () => {
 
         <section className="login-card">
           <div className="login-heading">
-            <span className="login-heading-mark">{SITE.logoMark}</span>
+            <span className="login-heading-mark">{SITE.logoUrl ? <img src={SITE.logoUrl} alt="" /> : SITE.logoMark}</span>
             <h2>Sign in to your portal</h2>
             <p>Use your college email, student roll number, or (parents) your registered mobile number.</p>
           </div>

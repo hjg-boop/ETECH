@@ -80,6 +80,20 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
   }, [mobileOpen]);
 
   if (!user) return null;
+  const panelFor = (role, path) => {
+    const workspacePanels = [
+      ["/staff/principal", "principal"], ["/staff/vice-principal", "principal"],
+      ["/staff/admissions", "admission"], ["/staff/examination", "exam"],
+      ["/staff/library", "librarian"], ["/staff/hostel", "warden"],
+      ["/staff/transport", "transport"], ["/staff/placement", "placement"],
+      ["/staff/hr", "hr"], ["/staff/payroll-filings", "hr"],
+      ["/staff/website", "website"], ["/staff/reception", "admission"],
+    ];
+    const workspace = workspacePanels.find(([prefix]) => path === prefix || path.startsWith(`${prefix}/`));
+    if (workspace) return workspace[1];
+    return ({ admin: "college-admin", hod: "hod", faculty: "faculty", student: "student", parent: "parent", accountant: "accountant", examination_cell: "exam", admission_officer: "admission", librarian: "librarian", hostel_warden: "warden", transport_manager: "transport", placement_officer: "placement", hr_manager: "hr", payroll: "hr", website_manager: "website" })[role] || "college-admin";
+  };
+  const panel = panelFor(user.role, pathname);
   const roleName = tr(({ admin: "College Admin", hod: "HOD", staff: "Staff" })[user.role] || user.role.replaceAll("_", " "), language);
   const toggleLanguage = () => setLanguage((current) => { const next = current === "en" ? "te" : "en"; localStorage.setItem("cp_language", next); return next; });
   const links = (SIDEBAR_LINKS[user.role] || []).filter((l) => !gatedBy(l.to) || hasFeature(gatedBy(l.to)));
@@ -132,7 +146,7 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
   };
 
   return (
-    <div className="dashboard-shell dashboard-refresh" data-role={user.role}>
+    <div className="dashboard-shell dashboard-refresh" data-role={user.role} data-panel={panel} style={{ "--college-primary": SITE.primaryColor || "#1e3a8a", "--college-accent": SITE.accentColor || SITE.primaryColor || "#1e3a8a" }}>
       <a className="dashboard-skip" href="#dashboard-content" onClick={(event) => {
         event.preventDefault();
         document.getElementById("dashboard-content")?.focus();
@@ -151,7 +165,7 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
         className={`dashboard-sidebar${mobileOpen ? " is-open" : ""}`}
       >
         <div className="brand">
-          <span className="campus-brand-icon"><WorkspaceIcon name="cap" size={31} /></span>
+          <span className="campus-brand-icon">{SITE.logoUrl ? <img src={SITE.logoUrl} alt="" /> : <WorkspaceIcon name="cap" size={31} />}</span>
           <div><div className="brand-name">{import.meta.env.VITE_PLATFORM_NAME || "Campus Cloud"}</div>
           <div className="brand-role">{SITE.shortName}</div></div>
         </div>
@@ -198,7 +212,7 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
           <div className="workspace-heading">
             <span className="workspace-role">{roleName} Workspace</span>
             <strong className="dashboard-topbar-title">{tr(title || "Overview", language)}</strong>
-            <strong className="workspace-mobile-brand">{import.meta.env.VITE_PLATFORM_NAME || "Campus Cloud"}</strong>
+            <strong className="workspace-mobile-brand">{SITE.shortName || import.meta.env.VITE_PLATFORM_NAME || "Campus Cloud"}</strong>
           </div>
           <div className="dashboard-user-actions">
             <button type="button" className="btn btn-ghost btn-sm" onClick={toggleLanguage} aria-label={language === "en" ? "Switch to Telugu" : "Switch to English"}>{language === "en" ? "తెలుగు" : "English"}</button>
