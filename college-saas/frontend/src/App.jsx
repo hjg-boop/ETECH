@@ -1,7 +1,6 @@
 import {rootDomain} from "./utils/tenant";
 import PageSkeleton from "./components/PageSkeleton";
 import { lazy as lazyPage } from "react";
-import ApiHealthBanner from "./components/ApiHealthBanner";
 const AcademicProgress = React.lazy(() => import("./pages/shared/AcademicProgress"));
 const PasswordChange = React.lazy(() => import("./pages/PasswordChange"));
 const AcademicDuties = React.lazy(() => import("./pages/shared/AcademicDuties"));
@@ -399,4 +398,4 @@ function App() {
   );
 }
 
-export default function PortalApp(){return <><ApiHealthBanner/><App/></>;}
+export default App;

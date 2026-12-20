@@ -66,6 +66,35 @@ async function fixture(){
  const issues=[],records=[],pages=[];
  try{
   browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
+  // A real browser must stop data-dependent pages before any tenant or auth
+  // request when a stale backend is detected; a healthy retry must recover.
+  {
+    const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"block"});
+    try{
+      const page=await context.newPage(), calls=[];
+      let stale=true;
+      page.on("request",request=>{
+        const url=new URL(request.url());
+        if(url.origin===origin&&url.pathname.startsWith("/api/"))calls.push(url.pathname);
+      });
+      await page.route("**/api/health",async route=>{
+        if(!stale)return route.continue();
+        const actual=await route.fetch();
+        const data=await actual.json();
+        await route.fulfill({response:actual,json:{...data,routeRevision:"stale-release"}});
+      });
+      await page.goto(origin+"/admin/academic-duties?tenant="+slug,{waitUntil:"domcontentloaded"});
+      await page.getByRole("alert").getByText("The portal and API releases do not match.",{exact:false}).waitFor();
+      await page.waitForLoadState("networkidle");
+      assert.deepEqual([...new Set(calls)],["/api/health"],"Incompatible API must not load tenant or dashboard data");
+      assert.equal(await page.locator(".dashboard-shell").count(),0);
+      stale=false;
+      await page.getByRole("button",{name:"Retry connection"}).click();
+      await page.waitForURL(url=>url.pathname==="/login",{timeout:20000});
+      assert.ok(calls.includes("/api/tenants/current"),"Healthy retry must resume college bootstrap");
+      pages.push({label:"release-guard",page:"/admin/academic-duties",calls:calls.length});
+    }finally{await context.close();}
+  }
   if(process.env.SIDEBAR_RELEASE_ONLY==="1"){
     const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"block"});
     try{
@@ -107,7 +136,7 @@ async function fixture(){
        item.code=body?.code||null;
        // A missing resource can legitimately be 404. The app's catch-all is not.
        if(item.status>=500||item.status===401||item.status===403||
-          (item.status===404&&(body?.code==="ROUTE_NOT_FOUND"||body?.message==="Route not found"))){
+          (item.status===404&&(!body||body?.code==="ROUTE_NOT_FOUND"||body?.message==="Route not found"))){
          issues.push({...item,type:item.status===404?"missing-route":"api-status",message:body?.message||"Non-JSON error"});
        }
       })());

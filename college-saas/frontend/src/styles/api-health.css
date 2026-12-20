@@ -1,0 +1,16 @@
+.api-health-banner {
+ display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+ gap: .75rem; padding: .75rem 1rem; background: #fff1d6; color: #78350f;
+ font-size: .92rem; text-align: center; line-height: 1.5;
+}
+.api-health-banner button {
+ min-height: 44px; border: 1px solid #92400e; border-radius: 8px;
+ padding: .45rem .85rem; background: #fff; color: #78350f; font: inherit;
+ font-weight: 600; cursor: pointer;
+}
+.api-health-banner button:disabled { opacity: .65; cursor: wait; }
+.api-health-blocked {
+ max-width: 600px; margin: 10vh auto 0; border: 1px solid #f59e0b;
+ border-radius: 12px; padding: 1.5rem; flex-direction: column;
+}
+@media (max-width: 640px) { .api-health-blocked { margin: 2rem 1rem; } }

@@ -86,3 +86,38 @@ Migration 202612200001_staff_my_profile is additive (two tables and default-off 
 - Backend full and omit-dev: 0 npm audit findings each. Frontend full and omit-dev: 0 each.
 - Prior advisory references: https://github.com/advisories/GHSA-ggr8-5vv4-36mx and https://github.com/advisories/GHSA-7589-6fvf-x4pw. Follow the upstream Prisma upgrade documentation at https://www.prisma.io/docs/guides/upgrade-prisma-orm/v7 when replacing the tested overrides.
 - Zero dependency findings are not a guarantee of security. Keep regular audit/CI and staging acceptance. Do not disable TLS verification or force a major upgrade.
+
+### Release compatibility and missing API routes
+
+A successful Vercel build is not proof that Render is running the same release.
+The API now publishes a route fingerprint and schema revision in `/api/health`.
+The frontend checks them before mounting tenant and authenticated screens. If
+the server cannot be reached, its migrations are not ready, or its routes differ,
+the portal shows a retry screen instead of requesting data from an incompatible
+API. Marketing and the static demo remain available when not inside a college.
+A specific unexpected missing endpoint still produces a visible warning; ordinary
+missing-record 404 responses retain their existing behavior.
+
+After modifying backend route registration or adding a Prisma migration, from
+`college-saas/backend` regenerate the committed contract:
+`node scripts/audit-api-routes.js --write-contract`. Review unmatched calls,
+run `npm run audit:routes`, backend and frontend tests, and production build.
+The CI audit fails if the committed frontend contract is stale. The fingerprint
+matches route registration and migration names, not request/response schemas or
+every dynamically generated endpoint; browser and workflow tests remain required.
+
+Use /api/health or /api/ready as the backend health-check path; both return HTTP
+503 directly until migrations are ready (no redirect).
+
+Deploy the backend and its additive migrations before publishing the matching
+frontend, ideally in staging or during a maintenance window. A different
+fingerprint, even if only additive routes changed, intentionally blocks the
+old/new mismatch. Verify the public health response and CORS from
+`college-saas/frontend` using:
+```
+node scripts/verify-hosted-api.mjs https://api.example.com/api https://portal.example.com
+```
+Set the actual backend API URL and exact trusted frontend origin; do not include
+secrets. This check sends only health GET and login OPTIONS, not a login or any
+write. A passing preflight does not prove browser cookie delivery, real payment
+or messaging operations. Verify those separately with synthetic staging accounts.
