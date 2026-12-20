@@ -114,17 +114,18 @@ app.get("/cloud-files/*", serveCloudFile);
 app.get("/uploads/*", serveUploads); // signed links only (public/ folders excepted) - see middleware/uploadAccess.js
 
 // ---- Health check ----
-app.get("/api/health", async (req,res) => {
+const sendApiHealth = async (req,res) => {
   res.set("Cache-Control","no-store");
   const health=require("./services/health");
   try {
     const migrations=await health.status(require("./services/db/prisma"));
-    return res.status(migrations.current?200:503).json({success:migrations.current,version:health.version,migrations});
+    return res.status(migrations.current?200:503).json({success:migrations.current,version:health.version,routeRevision:apiRouteRevision,schemaRevision:health.schemaRevision,migrations});
   } catch {
-    return res.status(503).json({success:false,version:health.version,message:"Database or migrations unavailable"});
+    return res.status(503).json({success:false,version:health.version,routeRevision:apiRouteRevision,schemaRevision:health.schemaRevision,message:"Database or migrations unavailable"});
   }
-});
-app.get("/api/ready", (req,res)=>res.redirect(307,"/api/health"));
+};
+app.get("/api/health", sendApiHealth);
+app.get("/api/ready", sendApiHealth);
 
 // ---- Tenant resolution: everything under /api below runs inside ONE college's context ----
 const browserSession = require("./middleware/browserSession");
@@ -210,6 +211,10 @@ app.use("/api/library", libraryRoutes);
 // ---- Error handling (must be last) ----
 app.use(notFound);
 app.use(errorHandler);
+
+// Fingerprint what is actually registered in this running backend. A reused
+// package version alone cannot distinguish an old deployment.
+const apiRouteRevision = require("./services/routeContract").routeRevision(app._router.stack);
 
 // Listen + connect only when run directly (`node server.js`); tests import `app`.
 async function start() {

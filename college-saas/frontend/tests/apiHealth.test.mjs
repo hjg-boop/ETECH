@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {classifyHealth, checkApiHealth, isOfflinePublicPage} from "../src/services/apiHealth.js";
+const expected = JSON.parse(readFileSync(new URL("../src/config/api-contract.json", import.meta.url)));
+const data = {...expected, success:true, migrations:{current:true}};
+assert.equal(classifyHealth(200,data,expected),"ready");
+assert.equal(classifyHealth(200,{...data,routeRevision:"old"},expected),"mismatch");
+assert.equal(classifyHealth(200,{...data,schemaRevision:"old"},expected),"mismatch");
+assert.equal(classifyHealth(200,{...data,version:"0.0.0"},expected),"mismatch");
+assert.equal(classifyHealth(200,{success:true,version:expected.version,migrations:{current:true}},expected),"mismatch");
+assert.equal(classifyHealth(503,{},expected),"unready");
+assert.equal(classifyHealth(200,{...data,migrations:{current:false}},expected),"unready");
+assert.equal(classifyHealth(404,undefined,expected),"missing");
+assert.equal(classifyHealth(200,undefined,expected),"invalid");
+assert.equal(classifyHealth(500,data,expected),"unreachable");
+assert.equal(await checkApiHealth("https://example.invalid/api/",expected,{fetcher:async (url,opts)=>{
+ assert.equal(url,"https://example.invalid/api/health");assert.equal(opts.cache,"no-store");
+ return {status:200,json:async()=>data};
+}}),"ready");
+assert.equal(await checkApiHealth("https://example.invalid/api",expected,{fetcher:async()=>{throw Error("offline");}}),"unreachable");
+assert.equal(await checkApiHealth("https://example.invalid/api",expected,{fetcher:async()=>({status:200,json:async()=>{throw Error("HTML");}})}),"invalid");
+for(const p of ["/admin","/student","/login","/platform","/signup","/academic-progress"])assert.equal(isOfflinePublicPage(true,p),false);
+assert.equal(isOfflinePublicPage(true,"/"),true);
+assert.equal(isOfflinePublicPage(true,"/try-demo"),true);
+assert.equal(isOfflinePublicPage(false,"/"),false);
+console.log("API release compatibility and unavailable-screen checks passed");

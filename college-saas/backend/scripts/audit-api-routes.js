@@ -3,19 +3,15 @@
 const fs = require("node:fs"), path = require("node:path");
 const app = require("../server");
 const root = path.resolve(__dirname, "../../frontend/src");
-function registered(stack, parents=[]){
-  return stack.flatMap(layer => {
-    if(layer.route) return Object.keys(layer.route.methods).map(method=>({
-      method:method.toUpperCase(), mounts:parents.map(p=>p.source), path:layer.route.path,
-      matches(candidate, verb){
-        if(method!=="_all" && verb!==method.toUpperCase() && !(verb==="HEAD"&&method==="get")) return false;
-        for(const mount of parents){const match=mount.exec(candidate);if(!match)return false;candidate=candidate.slice(match[0].length)||"/";if(!candidate.startsWith("/"))candidate="/"+candidate;}
-        return layer.regexp.test(candidate);
-      }
-    }));
-    if(layer.name==="router" && layer.handle.stack) return registered(layer.handle.stack,[...parents,layer.regexp]);
-    return [];
-  });
+const {registered,routeRevision} = require("../services/routeContract");
+const health = require("../services/health");
+const manifestPath = path.join(root,"config/api-contract.json");
+function manifest(){
+ return {version:health.version,routeRevision:routeRevision(app._router.stack),schemaRevision:health.schemaRevision};
+}
+function verifyManifest(){
+ const expected = JSON.parse(fs.readFileSync(manifestPath,"utf8"));
+ return JSON.stringify(expected) === JSON.stringify(manifest());
 }
 function files(dir){
   return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(path.join(dir,e.name)):/\.[jt]sx?$/.test(e.name)?[path.join(dir,e.name)]:[]);
@@ -42,9 +38,16 @@ function inventory(){
  return {routes:routes.map(({method,mounts,path})=>({method,mounts,path})),calls};
 }
 if(require.main===module){
+ if(process.argv.includes("--write-contract")) fs.writeFileSync(manifestPath,JSON.stringify(manifest(),null,2)+"\n");
  const result=inventory();
  const counts=Object.fromEntries([...new Set(result.calls.map(c=>c.status))].map(s=>[s,result.calls.filter(c=>c.status===s).length]));
  console.log(JSON.stringify({...result,counts},null,2));
- if(process.argv.includes("--check")&&result.calls.some(c=>c.status==="unmatched-literal")) process.exitCode=1;
+ if(process.argv.includes("--check")){
+  if(result.calls.some(c=>c.status==="unmatched-literal")) process.exitCode=1;
+  if(!verifyManifest()){
+   console.error("API contract is stale. Review the route audit and run node scripts/audit-api-routes.js --write-contract from backend.");
+   process.exitCode=1;
+  }
+ }
 }
-module.exports={inventory};
+module.exports={inventory,manifest,verifyManifest};

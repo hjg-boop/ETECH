@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App.jsx";
+import ApiHealthGate from "./components/ApiHealthBanner.jsx";
 import { InstallPortalProvider } from "./components/InstallPortal.jsx";
 import { AuthProvider } from "./context/AuthContext.jsx";
 import { TenantProvider } from "./context/TenantContext.jsx";
@@ -18,6 +19,7 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <BrowserRouter>
+      <ApiHealthGate>
       <ToastProvider>
         <TenantProvider>
           <AuthProvider>
@@ -25,6 +27,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           </AuthProvider>
         </TenantProvider>
       </ToastProvider>
+      </ApiHealthGate>
     </BrowserRouter>
   </React.StrictMode>
 );
