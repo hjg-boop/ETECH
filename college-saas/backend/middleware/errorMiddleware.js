@@ -1,6 +1,8 @@
 const notFound = (req, res, next) => {
   res.status(404);
-  next(new Error("Route not found"));
+  const error = new Error("Route not found");
+  error.publicCode = "ROUTE_NOT_FOUND";
+  next(error);
 };
 
 // eslint-disable-next-line no-unused-vars
@@ -28,13 +30,14 @@ const errorHandler = (err, req, res, next) => {
 
   // Never leak internals (DB errors, stack traces) for unexpected server errors in production.
   if (statusCode >= 500) {
-    console.error(err);
+    require("../services/monitoring").logError(err,req.requestId,statusCode);
     if (isProd) message = "Something went wrong. Please try again.";
   }
 
   res.status(statusCode).json({
     success: false,
     message,
+    ...(err.publicCode ? {code:err.publicCode} : {}),
     stack: isProd ? undefined : err.stack,
   });
 };

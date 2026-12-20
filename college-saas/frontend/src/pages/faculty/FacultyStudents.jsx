@@ -1,3 +1,5 @@
+import { useLanguage, translate } from "../../components/LocalizedText";
+import LocalizedText from "../../components/LocalizedText";
 import React, { useEffect, useMemo, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import DataTable from "../../components/DataTable";
@@ -8,6 +10,7 @@ const rollOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: "ba
 const yearLabel = (year) => ({ 1: "1st", 2: "2nd", 3: "3rd" }[Number(year)] || `${year}th`);
 
 const FacultyStudents = () => {
+  useLanguage();
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -54,27 +57,27 @@ const FacultyStudents = () => {
   groups.forEach((group) => group.students.sort((a, b) => rollOrder.compare(a.rollNumber || "", b.rollNumber || "")));
 
   return (
-    <DashboardLayout title="Student Information">
+    <DashboardLayout title={translate("Student Information")}>
       <div className="page-header">
-        <div><h2>Students in my classes</h2><p>Only students in classes you teach are shown. Student access is checked by the server.</p></div>
+        <div><h2><LocalizedText>Students in my classes</LocalizedText></h2><p><LocalizedText>Only students in classes you teach are shown. Student access is checked by the server.</LocalizedText></p></div>
       </div>
       <div className="toolbar">
-        <input placeholder="Search name, email or roll number" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <input placeholder={translate("Search name, email or roll number")} value={search} onChange={(event) => setSearch(event.target.value)} />
         <select value={branchFilter} onChange={(event) => setBranchFilter(event.target.value)}>
-          <option value="">All my branches</option>
+          <option value=""><LocalizedText>All my branches</LocalizedText></option>
           {branchOptions.map((branch) => <option key={branch._id} value={branch._id}>{branch.code}</option>)}
         </select>
         <select value={semesterFilter} onChange={(event) => setSemesterFilter(event.target.value)}>
-          <option value="">All my semesters</option>
-          {[...new Set(students.map((student) => student.semester))].sort((a, b) => a - b).map((semester) => <option key={semester} value={semester}>Semester {semester}</option>)}
+          <option value=""><LocalizedText>All my semesters</LocalizedText></option>
+          {[...new Set(students.map((student) => student.semester))].sort((a, b) => a - b).map((semester) => <option key={semester} value={semester}><LocalizedText>Semester</LocalizedText>{" "}{semester}</option>)}
         </select>
       </div>
       {error ? <p className="form-error" role="alert">{error}</p> : loading ? <DataTable columns={columns} rows={[]} loading /> : groups.length ? <div className="student-class-groups">
         {groups.map((group) => <details className="card student-class-group" open key={group.key}>
-          <summary><strong>{group.branch} · {yearLabel(group.year)} Year · Semester {group.semester} · Section {group.section}</strong><span>{group.students.length} students</span></summary>
+          <summary><strong>{group.branch} · {yearLabel(group.year)}{" "}<LocalizedText>Year · Semester</LocalizedText>{" "}{group.semester}{" "}<LocalizedText>· Section</LocalizedText>{" "}{group.section}</strong><span>{group.students.length}{" "}<LocalizedText>students</LocalizedText></span></summary>
           <DataTable columns={columns} rows={group.students} />
         </details>)}
-      </div> : <div className="card" style={{ padding: 20 }}>No students are assigned to your classes yet.</div>}
+      </div> : <div className="card" style={{ padding: 20 }}><LocalizedText>No students are assigned to your classes yet.</LocalizedText></div>}
     </DashboardLayout>
   );
 };

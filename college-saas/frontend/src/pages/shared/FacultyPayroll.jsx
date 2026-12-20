@@ -1,8 +1,9 @@
+import { lazy as lazyPage } from "react";
 import PayrollBreakdown from "./PayrollBreakdown";
 import { Link } from "react-router-dom";
-import { SalaryStructure } from "../staff/AdvancedCampus";
+const SalaryStructure = lazyPage(() => import("../staff/AdvancedCampus").then(m => ({ default: m.SalaryStructure })));
 import React, { useEffect, useState } from "react";
-import { StaffAttendanceRegister } from "../staff/CampusOperations";
+const StaffAttendanceRegister = lazyPage(() => import("../staff/CampusOperations").then(m => ({ default: m.StaffAttendanceRegister })));
 import DashboardLayout from "../../layouts/DashboardLayout";
 import api, { apiErrorMessage } from "../../services/api";
 import "../../styles/campus-facilities.css";
@@ -10,7 +11,7 @@ import "../../styles/campus-facilities.css";
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const thisMonth = () => new Intl.DateTimeFormat("sv-SE", { year: "numeric", month: "2-digit" }).format(new Date());
 
-export default function FacultyPayroll({ admin = false, delegated = false }) {
+export default function FacultyPayroll({ admin = false, delegated = false, embedded = false } = {}) {
   const canPrepare = admin || delegated;
   const [employee, setEmployee] = useState("faculty");
   const [month, setMonth] = useState(thisMonth);
@@ -72,7 +73,8 @@ export default function FacultyPayroll({ admin = false, delegated = false }) {
   const title = delegated ? "HR Manager · Payroll" : admin ? "Employee Payroll" : "My Payslips";
   const editable = !busy && !loading;
   const reviewLabels = { pending: "Awaiting review", approved: "Approved", changes_requested: "Changes requested" };
-  return <DashboardLayout title={title}>
+  const Layout = embedded ? EmbeddedProfileSection : DashboardLayout;
+  return <Layout title={title}>
     <div className="campus-facility">
       <h2>{title}</h2>
       {error && <p role="alert">{error}</p>}
@@ -147,5 +149,7 @@ export default function FacultyPayroll({ admin = false, delegated = false }) {
         </article>)}
       </section>
     </div>
-  </DashboardLayout>;
+  </Layout>;
 }
+
+function EmbeddedProfileSection({children}) { return children; }

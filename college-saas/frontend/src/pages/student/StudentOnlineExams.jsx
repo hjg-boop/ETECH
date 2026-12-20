@@ -1,3 +1,5 @@
+import { useLanguage, translate } from "../../components/LocalizedText";
+import LocalizedText from "../../components/LocalizedText";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import Modal from "../../components/Modal";
@@ -5,6 +7,7 @@ import api, { apiErrorMessage } from "../../services/api";
 import { useToast } from "../../context/ToastContext";
 
 const StudentOnlineExams = () => {
+  useLanguage();
   const [exams, setExams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [active, setActive] = useState(null);
@@ -45,26 +48,25 @@ const StudentOnlineExams = () => {
     } catch (err) { showToast(apiErrorMessage(err), "error"); }
   };
 
-  if (loading) return <DashboardLayout title="Online Exams"><div className="loading-state"><span className="spinner" /></div></DashboardLayout>;
+  if (loading) return <DashboardLayout title={translate("Online Exams")}><div className="loading-state"><span className="spinner" /></div></DashboardLayout>;
 
   return (
-    <DashboardLayout title="Online Exams">
-      <div className="page-header"><div><h2>Online Exams</h2></div></div>
+    <DashboardLayout title={translate("Online Exams")}>
+      <div className="page-header"><div><h2><LocalizedText>Online Exams</LocalizedText></h2></div></div>
 
-      {exams.length === 0 ? <p>No online exams available right now.</p> : (
+      {exams.length === 0 ? <p><LocalizedText>No online exams available right now.</LocalizedText></p> : (
         <div style={{ display: "grid", gap: 12 }}>
           {exams.map((e) => (
             <div key={e._id} className="card" style={{ padding: 16, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div>
                 <strong>{e.title}</strong>
                 <div style={{ fontSize: 13, color: "var(--grey-700)" }}>
-                  {e.subject?.subjectCode} - Ends {new Date(e.endTime).toLocaleString()} - {e.durationMinutes} min
-                </div>
+                  {e.subject?.subjectCode}{" "}<LocalizedText>- Ends</LocalizedText>{" "}{new Date(e.endTime).toLocaleString()} - {e.durationMinutes}{" "}<LocalizedText>min</LocalizedText>{" "}</div>
               </div>
               {e.mySubmission ? (
-                <span className="badge badge-success">Score: {e.mySubmission.score}/{e.mySubmission.maxScore}</span>
+                <span className="badge badge-success"><LocalizedText>Score:</LocalizedText>{" "}{e.mySubmission.score}/{e.mySubmission.maxScore}</span>
               ) : (
-                <button className="btn btn-primary btn-sm" onClick={() => openExam(e)}>Start</button>
+                <button className="btn btn-primary btn-sm" onClick={() => openExam(e)}><LocalizedText>Start</LocalizedText></button>
               )}
             </div>
           ))}
@@ -73,9 +75,7 @@ const StudentOnlineExams = () => {
 
       {active && (
         <Modal title={active.title} onClose={() => setActive(null)} width="600px">
-          <div role="note" style={{ padding: 10, marginBottom: 12, borderRadius: 8, background: "#eef6ff", color: "#244c78", fontSize: 13 }}>
-            Exam integrity notice: leaving this tab may be recorded for instructor review. This is only a browser event, not proof of misconduct. No camera, microphone, face recognition or biometric data is used.
-          </div>
+          <div role="note" style={{ padding: 10, marginBottom: 12, borderRadius: 8, background: "#eef6ff", color: "#244c78", fontSize: 13 }}>{" "}<LocalizedText>Exam integrity notice: leaving this tab may be recorded for instructor review. This is only a browser event, not proof of misconduct. No camera, microphone, face recognition or biometric data is used.</LocalizedText>{" "}</div>
           {active.questions.map((q, i) => (
             <div key={q._id} className="field">
               <label>{i + 1}. {q.text}</label>
@@ -88,8 +88,8 @@ const StudentOnlineExams = () => {
             </div>
           ))}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
-            <button className="btn btn-ghost" onClick={() => setActive(null)}>Cancel</button>
-            <button className="btn btn-primary" onClick={submit}>Submit</button>
+            <button className="btn btn-ghost" onClick={() => setActive(null)}>{<LocalizedText>Cancel</LocalizedText>}</button>
+            <button className="btn btn-primary" onClick={submit}><LocalizedText>Submit</LocalizedText></button>
           </div>
         </Modal>
       )}

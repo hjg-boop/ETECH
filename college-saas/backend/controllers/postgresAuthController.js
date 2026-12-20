@@ -3,6 +3,7 @@ const { randomBytes } = require("node:crypto");
 const bcrypt = require("bcryptjs");
 const { OAuth2Client } = require("google-auth-library");
 const prisma = require("../services/db/prisma");
+const {newId}=require("../services/db/id");
 const { createAuthRepository } = require("../services/postgres/authRepository");
 const { audit } = require("../services/postgres/audit");
 
@@ -21,7 +22,7 @@ const fail = (statusCode, message) => Object.assign(new Error(message), { status
 const reply = (res, message, data = {}) => res.json({ success: true, message, data });
 const tenantOf = (req) => String(req.tenant._id);
 const userKey = (req) => ({ id: String(req.user._id), tenantId: tenantOf(req) });
-const validPassword = (password, min = 6) => typeof password === "string" && password.length >= min && Buffer.byteLength(password) <= 72;
+const validPassword = require("../utils/passwordPolicy");
 
 function legacyProfile(row) {
   if (!row) return null;
@@ -33,13 +34,17 @@ function legacyProfile(row) {
 }
 
 function principal(user, profile) {
-  const { id, name, email, role, phone, photo, emailVerified } = user;
-  return { user: { id, name, email, role, phone, photo, emailVerified }, profile: legacyProfile(profile) };
+  const { id, name, email, role, phone, photo, emailVerified, mustChangePassword } = user;
+  return { user: { id, name, email, role, phone, photo, emailVerified, mustChangePassword }, profile: legacyProfile(profile) };
 }
 
 async function loggedIn(req, res, user, profile, message) {
+  if (user.mfaEnabled || (user.role === "admin" && require("../services/loginDefense").enforceMfa(req.tenant))) {
+    return reply(res, "Authenticator verification required", { mfaRequired: true,
+      setupRequired: !user.mfaEnabled, challenge: require("../services/mfa").challenge(user) });
+  }
   await audit({ user, ip: req.ip }, tenantOf(req), { action: message, module: "auth" });
-  reply(res, message, { token: generateToken(user.id, user.role, tenantOf(req)), ...principal(user, profile) });
+  reply(res, message, { ...require("../middleware/browserSession").issue(req,res,generateToken(user.id, user.role, tenantOf(req), { version: user.tokenVersion })), ...principal(user, profile) });
 }
 
 const login = asyncHandler(async (req, res) => {
@@ -48,7 +53,10 @@ const login = asyncHandler(async (req, res) => {
     throw fail(400, "Please enter your email/roll number and password");
   }
   const result = await repository.authenticate(tenantOf(req), identifier, password);
-  if (!result) throw fail(401, "Invalid credentials");
+  if (!result) {
+    await audit(null,tenantOf(req),{module:"auth",action:"Login failed"});
+    throw fail(401,"Invalid credentials");
+  }
   await loggedIn(req, res, result.user, result.profile, "Login successful");
 });
 
@@ -71,20 +79,20 @@ const googleLogin = asyncHandler(async (req, res) => {
 });
 
 const getMe = asyncHandler(async (req, res) => {
-  reply(res, "OK", principal(req.user, await repository.findProfile(req.user)));
+  reply(res, "OK", {...principal(req.user, await repository.findProfile(req.user)), expiresAt:req.sessionClaims.exp*1000});
 });
 
 const changePassword = asyncHandler(async (req, res) => {
   const { currentPassword, newPassword } = req.body || {};
   if (typeof currentPassword !== "string" || !validPassword(newPassword)) {
-    throw fail(400, "Enter your current password and a new password of at least 6 characters and at most 72 bytes");
+    throw fail(400, "Enter your current password and a new password of at least 12 characters and not a common password and at most 72 bytes");
   }
   const key = userKey(req);
   const user = await prisma.user.findFirst({ where: key, select: { password: true } });
   if (!user || !(await bcrypt.compare(currentPassword, user.password))) throw fail(401, "Current password is incorrect");
   const result = await prisma.user.updateMany({
     where: { ...key, status: "active", password: user.password },
-    data: { password: await bcrypt.hash(newPassword, 10), resetTokenHash: null, resetTokenExpires: null }
+    data: { password: await bcrypt.hash(newPassword, 10), resetTokenHash: null, resetTokenExpires: null, mustChangePassword: false }
   });
   if (!result.count) throw fail(409, "Account credentials changed. Sign in again.");
   await audit(req, tenantOf(req), { module: "auth", action: "Changed password" });
@@ -107,16 +115,16 @@ const forgotPassword = asyncHandler(async (req, res) => {
     lines: [`Hello ${user.name},`, "This link works for 30 minutes."],
     button: { text: "Reset password", url: resetUrl }
   });
-  await deliver({ to: user.email, subject: "Reset your password", ...mail, event: "password-reset" }).catch(() => {});
-  reply(res, message, process.env.NODE_ENV === "production" ? {} : { devResetUrl: resetUrl });
+  void deliver({ to: user.email, subject: "Reset your password", ...mail, event: "password-reset" }).catch(() => {});
+  reply(res, message);
 });
 
 const resetPassword = asyncHandler(async (req, res) => {
   const { password } = req.body || {};
-  if (!validPassword(password)) throw fail(400, "Password must have at least 6 characters and at most 72 bytes");
+  if (!validPassword(password)) throw fail(400, "Password must have at least 12 characters and not a common password and at most 72 bytes");
   const result = await prisma.user.updateMany({
     where: { tenantId: tenantOf(req), status: "active", resetTokenHash: hashToken(req.params.token), resetTokenExpires: { gt: new Date() } },
-    data: { password: await bcrypt.hash(password, 10), resetTokenHash: null, resetTokenExpires: null }
+    data: { password: await bcrypt.hash(password, 10), resetTokenHash: null, resetTokenExpires: null, mustChangePassword: false }
   });
   if (!result.count) throw fail(400, "This reset link is invalid or has expired");
   reply(res, "Password reset. You can now log in.");
@@ -152,8 +160,11 @@ const uploadMyPhoto = asyncHandler(async (req, res) => {
   try {
     // Compare the previous photo so concurrent replacements cannot delete the winning file.
     const current = await prisma.user.findFirstOrThrow({ where: key, select: { photo: true, updatedAt: true } });
-    const result = await prisma.user.updateMany({ where: { ...key, updatedAt: current.updatedAt, status: "active" }, data: { photo } });
-    if (!result.count) throw fail(409, "Account changed while saving the photo. Try again.");
+    await prisma.$transaction(async tx => {
+      const result = await tx.user.updateMany({ where: { ...key, updatedAt: current.updatedAt, status: "active" }, data: { photo } });
+      if (!result.count) throw fail(409, "Account changed while saving the photo. Try again.");
+      await tx.auditLog.create({data:{id:newId(),tenantId:tenantOf(req),userId:req.user.id,role:req.user.role,action:"Updated profile photo",module:"profile",entityType:"User",entityId:req.user.id}});
+    });
     if (current.photo?.publicId) await deleteStoredFile(current.photo).catch(() => {});
   } catch (error) {
     await deleteStoredFile(photo).catch(() => {});

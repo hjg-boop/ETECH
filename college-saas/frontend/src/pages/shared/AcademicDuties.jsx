@@ -1,3 +1,4 @@
+import UiText, { useLanguage as useUiLocale, translate as uiTranslate, translateMessage as uiMessage } from "../../components/LocalizedText";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import { useAuth } from "../../context/AuthContext";
@@ -8,6 +9,7 @@ const path = "/academic-duties";
 const date = (value) => new Date(value).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
 
 export default function AcademicDuties() {
+  useUiLocale();
   const { user } = useAuth();
   const manage = user.role === "admin" || user.role === "hod";
   const student = user.role === "student";
@@ -81,9 +83,9 @@ export default function AcademicDuties() {
       {message && <p role="status">{message}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
       {manage && <section className="card campus-panel">
-        <h3>Assign a duty</h3>
+        <h3><UiText>Assign a duty</UiText></h3>
         <fieldset disabled={busy}>
-          <form onSubmit={(event) => {
+          <form className="duty-assignment-form" onSubmit={(event) => {
             event.preventDefault();
             const form = event.currentTarget;
             const fields = Object.fromEntries(new FormData(form));
@@ -95,32 +97,32 @@ export default function AcademicDuties() {
               setMatches([]);
             }, "Academic duty assigned.");
           }}>
-            <label>Duty type<select value={kind} onChange={(event) => setKind(event.target.value)}>
-              <option value="mentor">Student mentor</option><option value="lab">Lab responsibility</option>
+            <label><UiText>Duty type</UiText><select value={kind} onChange={(event) => setKind(event.target.value)}>
+              <option value="mentor">{uiTranslate("Student mentor")}</option><option value="lab">{uiTranslate("Lab responsibility")}</option>
             </select></label>
-            <label>Faculty<select required value={facultyId} onChange={(event) => setFacultyId(event.target.value)}>
-              <option value="">Choose a faculty member</option>
+            <label><UiText>Faculty</UiText><select required value={facultyId} onChange={(event) => setFacultyId(event.target.value)}>
+              <option value="">{uiTranslate("Choose a faculty member")}</option>
               {faculty.map((row) => <option key={row._id} value={row._id}>{row.user.name} · {row.department?.code || row.employeeId}</option>)}
             </select></label>
             {kind === "mentor" ? <>
-              <label>Find a student<input type="search" value={search} maxLength={100} placeholder="Name or roll number"
+              <label><UiText>Find a student</UiText><input type="search" value={search} maxLength={100} placeholder={uiTranslate("Name or roll number")}
                 onChange={(event) => { setSearch(event.target.value); setMatches([]); }} /></label>
-              <label>Student<select key={`${facultyId}/${search}`} name="studentId" required defaultValue="">
-                <option value="">Select a student in the same department</option>
+              <label><UiText>Student</UiText><select key={`${facultyId}/${search}`} name="studentId" required defaultValue="">
+                <option value="">{uiTranslate("Select a student in the same department")}</option>
                 {choices.map((row) => <option key={row.id} value={row.id}>{row.rollNumber} · {row.user.name}</option>)}
               </select></label>
-            </> : <label>Lab name or room<input name="label" required maxLength={120} /></label>}
-            <label>Assignment details<textarea name="instruction" maxLength={500} rows={2} /></label>
-            <button type="submit" className="btn btn-primary">Assign duty</button>
+            </> : <label><UiText>Lab name or room</UiText><input name="label" required maxLength={120} /></label>}
+            <label><UiText>Assignment details</UiText><textarea name="instruction" maxLength={500} rows={1} /></label>
+            <div className="duty-assignment-action"><span aria-hidden="true"><UiText>Action</UiText></span><button type="submit" className="btn btn-primary"><UiText>Assign duty</UiText></button></div>
           </form>
         </fieldset>
       </section>}
       <section className="card campus-panel">
-        <h3>{student ? "Assigned mentor" : "Assignments"}</h3>
+        <h3>{student ? uiTranslate("Assigned mentor") : uiTranslate("Assignments")}</h3>
         {!student && <label><span><input type="checkbox" checked={showEnded}
-          onChange={(event) => { setShowEnded(event.target.checked); setOffset(0); }} /> Include ended duties</span></label>}
-        {!rows && !error && <p role="status">Loading assignments…</p>}
-        {rows?.items.length === 0 && <p>{student ? "No mentor is currently assigned." : "No duties match this view."}</p>}
+          onChange={(event) => { setShowEnded(event.target.checked); setOffset(0); }} />{" "}<UiText>Include ended duties</UiText></span></label>}
+        {!rows && !error && <p role="status"><UiText>Loading assignments…</UiText></p>}
+        {rows?.items.length === 0 && <p>{student ? uiTranslate("No mentor is currently assigned.") : uiTranslate("No duties match this view.")}</p>}
         {rows?.items.map((row) => <article key={row.id} className="campus-row">
           <strong>{student ? row.faculty.user.name : row.kind === "lab" ? row.label : `${row.student.rollNumber} · ${row.student.user.name}`}</strong>
           <p>{[row.kind === "lab" ? "Lab responsibility" : "Student mentor", !student && row.faculty.user.name,
@@ -130,27 +132,27 @@ export default function AcademicDuties() {
             event.preventDefault(); const draft = checkinDrafts[row.id] || {};
             save(async () => { await api.post("/student-life/mentor/checkins", { studentId: row.studentId, notes: draft.notes, riskLevel: draft.riskLevel || "normal", followUpOn: draft.followUpOn || undefined }); setCheckinDrafts((state) => ({ ...state, [row.id]: { notes: "", riskLevel: "normal", followUpOn: "" } })); }, "Mentor check-in saved.");
           }} style={{ display: "grid", gap: 8, margin: "12px 0" }}>
-            <label>Meeting notes<textarea required maxLength={3000} rows={3} value={checkinDrafts[row.id]?.notes || ""} onChange={(event) => setCheckinDrafts((state) => ({ ...state, [row.id]: { ...state[row.id], notes: event.target.value } }))} /></label>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><label>Risk<select value={checkinDrafts[row.id]?.riskLevel || "normal"} onChange={(event) => setCheckinDrafts((state) => ({ ...state, [row.id]: { ...state[row.id], riskLevel: event.target.value } }))}><option value="normal">Normal</option><option value="watch">Needs follow-up</option><option value="urgent">Urgent</option></select></label><label>Follow-up date<input type="date" value={checkinDrafts[row.id]?.followUpOn || ""} onChange={(event) => setCheckinDrafts((state) => ({ ...state, [row.id]: { ...state[row.id], followUpOn: event.target.value } }))} /></label><button className="btn btn-primary" disabled={busy}>Save mentor check-in</button></div>
+            <label><UiText>Meeting notes</UiText><textarea required maxLength={3000} rows={3} value={checkinDrafts[row.id]?.notes || ""} onChange={(event) => setCheckinDrafts((state) => ({ ...state, [row.id]: { ...state[row.id], notes: event.target.value } }))} /></label>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><label><UiText>Risk</UiText><select value={checkinDrafts[row.id]?.riskLevel || "normal"} onChange={(event) => setCheckinDrafts((state) => ({ ...state, [row.id]: { ...state[row.id], riskLevel: event.target.value } }))}><option value="normal">{uiTranslate("Normal")}</option><option value="watch">{uiTranslate("Needs follow-up")}</option><option value="urgent">{uiTranslate("Urgent")}</option></select></label><label><UiText>Follow-up date</UiText><input type="date" value={checkinDrafts[row.id]?.followUpOn || ""} onChange={(event) => setCheckinDrafts((state) => ({ ...state, [row.id]: { ...state[row.id], followUpOn: event.target.value } }))} /></label><button className="btn btn-primary" disabled={busy}><UiText>Save mentor check-in</UiText></button></div>
           </form>}
           {manage && !row.endedAt && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setEnding(ending === row.id ? "" : row.id)}>
-            {ending === row.id ? "Cancel" : "End assignment"}
+            {ending === row.id ? uiTranslate("Cancel") : uiTranslate("End assignment")}
           </button>}
           {manage && ending === row.id && <form onSubmit={(event) => {
             event.preventDefault();
             const body = Object.fromEntries(new FormData(event.currentTarget));
             save(() => api.patch(`${path}/${row.id}/end`, body), "Academic duty ended.");
           }}>
-            <label>End reason<input name="reason" maxLength={240} required disabled={busy} /></label>
-            <button type="submit" className="btn btn-danger" disabled={busy}>Confirm end</button>
+            <label><UiText>End reason</UiText><input name="reason" maxLength={240} required disabled={busy} /></label>
+            <button type="submit" className="btn btn-danger" disabled={busy}><UiText>Confirm end</UiText></button>
           </form>}
         </article>)}
         <div className="campus-actions">
-          {offset > 0 && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setOffset(offset - 25)}>Previous</button>}
-          {rows?.hasMore && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setOffset(offset + 25)}>Next</button>}
+          {offset > 0 && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setOffset(offset - 25)}><UiText>Previous</UiText></button>}
+          {rows?.hasMore && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setOffset(offset + 25)}><UiText>Next</UiText></button>}
         </div>
       </section>
-      {kind === "mentor" && <section className="card campus-panel"><h3>{student ? "Mentor meeting notes shared with you" : "Recent mentor check-ins"}</h3>{checkins.length ? checkins.map((item) => <article key={item.id} className="campus-row"><strong>{student ? date(item.meetingAt || item.createdAt) : `${item.student.user.name} · ${item.student.rollNumber}`}</strong><p>{item.notes}</p><small>{item.riskLevel} · {item.followUpOn ? `follow-up ${date(item.followUpOn)}` : "no follow-up date"} · {date(item.meetingAt || item.createdAt)}</small></article>) : <p>No mentor check-ins recorded yet.</p>}</section>}
+      {kind === "mentor" && <section className="card campus-panel"><h3>{student ? uiTranslate("Mentor meeting notes shared with you") : uiTranslate("Recent mentor check-ins")}</h3>{checkins.length ? checkins.map((item) => <article key={item.id} className="campus-row"><strong>{student ? date(item.meetingAt || item.createdAt) : `${item.student.user.name} · ${item.student.rollNumber}`}</strong><p>{item.notes}</p><small>{item.riskLevel} · {item.followUpOn ? uiMessage("follow-up {0}",[date(item.followUpOn)]) : uiTranslate("no follow-up date")} · {date(item.meetingAt || item.createdAt)}</small></article>) : <p><UiText>No mentor check-ins recorded yet.</UiText></p>}</section>}
     </div>
   </DashboardLayout>;
 }

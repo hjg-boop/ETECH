@@ -2,7 +2,7 @@ import { useState } from "react";
 import api, { apiErrorMessage } from "../../services/api";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import { useAuth } from "../../context/AuthContext";
-import { Rows, useExitList } from "./EmploymentExits";
+import { Rows, useExitList } from "./EmploymentShared";
 
 const path = "/payroll-filings";
 const schemes = { epf: "EPF", esi: "ESI", pt: "Professional tax", tds: "TDS" };

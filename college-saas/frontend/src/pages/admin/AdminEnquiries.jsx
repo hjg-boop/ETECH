@@ -1,3 +1,4 @@
+import TableActions from "../../components/TableActions";
 import React, { useCallback, useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import api, { apiErrorMessage } from "../../services/api";
@@ -16,6 +17,10 @@ const AdminEnquiries = ({ title = "Admission Enquiries" } = {}) => {
   const [showMerit, setShowMerit] = useState(false);
   const [merit, setMerit] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [branches, setBranches] = useState([]);
+  const [enrollTarget, setEnrollTarget] = useState(null);
+  const [enrollForm, setEnrollForm] = useState({ branchId: "", admissionYear: String(new Date().getFullYear()), section: "A" });
+  const [enrolling, setEnrolling] = useState(false);
   const { showToast } = useToast();
   const limit = 25;
 
@@ -34,6 +39,17 @@ const AdminEnquiries = ({ title = "Admission Enquiries" } = {}) => {
     const t = setTimeout(load, q ? 300 : 0);
     return () => clearTimeout(t);
   }, [load, q]);
+  useEffect(() => { if (applications) api.get("/branches").then((r) => setBranches(r.data.data || [])).catch((e) => showToast(apiErrorMessage(e), "error")); }, [applications]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const enrollSelected = async (e) => {
+    e.preventDefault(); if (!enrollTarget) return;
+    setEnrolling(true);
+    try {
+      const r = await api.post(`/enquiries/${enrollTarget._id}/enroll`, enrollForm);
+      showToast(`${r.data.message}. Password setup email: ${r.data.data.invitationEmail}; parent SMS: ${r.data.data.parentAlert}.`, r.data.data.invitationEmail === "sent" ? "success" : "info");
+      setEnrollTarget(null); load();
+    } catch (err) { showToast(apiErrorMessage(err), "error"); } finally { setEnrolling(false); }
+  };
 
   const patch = async (id, body) => {
     try {
@@ -201,11 +217,12 @@ const AdminEnquiries = ({ title = "Admission Enquiries" } = {}) => {
                           onBlur={(ev) => { if (ev.target.value !== (e.notes || "")) patch(e._id, { notes: ev.target.value }); }}
                         />
                       </td>
-                      <td>
-                        <button className="admin-enquiries-delete" aria-label={`Delete enquiry from ${e.name}`} title="Delete enquiry" onClick={() => remove(e)}>
+                      <td><TableActions>
+                        {applications && e.applicationStatus === "selected" && <button className="btn btn-primary btn-sm" onClick={() => { setEnrollTarget(e); setEnrollForm({ branchId: branches[0]?._id || "", admissionYear: String(new Date().getFullYear()), section: "A" }); }}>Enroll</button>}
+                        <button className="admin-enquiries-delete" aria-label={`Delete enquiry from ${e.name}`} title="Delete enquiry" data-confirmation-handled onClick={() => remove(e)}>
                           <span aria-hidden="true">▤</span>
                         </button>
-                      </td>
+                      </TableActions></td>
                     </tr>
                   ))}
                 </tbody>
@@ -222,6 +239,16 @@ const AdminEnquiries = ({ title = "Admission Enquiries" } = {}) => {
             </div>
           )}
         </div>
+        {enrollTarget && <div role="presentation" onMouseDown={(ev) => { if (ev.target === ev.currentTarget) setEnrollTarget(null); }} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(15,23,42,.55)", display: "grid", placeItems: "center", padding: 20 }}>
+          <form onSubmit={enrollSelected} className="card" style={{ width: "min(520px,100%)", padding: 22, display: "grid", gap: 12 }}>
+            <h3 style={{ margin: 0 }}>Enroll {enrollTarget.name}</h3>
+            <p style={{ margin: 0 }}>Creates the student login, roll number and fee account. A password setup link goes to the applicant email; parent SMS depends on your connected provider.</p>
+            <label>Program / branch<select required value={enrollForm.branchId} onChange={(e) => setEnrollForm({ ...enrollForm, branchId: e.target.value })}><option value="">Select branch</option>{branches.map((b) => <option key={b._id} value={b._id}>{b.code} · {b.name} ({b.programType || "BTech"})</option>)}</select></label>
+            <label>Admission year<input type="number" min="2000" max="2100" required value={enrollForm.admissionYear} onChange={(e) => setEnrollForm({ ...enrollForm, admissionYear: e.target.value })} /></label>
+            <label>Section<input required maxLength={8} value={enrollForm.section} onChange={(e) => setEnrollForm({ ...enrollForm, section: e.target.value })} /></label>
+            <div style={{ display: "flex", justifyContent: "end", gap: 8 }}><button type="button" className="btn btn-secondary" onClick={() => setEnrollTarget(null)}>Cancel</button><button className="btn btn-primary" disabled={enrolling || !enrollForm.branchId}>{enrolling ? "Enrolling…" : "Confirm enrollment"}</button></div>
+          </form>
+        </div>}
       </section>
     </DashboardLayout>
   );

@@ -1,6 +1,8 @@
 const asyncHandler = require("express-async-handler");
 const prisma = require("../../services/db/prisma");
 const { newId } = require("../../services/db/id");
+const { allocationCount, eligibleStudent, warnings, recordChange } = require("../../services/postgres/studentEligibility");
+const { currentAcademicYear } = require("../../services/postgres/academicYear");
 const { fail, tenantOf, shape, reply, mine, studentName, shapeStudent, text, quantity, serializable } = require("../../services/postgres/operations");
 
 const hostelInclude = { rooms: { include: { occupants: { include: { student: { select: { id: true, rollNumber: true } } } } } } };
@@ -49,6 +51,7 @@ const addRoom = asyncHandler(async (req, res) => {
 const allocateRoom = asyncHandler(async (req, res) => {
   const tenantId = tenantOf(req);
   const studentId = text(req.body.studentId, "student", true);
+  const academicYear = await currentAcademicYear(tenantId);
   const row = await serializable(async (tx) => {
     const room = await tx.hostelRoom.findFirst({
       where: { id: req.params.roomId, hostelId: req.params.id, tenantId },
@@ -57,7 +60,13 @@ const allocateRoom = asyncHandler(async (req, res) => {
     if (!room) throw fail(404, "Room not found");
     if (room._count.occupants >= room.capacity) throw fail(400, "Room is at full capacity");
     if (!(await tx.student.findFirst({ where: { id: studentId, tenantId }, select: { id: true } }))) throw fail(404, "Student not found");
+    if (await tx.hostelOccupancy.findFirst({where:{tenantId,studentId}}))
+      throw fail(409,"Student already has a room allocation. Ask the college admin to update their residence before reallocating.");
     await tx.hostelOccupancy.create({ data: { tenantId, roomId: room.id, studentId } });
+    const changes = {residence:"hosteller"};
+    await tx.student.update({where:{tenantId_id:{tenantId,id:studentId}},data:changes});
+    await require("./feeController").ensureFeeAccountTx(tx,tenantId,studentId,academicYear,req.user.id,{reconcile:["hostel"]});
+    await recordChange(tx,req,tenantId,studentId,changes,{hostel:0,transport:0},"room-allocation");
     return tx.hostel.findUnique({ where: { id: room.hostelId, tenantId }, include: hostelInclude });
   }).catch((error) => {
     if (error.code === "P2002") throw fail(400, "Student already allocated to this room");
@@ -66,12 +75,26 @@ const allocateRoom = asyncHandler(async (req, res) => {
   reply(res, "Student allocated", hostelShape(row, false));
 });
 
-const getMyHostel = asyncHandler(async (req, res) => {
-  const student = await mine(req);
-  const found = student && await hostelForStudent(tenantOf(req), student.id);
-  if (!found) return reply(res, "Hostel fetched", null);
+async function hostelInfo(tenantId, studentId) {
+  const found = await hostelForStudent(tenantId, studentId);
+  if (!found) return null;
   const { id, name, type, warden, wardenPhone } = found.room.hostel;
-  reply(res, "Hostel fetched", { hostel: { _id: id, name, type, warden, wardenPhone }, room: { _id: found.room.id, roomNumber: found.room.roomNumber } });
+  return {hostel:{_id:id,name,type,warden,wardenPhone},room:{_id:found.room.id,roomNumber:found.room.roomNumber}};
+}
+const getMyHostel = asyncHandler(async (req, res) => {
+  const student = await eligibleStudent(req,"hostel");
+  reply(res,"Hostel fetched",await hostelInfo(tenantOf(req),student.id));
+});
+
+// Minimal identifiers only; no parent contacts, fee amounts or personal profiles.
+const serviceChecks = asyncHandler(async (req,res) => {
+  const tenantId=tenantOf(req), academicYear=await currentAcademicYear(tenantId);
+  const page=Math.max(1,Math.min(10000,Math.trunc(Number(req.query.page)||1)));
+  const rows=await prisma.student.findMany({where:{tenantId,OR:[{residence:"hosteller"},{hostelOccupancies:{some:{}}},{feeAccounts:{some:{academicYear,OR:[{hostelOpted:true},{heads:{some:{category:"hostel"}}}]}}}]},
+    select:{id:true,rollNumber:true,residence:true,usesCollegeBus:true,_count:allocationCount,
+      user:{select:{name:true}},feeAccounts:{where:{academicYear},select:{hostelOpted:true,heads:{select:{category:true}}}}},
+    orderBy:{rollNumber:"asc"},skip:(page-1)*50,take:51});
+  reply(res,"Hostel consistency checks",{page,hasMore:rows.length>50,items:rows.slice(0,50).map(s=>({id:s.id,rollNumber:s.rollNumber,name:s.user.name,warnings:warnings(s,s.feeAccounts[0]).filter(w=>/hostel|room|scholar/i.test(w)&&!w.includes("Transport"))})).filter(s=>s.warnings.length)});
 });
 
 const getComplaints = asyncHandler(async (req, res) => {
@@ -82,7 +105,7 @@ const getComplaints = asyncHandler(async (req, res) => {
 });
 
 const getMyComplaints = asyncHandler(async (req, res) => {
-  const student = await mine(req);
+  const student = await eligibleStudent(req,"hostel");
   const rows = student ? await prisma.hostelComplaint.findMany({
     where: { tenantId: tenantOf(req), studentId: student.id }, orderBy: { createdAt: "desc" },
   }) : [];
@@ -91,7 +114,7 @@ const getMyComplaints = asyncHandler(async (req, res) => {
 
 const createComplaint = asyncHandler(async (req, res) => {
   const tenantId = tenantOf(req);
-  const student = await mine(req);
+  const student = await eligibleStudent(req,"hostel");
   if (!student) throw fail(400, "Student profile not found");
   const allocation = await hostelForStudent(tenantId, student.id);
   if (!allocation) throw fail(400, "You are not currently allocated to a hostel");
@@ -114,4 +137,4 @@ const updateComplaintStatus = asyncHandler(async (req, res) => {
   }
 });
 
-module.exports = { getHostels, createHostel, addRoom, allocateRoom, getMyHostel, getComplaints, getMyComplaints, createComplaint, updateComplaintStatus };
+module.exports = { hostelInfo, serviceChecks, getHostels, createHostel, addRoom, allocateRoom, getMyHostel, getComplaints, getMyComplaints, createComplaint, updateComplaintStatus };

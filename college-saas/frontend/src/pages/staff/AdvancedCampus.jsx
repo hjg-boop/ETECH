@@ -1,8 +1,11 @@
+import UiText, { useLanguage as useUiLocale, translate as uiTranslate, translateMessage as uiMessage } from "../../components/LocalizedText";
+import { lazy as lazyPage } from "react";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import WorkflowAlerts from "./WorkflowAlerts";
-import { LeaveCalendar, LeadershipRequests } from "./CampusOperations";
+const LeaveCalendar = lazyPage(() => import("./CampusOperations").then(m => ({ default: m.LeaveCalendar })));
+const LeadershipRequests = lazyPage(() => import("./CampusOperations").then(m => ({ default: m.LeadershipRequests })));
 import DashboardLayout from "../../layouts/DashboardLayout";
 import api, { apiErrorMessage } from "../../services/api";
 import "../../styles/campus-facilities.css";
@@ -44,12 +47,13 @@ function useData(path, invalidation) {
 }
 
 function Rows({ data, children }) {
+  useUiLocale();
   return <>
-    {data.status && <p role="status">{data.status}</p>}
-    {data.items.length ? data.items.map(children) : <p>No records to display.</p>}
+    {data.status && <p role="status">{uiTranslate(data.status)}</p>}
+    {data.items.length ? data.items.map(children) : <p><UiText>No records to display.</UiText></p>}
     {(data.offset > 0 || data.hasMore) && <div className="campus-actions">
-      <button className="btn btn-secondary" disabled={!data.offset} onClick={() => data.setOffset(data.offset - 25)}>Previous</button>
-      <button className="btn btn-secondary" disabled={!data.hasMore} onClick={() => data.setOffset(data.offset + 25)}>Next</button>
+      <button className="btn btn-secondary" disabled={!data.offset} onClick={() => data.setOffset(data.offset - 25)}><UiText>Previous</UiText></button>
+      <button className="btn btn-secondary" disabled={!data.hasMore} onClick={() => data.setOffset(data.offset + 25)}><UiText>Next</UiText></button>
     </div>}
   </>;
 }
@@ -63,19 +67,20 @@ function Submit({ data, children }) {
 }
 
 function Registrations({ learner }) {
+  useUiLocale();
   const roster = useData(learner ? `${base}/registrations/mine` : "/exam-cell-exams");
   const [selected, select] = useState("");
   const exam = roster.items.find(({ id }) => id === selected);
-  return <section><h3>Exam registrations</h3>
+  return <section><h3><UiText>Exam registrations</UiText></h3>
     {learner ? <Rows data={roster}>{(row) => <article className="campus-row" key={row.id}>
       <strong>{row.name} · {date(row.date)}</strong>
-      <p>{row.registrations.length ? "Registered" : `Register by ${date(row.registrationDeadline)}`}</p>
+      <p>{row.registrations.length ? uiTranslate("Registered") : uiMessage("Register by {0}",[date(row.registrationDeadline)])}</p>
       {!row.registrations.length && <button className="btn btn-primary" disabled={roster.busy}
-        onClick={() => roster.change("post", `${base}/exams/${row.id}/register`)}>Register</button>}
+        onClick={() => roster.change("post", `${base}/exams/${row.id}/register`)}><UiText>Register</UiText></button>}
     </article>}</Rows> : <>
-      {roster.status && <p role="status">{roster.status}</p>}
-      <label>Exam<select value={selected} onChange={(event) => select(event.target.value)}>
-        <option value="">Choose an exam</option>
+      {roster.status && <p role="status">{uiTranslate(roster.status)}</p>}
+      <label><UiText>Exam</UiText><select value={selected} onChange={(event) => select(event.target.value)}>
+        <option value="">{uiTranslate("Choose an exam")}</option>
         {roster.items.map((row) => <option key={row.id} value={row.id}>{row.name} · {date(row.date)} · {row.branch?.code}</option>)}
       </select></label>
       {exam && <ExamRegistrationAdmin key={exam.id} exam={exam} />}
@@ -91,27 +96,28 @@ function ExamRegistrationAdmin({ exam }) {
       event.preventDefault();
       list.change("put", `${base}/exams/${exam.id}/registration`, { deadline: deadline || null });
     }}>
-      <label>Registration deadline<input type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} /></label>
-      <Submit data={list}>Save registration settings</Submit>
+      <label><UiText>Registration deadline</UiText><input type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} /></label>
+      <Submit data={list}><UiText>Save registration settings</UiText></Submit>
     </form>
-    <p>Clear the deadline and save to close registration.</p>
+    <p><UiText>Clear the deadline and save to close registration.</UiText></p>
     <Rows data={list}>{(row) => <p key={row.id}>{row.student.rollNumber} · {row.student.user.name} · {date(row.createdAt)}</p>}</Rows>
   </>;
 }
 
 function Revaluations({ learner }) {
+  useUiLocale();
   const list = useData(`${base}/revaluations${learner ? "/mine" : ""}`);
-  return <section><h3>Semester revaluation</h3>
+  return <section><h3><UiText>Semester revaluation</UiText></h3>
     <Rows data={list}>{(row) => {
       const mark = learner ? row : row.mark;
       const existing = learner ? row.revaluations[0] : row;
       return <article className="campus-row" key={row.id}>
-        <strong>{mark.subject.subjectName} · Semester {mark.semester}</strong>
-        <p>{mark.student?.rollNumber} {mark.total === null ? "Awaiting revised result publication" : `${mark.total} / ${mark.maxMarks}`}</p>
-        {existing && <p>{existing.decision} {existing.note && `· ${existing.note}`}</p>}
+        <strong>{mark.subject.subjectName}{" "}<UiText>· Semester</UiText>{" "}{mark.semester}</strong>
+        <p>{mark.student?.rollNumber} {mark.total === null ? uiTranslate("Awaiting revised result publication") : `${mark.total} / ${mark.maxMarks}`}</p>
+        {existing && <p>{uiTranslate(existing.decision)} {existing.note && `· ${existing.note}`}</p>}
         {learner && mark.status === "published" && existing?.markVersion !== mark.updatedAt && <form onSubmit={(event) =>
           list.change("post", `${base}/revaluations/${row.id}`, fields(event))}>
-          <Text name="reason" label="Reason for review" maxLength={1000} /><Submit data={list}>Request revaluation</Submit>
+          <Text name="reason" label={uiTranslate("Reason for review")} maxLength={1000} /><Submit data={list}><UiText>Request revaluation</UiText></Submit>
         </form>}
         {!learner && row.decision === "pending" && <>
           <p>{row.reason}</p>
@@ -119,10 +125,10 @@ function Revaluations({ learner }) {
             const data = fields(event);
             list.change("patch", `${base}/revaluations/${row.id}`, { ...data, examMarks: data.examMarks === "" ? null : Number(data.examMarks) });
           }}>
-            <label>Outcome<select name="decision"><option value="unchanged">Keep score</option><option value="revised">Revise score</option>
-              <option value="declined">Decline request</option></select></label>
-            <Text name="examMarks" label="Revised exam score" type="number" step="any" min={0} required={false} />
-            <Text name="note" label="Decision note" maxLength={1000} /><Submit data={list}>Record decision</Submit>
+            <label><UiText>Outcome</UiText><select name="decision"><option value="unchanged">{uiTranslate("Keep score")}</option><option value="revised">{uiTranslate("Revise score")}</option>
+              <option value="declined">{uiTranslate("Decline request")}</option></select></label>
+            <Text name="examMarks" label={uiTranslate("Revised exam score")} type="number" step="any" min={0} required={false} />
+            <Text name="note" label={uiTranslate("Decision note")} maxLength={1000} /><Submit data={list}><UiText>Record decision</UiText></Submit>
           </form>
         </>}
       </article>;
@@ -131,21 +137,22 @@ function Revaluations({ learner }) {
 }
 
 function Training({ learner }) {
+  useUiLocale();
   const list = useData(`${base}/training${learner ? "/mine" : ""}`);
-  return <section><h3>Placement training</h3>
+  return <section><h3><UiText>Placement training</UiText></h3>
     {!learner && <form onSubmit={(event) => {
       const data = fields(event);
       list.change("post", `${base}/training`, { ...data, capacity: Number(data.capacity), startsAt: data.startsAt + ":00+05:30" });
     }}>
-      <Text name="title" label="Session title" maxLength={120} /><Text name="location" label="Location" maxLength={120} />
-      <Text name="startsAt" label="Start time (IST)" type="datetime-local" /><Text name="capacity" label="Capacity" type="number" min={1} max={5000} />
-      <Text name="details" label="Session details" maxLength={1000} /><Submit data={list}>Schedule session</Submit>
+      <Text name="title" label={uiTranslate("Session title")} maxLength={120} /><Text name="location" label={uiTranslate("Location")} maxLength={120} />
+      <Text name="startsAt" label={uiTranslate("Start time (IST)")} type="datetime-local" /><Text name="capacity" label={uiTranslate("Capacity")} type="number" min={1} max={5000} />
+      <Text name="details" label={uiTranslate("Session details")} maxLength={1000} /><Submit data={list}><UiText>Schedule session</UiText></Submit>
     </form>}
     <Rows data={list}>{(row) => <article className="campus-row" key={row.id}>
-      <strong>{row.title} · {time(row.startsAt)}</strong><p>{row.location} · {row._count.enrollments}/{row.capacity} enrolled</p><p>{row.details}</p>
-      {learner && (row.enrollments.length ? <p>{row.enrollments[0].attended === null ? "Enrolled" : row.enrollments[0].attended ? "Present" : "Absent"}</p> :
+      <strong>{row.title} · {time(row.startsAt)}</strong><p>{row.location} · {row._count.enrollments}/{row.capacity}{" "}<UiText>enrolled</UiText></p><p>{row.details}</p>
+      {learner && (row.enrollments.length ? <p>{row.enrollments[0].attended === null ? uiTranslate("Enrolled") : row.enrollments[0].attended ? uiTranslate("Present") : uiTranslate("Absent")}</p> :
         <button className="btn btn-primary" disabled={list.busy || row._count.enrollments >= row.capacity}
-          onClick={() => list.change("post", `${base}/training/${row.id}/enroll`)}>Enroll</button>)}
+          onClick={() => list.change("post", `${base}/training/${row.id}/enroll`)}><UiText>Enroll</UiText></button>)}
       {!learner && <TrainingRoster session={row} />}
     </article>}</Rows>
   </section>;
@@ -153,18 +160,19 @@ function Training({ learner }) {
 
 function TrainingRoster({ session }) {
   const [open, setOpen] = useState(false);
-  return <details onToggle={(event) => setOpen(event.currentTarget.open)}><summary>Enrollment roster</summary>
+  return <details onToggle={(event) => setOpen(event.currentTarget.open)}><summary><UiText>Enrollment roster</UiText></summary>
     {open && <TrainingAttendance session={session} />}
   </details>;
 }
 
 function TrainingAttendance({ session }) {
+  useUiLocale();
   const path = `${base}/training/${session.id}/roster`;
   const list = useData(path);
   return <Rows data={list}>{(row) => <p key={row.id}>
-    {row.user.student?.rollNumber} · {row.user.name} · {row.attended === null ? "Unmarked" : row.attended ? "Present" : "Absent"}{" "}
+    {row.user.student?.rollNumber} · {row.user.name} · {row.attended === null ? uiTranslate("Unmarked") : row.attended ? uiTranslate("Present") : uiTranslate("Absent")}{" "}
     {new Date(session.startsAt) <= new Date() && [true, false].map((attended) => <button key={String(attended)} className="btn btn-secondary"
-      disabled={list.busy} onClick={() => list.change("patch", `${path}/${row.id}`, { attended })}>{attended ? "Present" : "Absent"}</button>)}
+      disabled={list.busy} onClick={() => list.change("patch", `${path}/${row.id}`, { attended })}>{attended ? uiTranslate("Present") : uiTranslate("Absent")}</button>)}
   </p>}</Rows>;
 }
 
@@ -173,10 +181,11 @@ function dateParams(period) {
 }
 
 function FilterDates({ period, onUpdate }) {
+  useUiLocale();
   return <form onSubmit={(event) => onUpdate(fields(event))}>
-    <Text name="from" label="From (IST)" type="date" defaultValue={period.from} required={false} />
-    <Text name="through" label="Through (IST)" type="date" defaultValue={period.through} required={false} />
-    <button className="btn btn-secondary">Apply date filter</button>
+    <Text name="from" label={uiTranslate("From (IST)")} type="date" defaultValue={period.from} required={false} />
+    <Text name="through" label={uiTranslate("Through (IST)")} type="date" defaultValue={period.through} required={false} />
+    <button className="btn btn-secondary"><UiText>Apply date filter</UiText></button>
   </form>;
 }
 
@@ -195,18 +204,19 @@ function exportCsv(filename, headers, rows) {
 }
 
 function PlacementAnalytics() {
+  useUiLocale();
   const [period, setPeriod] = useState({});
   const rows = useData(`${base}/placement-analytics?${dateParams(period)}`);
   const headers = ["Branch", "Active students", "Applicants", "Applications", "Selected", "Accepted offers",
     "Accepted jobs", "Package data", "Highest annual INR", "Average annual INR"];
   const data = rows.items.map((row) => [row.code, row.activeStudents, row.applicants, row.applications,
     row.selected, row.acceptedOffers, row.acceptedJobCount, row.reportedPackages, row.highestPackage ?? "—", row.averagePackage ?? "—"]);
-  return <section><h3>Placement pipeline by branch</h3>
-    <p>Date filters apply to application dates. Package figures include accepted jobs with a reported annual package.</p>
+  return <section><h3><UiText>Placement pipeline by branch</UiText></h3>
+    <p><UiText>Date filters apply to application dates. Package figures include accepted jobs with a reported annual package.</UiText></p>
     <FilterDates period={period} onUpdate={setPeriod} />
-    {rows.status && <p role="status">{rows.status}</p>}
+    {rows.status && <p role="status">{uiTranslate(rows.status)}</p>}
     <button type="button" className="btn btn-secondary" disabled={!data.length}
-      onClick={() => exportCsv("placement-outcomes.csv", headers, data)}>Download CSV</button>
+      onClick={() => exportCsv("placement-outcomes.csv", headers, data)}><UiText>Download CSV</UiText></button>
     <div className="table-wrap"><table className="table"><thead><tr>
       {headers.map((header) => <th scope="col" key={header}>{header}</th>)}
     </tr></thead><tbody>{data.map(([branch, ...cells], index) => <tr key={rows.items[index].id}>
@@ -217,6 +227,7 @@ function PlacementAnalytics() {
 
 const outcomeLabels = { seeking: "Seeking work", internship: "Internship", placed: "Placed", higher_studies: "Higher studies", entrepreneurship: "Entrepreneurship", not_seeking: "Not seeking" };
 function PlacementOutcomeRecords() {
+  useUiLocale();
   const list = useData(`${base}/placement-outcomes`);
   const summary = Object.fromEntries((list.summary || []).map((row) => [row.outcome, row]));
   const verifiedCount = Object.values(summary).reduce((total, row) => total + row._count._all, 0);
@@ -224,104 +235,109 @@ function PlacementOutcomeRecords() {
   const headers = ["Graduate year", "Roll number", "Student", "Department", "Outcome", "Organization", "Role", "Industry", "Annual package INR", "Verified"];
   const data = list.items.map((row) => [row.graduationYear, row.student.rollNumber, row.student.user.name, row.student.branch.code,
     outcomeLabels[row.outcome] || row.outcome, row.organization || "", row.jobTitle || "", row.industry || "", row.annualPackage || "", row.verifiedAt ? "Yes" : "No"]);
-  return <section><h3>Graduate placement outcomes</h3>
-    <p>Students can report their job, internship, higher-study, or other career outcome. Verify each report before using it in college placement reports.</p>
-    <div className="campus-kpis" aria-label="Verified graduate outcomes">
+  return <section><h3><UiText>Graduate placement outcomes</UiText></h3>
+    <p><UiText>Students can report their job, internship, higher-study, or other career outcome. Verify each report before using it in college placement reports.</UiText></p>
+    <div className="campus-kpis" aria-label={uiTranslate("Verified graduate outcomes")}>
       {[["Verified outcomes", verifiedCount], ["Placed", summary.placed?._count._all || 0], ["Internships", summary.internship?._count._all || 0],
         ["Higher studies", summary.higher_studies?._count._all || 0], ["Average annual package", averagePackage == null ? "—" : `₹${Number(averagePackage).toLocaleString("en-IN")}`]].map(([name, value]) =>
         <div className="card campus-kpi" key={name}><div><span>{name}</span><strong>{value}</strong></div></div>)}
     </div>
-    <button type="button" className="btn btn-secondary" disabled={!data.length} onClick={() => exportCsv("graduate-placement-outcomes.csv", headers, data)}>Download CSV</button>
-    {list.status && <p role="status">{list.status}</p>}
+    <button type="button" className="btn btn-secondary" disabled={!data.length} onClick={() => exportCsv("graduate-placement-outcomes.csv", headers, data)}><UiText>Download CSV</UiText></button>
+    {list.status && <p role="status">{uiTranslate(list.status)}</p>}
     <Rows data={list}>{(row) => <article className="campus-row" key={row.id}>
-      <strong>{row.student.user.name} · {row.student.rollNumber}</strong><p>{row.student.branch.code} · Graduation year {row.graduationYear} · {outcomeLabels[row.outcome] || row.outcome}</p>
+      <strong>{row.student.user.name} · {row.student.rollNumber}</strong><p>{row.student.branch.code}{" "}<UiText>· Graduation year</UiText>{" "}{row.graduationYear} · {outcomeLabels[row.outcome] || row.outcome}</p>
       {(row.organization || row.studyInstitution) && <p>{row.organization || row.studyInstitution}{row.jobTitle ? ` · ${row.jobTitle}` : ""}{row.industry ? ` · ${row.industry}` : ""}</p>}
-      {row.annualPackage != null && <p>Annual package ₹{Number(row.annualPackage).toLocaleString("en-IN")}</p>}
-      <p>{row.verifiedAt ? `Verified ${date(row.verifiedAt)}` : "Awaiting verification"}</p>
-      {!row.verifiedAt && <button className="btn btn-primary" disabled={list.busy} onClick={() => list.change("patch", `${base}/placement-outcomes/${row.id}/verify`, {})}>Verify outcome</button>}
+      {row.annualPackage != null && <p><UiText>Annual package ₹</UiText>{Number(row.annualPackage).toLocaleString("en-IN")}</p>}
+      <p>{row.verifiedAt ? uiMessage("Verified {0}",[date(row.verifiedAt)]) : uiTranslate("Awaiting verification")}</p>
+      {!row.verifiedAt && <button className="btn btn-primary" disabled={list.busy} onClick={() => list.change("patch", `${base}/placement-outcomes/${row.id}/verify`, {})}><UiText>Verify outcome</UiText></button>}
     </article>}</Rows>
   </section>;
 }
 
 function MyPlacementOutcome() {
+  useUiLocale();
   const path = `${base}/placement-outcomes/mine`;
   const list = useData(path);
-  return <section><h3>Share your career outcome</h3>
-    <p>Tell the placement office about your job, internship, higher studies, or current plans. The college will verify your submission.</p>
+  return <section><h3><UiText>Share your career outcome</UiText></h3>
+    <p><UiText>Tell the placement office about your job, internship, higher studies, or current plans. The college will verify your submission.</UiText></p>
     <form onSubmit={(event) => {
       const data = fields(event);
       list.change("put", path, { ...data, graduationYear: Number(data.graduationYear), annualPackage: data.annualPackage ? Number(data.annualPackage) : null });
     }}>
-      <Text name="graduationYear" label="Graduation year" type="number" min={2000} max={2200} />
-      <label>Current outcome<select name="outcome" defaultValue="seeking">{Object.entries(outcomeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-      <Text name="organization" label="Company or institution" maxLength={160} required={false} />
-      <Text name="jobTitle" label="Job title" maxLength={120} required={false} />
-      <Text name="industry" label="Industry" maxLength={100} required={false} />
-      <Text name="annualPackage" label="Annual package in INR" type="number" min={0} step="0.01" required={false} />
-      <Text name="outcomeDate" label="Joining / outcome date" type="date" required={false} />
-      <Text name="studyInstitution" label="Higher-study institution" maxLength={160} required={false} />
-      <Submit data={list}>Submit for verification</Submit>
+      <Text name="graduationYear" label={uiTranslate("Graduation year")} type="number" min={2000} max={2200} />
+      <label><UiText>Current outcome</UiText><select name="outcome" defaultValue="seeking">{Object.entries(outcomeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      <Text name="organization" label={uiTranslate("Company or institution")} maxLength={160} required={false} />
+      <Text name="jobTitle" label={uiTranslate("Job title")} maxLength={120} required={false} />
+      <Text name="industry" label={uiTranslate("Industry")} maxLength={100} required={false} />
+      <Text name="annualPackage" label={uiTranslate("Annual package in INR")} type="number" min={0} step="0.01" required={false} />
+      <Text name="outcomeDate" label={uiTranslate("Joining / outcome date")} type="date" required={false} />
+      <Text name="studyInstitution" label={uiTranslate("Higher-study institution")} maxLength={160} required={false} />
+      <Submit data={list}><UiText>Submit for verification</UiText></Submit>
     </form>
     <Rows data={list}>{(row) => <article className="campus-row" key={row.id}>
-      <strong>{row.graduationYear} · {outcomeLabels[row.outcome] || row.outcome}</strong><p>{row.verifiedAt ? "Verified by the placement office" : "Submitted · awaiting placement-office verification"}</p>
+      <strong>{row.graduationYear} · {outcomeLabels[row.outcome] || row.outcome}</strong><p>{row.verifiedAt ? uiTranslate("Verified by the placement office") : uiTranslate("Submitted · awaiting placement-office verification")}</p>
     </article>}</Rows>
   </section>;
 }
 
 function MaintenanceSchedule() {
+  useUiLocale();
   const list = useData(`${base}/maintenance-plans`);
   const [query, setQuery] = useState("");
   const assets = useData(`/extended-operations/assets?search=${encodeURIComponent(query)}`);
-  return <section><h3>Preventive maintenance</h3>
-    <label>Find asset by name or tag<input type="search" value={query} maxLength={120} onChange={(event) => setQuery(event.target.value)} /></label>
-    {assets.status && <p role="status">{assets.status}</p>}
+  return <section><h3><UiText>Preventive maintenance</UiText></h3>
+    <label><UiText>Find asset by name or tag</UiText><input type="search" value={query} maxLength={120} onChange={(event) => setQuery(event.target.value)} /></label>
+    {assets.status && <p role="status">{uiTranslate(assets.status)}</p>}
     <form onSubmit={(event) => {
       const data = fields(event);
       list.change("post", `${base}/maintenance-plans`, { ...data, everyDays: data.everyDays ? Number(data.everyDays) : null });
     }}>
-      <label>Asset<select name="assetId" required><option value="">Choose an asset</option>
+      <label><UiText>Asset</UiText><select name="assetId" required><option value="">{uiTranslate("Choose an asset")}</option>
         {assets.items.filter((row) => !row.retiredAt).map((row) => <option key={row.id} value={row.id}>{row.code} · {row.name}</option>)}</select></label>
-      <Text name="due" label="Due date" type="date" /><Text name="everyDays" label="Repeat every N days" type="number" min={1} max={730} required={false} />
-      <Text name="instructions" label="Instructions" maxLength={1000} /><Submit data={list}>Schedule maintenance</Submit>
+      <Text name="due" label={uiTranslate("Due date")} type="date" /><Text name="everyDays" label={uiTranslate("Repeat every N days")} type="number" min={1} max={730} required={false} />
+      <Text name="instructions" label={uiTranslate("Instructions")} maxLength={1000} /><Submit data={list}><UiText>Schedule maintenance</UiText></Submit>
     </form>
     <Rows data={list}>{(row) => <article className="campus-row" key={row.id}>
-      <strong>{row.asset.code} · {row.asset.name}</strong><p>Due {date(row.due)} {row.everyDays && `· Every ${row.everyDays} days`}</p><p>{row.instructions}</p>
-      {row.finishedAt ? <p>Completed {date(row.finishedAt)} · {row.completionNote}</p> : <form onSubmit={(event) =>
+      <strong>{row.asset.code} · {row.asset.name}</strong><p><UiText>Due</UiText>{" "}{date(row.due)} {row.everyDays && uiMessage("· Every {0} days",[row.everyDays])}</p><p>{row.instructions}</p>
+      {row.finishedAt ? <p><UiText>Completed</UiText>{" "}{date(row.finishedAt)} · {row.completionNote}</p> : <form onSubmit={(event) =>
         list.change("post", `${base}/maintenance-plans/${row.id}/complete`, fields(event))}>
-        <Text name="note" label="Completion notes" maxLength={1000} /><Submit data={list}>Complete maintenance</Submit>
+        <Text name="note" label={uiTranslate("Completion notes")} maxLength={1000} /><Submit data={list}><UiText>Complete maintenance</UiText></Submit>
       </form>}
     </article>}</Rows>
   </section>;
 }
 
 function ShiftRoster({ employee }) {
+  useUiLocale();
   const [day, setDay] = useState("");
-  return <section><h3>{employee ? "My upcoming shifts" : "Non-teaching shift roster"}</h3>
-    {!employee && <label>Roster date<input type="date" value={day} onChange={(event) => setDay(event.target.value)} /></label>}
+  return <section><h3>{employee ? uiTranslate("My upcoming shifts") : uiTranslate("Staff shift roster")}</h3>
+    {!employee && <label><UiText>Roster date</UiText><input type="date" value={day} onChange={(event) => setDay(event.target.value)} /></label>}
     <ShiftEntries key={day} employee={employee} day={day} />
   </section>;
 }
 
 function ShiftEntries({ employee, day }) {
+  useUiLocale();
   const list = useData(`${base}/shifts${employee ? "/mine" : day ? `?day=${day}` : ""}`);
-  const staff = useData(employee ? null : "/payroll/staff-options");
+  const staff = useData(employee ? null : "/extended-operations/employee-options");
   return <>
     {!employee && <form onSubmit={(event) => list.change("put", `${base}/shifts`, fields(event))}>
-      <label>Employee<select name="userId" required><option value="">Choose employee</option>
+      <label><UiText>Employee</UiText><select name="userId" required><option value="">{uiTranslate("Choose employee")}</option>
         {staff.items.map((row) => <option key={row._id} value={row._id}>{row.user.name}</option>)}</select></label>
-      <Text name="day" label="Shift date" type="date" defaultValue={day} />
-      <Text name="startTime" label="Starts (IST)" type="time" /><Text name="endTime" label="Ends (IST)" type="time" />
-      <Submit data={list}>Save shift</Submit>
+      <Text name="day" label={uiTranslate("Shift date")} type="date" defaultValue={day} />
+      <Text name="startTime" label={uiTranslate("Starts (IST)")} type="time" /><Text name="endTime" label={uiTranslate("Ends (IST)")} type="time" />
+      <Submit data={list}><UiText>Save shift</UiText></Submit>
     </form>}
     <Rows data={list}>{(row) => <p key={row.id}>{row.user?.name} · {date(row.day)} · {row.startTime}–{row.endTime}</p>}</Rows>
   </>;
 }
 
 export function SalaryStructure({ admin, staff, month, onDraft }) {
+  useUiLocale();
   const [selected, select] = useState("");
-  return <section><h3>Monthly salary structure</h3>
-    <label>Employee<select value={selected} onChange={(event) => select(event.target.value)}>
-      <option value="">Choose employee</option>
+  return <section><h3><UiText>Monthly salary structure</UiText></h3>
+    <label><UiText>Employee</UiText><select value={selected} onChange={(event) => select(event.target.value)}>
+      <option value="">{uiTranslate("Choose employee")}</option>
       {staff.map((row) => <option key={row._id} value={row._id}>{row.user.name}</option>)}
     </select></label>
     {selected && <SalaryEditor key={selected} admin={admin} userId={selected} month={month} onDraft={onDraft} />}
@@ -329,6 +345,7 @@ export function SalaryStructure({ admin, staff, month, onDraft }) {
 }
 
 function SalaryEditor({ admin, userId, month, onDraft }) {
+  useUiLocale();
   const url = `/payroll/staff-structure/${userId}`;
   const [structure, setStructure] = useState(undefined);
   const [status, setStatus] = useState("");
@@ -353,9 +370,9 @@ function SalaryEditor({ admin, userId, month, onDraft }) {
   return <>
     {status && <p role="status">{status}</p>}
     {structure !== undefined && <form onSubmit={(event) => save("put", url, fields(event))}>
-      {["basic", "allowances", "deductions"].map((name) => <Text key={name} name={name} label={`${name[0].toUpperCase() + name.slice(1)} (INR)`}
+      {["basic", "allowances", "deductions"].map((name) => <Text key={name} name={name} label={uiMessage("{0} (INR)",[name[0].toUpperCase() + name.slice(1)])}
         type="number" min={0} step="0.01" defaultValue={structure?.[name] || 0} />)}
-      <button className="btn btn-primary" disabled={busy}>Save salary structure</button>
+      <button className="btn btn-primary" disabled={busy}><UiText>Save salary structure</UiText></button>
     </form>}
     {admin && structure && <DeductionRules key={JSON.stringify(structure.statutoryRules)}
       rules={structure.statutoryRules} busy={busy} onSave={(rules) => save("put", `${url}/statutory-rules`, { rules })} />}
@@ -367,6 +384,7 @@ function SalaryEditor({ admin, userId, month, onDraft }) {
 }
 
 function DeductionRules({ rules, busy, onSave }) {
+  useUiLocale();
   const [entries, update] = useState((rules || []).map((rule, id) => ({ ...rule, id })));
   function edit(id, key, value) {
     update((previous) => previous.map((row) => row.id === id ? { ...row, [key]: value } : row));
@@ -374,31 +392,32 @@ function DeductionRules({ rules, busy, onSave }) {
   function resetRow() {
     update((previous) => [...previous, { id: Math.max(-1, ...previous.map((row) => row.id)) + 1, type: "fixed" }]);
   }
-  return <details><summary>Configure effective-dated deductions</summary>
-    <p>Use rates or amounts approved for this employee. This form supplies no default statutory rates.</p>
+  return <details><summary><UiText>Configure effective-dated deductions</UiText></summary>
+    <p><UiText>Use rates or amounts approved for this employee. This form supplies no default statutory rates.</UiText></p>
     <form onSubmit={(event) => {
       event.preventDefault();
       onSave(entries.map(({ id, ...rule }) => rule));
     }}>
-      {entries.map((row) => <fieldset key={row.id}><legend>Rule</legend>
-        <Text label="Deduction name" maxLength={60} value={row.label || ""} onChange={(event) => edit(row.id, "label", event.target.value)} />
-        <Text label="From month" type="month" value={row.fromMonth || ""} onChange={(event) => edit(row.id, "fromMonth", event.target.value)} />
-        <Text label="Through month (optional)" type="month" required={false} value={row.throughMonth || ""} onChange={(event) => edit(row.id, "throughMonth", event.target.value)} />
-        <label>Calculation<select value={row.type} onChange={(event) => edit(row.id, "type", event.target.value)}>
-          <option value="fixed">Fixed INR</option><option value="basic_percent">% of payable basic</option><option value="gross_percent">% of payable gross</option>
+      {entries.map((row) => <fieldset key={row.id}><legend><UiText>Rule</UiText></legend>
+        <Text label={uiTranslate("Deduction name")} maxLength={60} value={row.label || ""} onChange={(event) => edit(row.id, "label", event.target.value)} />
+        <Text label={uiTranslate("From month")} type="month" value={row.fromMonth || ""} onChange={(event) => edit(row.id, "fromMonth", event.target.value)} />
+        <Text label={uiTranslate("Through month (optional)")} type="month" required={false} value={row.throughMonth || ""} onChange={(event) => edit(row.id, "throughMonth", event.target.value)} />
+        <label><UiText>Calculation</UiText><select value={row.type} onChange={(event) => edit(row.id, "type", event.target.value)}>
+          <option value="fixed">{uiTranslate("Fixed INR")}</option><option value="basic_percent">{uiTranslate("% of payable basic")}</option><option value="gross_percent">{uiTranslate("% of payable gross")}</option>
         </select></label>
-        <Text label="Amount or percentage" type="number" min={0} step="0.01" value={row.value || ""} onChange={(event) => edit(row.id, "value", event.target.value)} />
-        <Text label="Maximum INR (optional)" type="number" min={0} step="0.01" required={false} value={row.ceiling || ""} onChange={(event) => edit(row.id, "ceiling", event.target.value)} />
-        <Text label="Approval reference" maxLength={120} value={row.reference || ""} onChange={(event) => edit(row.id, "reference", event.target.value)} />
-        <button type="button" className="btn btn-secondary" onClick={() => update(entries.filter((item) => item.id !== row.id))}>Remove rule</button>
+        <Text label={uiTranslate("Amount or percentage")} type="number" min={0} step="0.01" value={row.value || ""} onChange={(event) => edit(row.id, "value", event.target.value)} />
+        <Text label={uiTranslate("Maximum INR (optional)")} type="number" min={0} step="0.01" required={false} value={row.ceiling || ""} onChange={(event) => edit(row.id, "ceiling", event.target.value)} />
+        <Text label={uiTranslate("Approval reference")} maxLength={120} value={row.reference || ""} onChange={(event) => edit(row.id, "reference", event.target.value)} />
+        <button type="button" className="btn btn-secondary" onClick={() => update(entries.filter((item) => item.id !== row.id))}><UiText>Remove rule</UiText></button>
       </fieldset>)}
-      <button type="button" className="btn btn-secondary" disabled={entries.length >= 60} onClick={resetRow}>Add rule</button>
-      <button className="btn btn-primary" disabled={busy}>Save deduction rules</button>
+      <button type="button" className="btn btn-secondary" disabled={entries.length >= 60} onClick={resetRow}><UiText>Add rule</UiText></button>
+      <button className="btn btn-primary" disabled={busy}><UiText>Save deduction rules</UiText></button>
     </form>
   </details>;
 }
 
 function ApprovedOvertime({ userId, month, admin }) {
+  useUiLocale();
   const endpoint = `/payroll/overtime/${userId}`;
   const [row, setRow] = useState(undefined);
   const [status, setStatus] = useState("");
@@ -420,20 +439,21 @@ function ApprovedOvertime({ userId, month, admin }) {
     } catch (err) { setStatus(apiErrorMessage(err)); }
     finally { setBusy(false); }
   }
-  return <details><summary>Approved overtime for {month}</summary>
+  return <details><summary><UiText>Approved overtime for</UiText>{" "}{month}</summary>
     {status && <p role="status">{status}</p>}
-    {row === null && <p>No approved overtime recorded for this month.</p>}
-    {row && <p>{row.approvedMinutes} minutes · INR {row.hourlyAmount}/hour · {row.reference}</p>}
+    {row === null && <p><UiText>No approved overtime recorded for this month.</UiText></p>}
+    {row && <p>{row.approvedMinutes}{" "}<UiText>minutes · INR</UiText>{" "}{row.hourlyAmount}<UiText>/hour ·</UiText>{" "}{row.reference}</p>}
     {admin && row !== undefined && <form onSubmit={save}>
-      <Text name="approvedMinutes" label="Approved minutes" defaultValue={row?.approvedMinutes} type="number" min={1} max={44640} />
-      <Text name="hourlyAmount" label="Approved hourly INR" defaultValue={row?.hourlyAmount} type="number" min="0.01" step="0.01" />
-      <Text name="reference" label="Approval reference" defaultValue={row?.reference} maxLength={120} />
-      <button className="btn btn-primary" disabled={busy}>Save approved overtime</button>
+      <Text name="approvedMinutes" label={uiTranslate("Approved minutes")} defaultValue={row?.approvedMinutes} type="number" min={1} max={44640} />
+      <Text name="hourlyAmount" label={uiTranslate("Approved hourly INR")} defaultValue={row?.hourlyAmount} type="number" min="0.01" step="0.01" />
+      <Text name="reference" label={uiTranslate("Approval reference")} defaultValue={row?.reference} maxLength={120} />
+      <button className="btn btn-primary" disabled={busy}><UiText>Save approved overtime</UiText></button>
     </form>}
   </details>;
 }
 
 function CalculatedDraft({ month, busy, generate, hasRules }) {
+  useUiLocale();
   const [useAttendance, setAttendance] = useState(false);
   const [useThresholds, setThresholds] = useState(false);
   const [rows, setRows] = useState([0]);
@@ -445,64 +465,65 @@ function CalculatedDraft({ month, busy, generate, hasRules }) {
       ...(useAttendance && useThresholds && { halfDayPercent: Number(input.halfDayPercent), fullDayPercent: Number(input.fullDayPercent) }),
       creditApprovedLeave: input.creditApprovedLeave === "on", useStatutoryRules: input.useStatutoryRules === "on", statutoryDeductions });
   }}>
-    <label><span><input type="checkbox" checked={useAttendance} onChange={(event) => setAttendance(event.target.checked)} /> Prorate earnings by complete attendance days</span></label>
+    <label><span><input type="checkbox" checked={useAttendance} onChange={(event) => setAttendance(event.target.checked)} />{" "}<UiText>Prorate earnings by complete attendance days</UiText></span></label>
     {useAttendance && <>
-      <label><span><input type="checkbox" name="creditApprovedLeave" /> Credit approved paid leave</span></label>
-      <label><span><input type="checkbox" checked={useThresholds} onChange={(event) => setThresholds(event.target.checked)} /> Use half-day and full-day attendance thresholds</span></label>
+      <label><span><input type="checkbox" name="creditApprovedLeave" />{" "}<UiText>Credit approved paid leave</UiText></span></label>
+      <label><span><input type="checkbox" checked={useThresholds} onChange={(event) => setThresholds(event.target.checked)} />{" "}<UiText>Use half-day and full-day attendance thresholds</UiText></span></label>
       {useThresholds && <>
-        <Text name="halfDayPercent" label="Minimum shift % for half pay" type="number" min={1} max={99} />
-        <Text name="fullDayPercent" label="Minimum shift % for full pay" type="number" min={2} max={100} />
+        <Text name="halfDayPercent" label={uiTranslate("Minimum shift % for half pay")} type="number" min={1} max={99} />
+        <Text name="fullDayPercent" label={uiTranslate("Minimum shift % for full pay")} type="number" min={2} max={100} />
       </>}
     </>}
-    <label><span><input type="checkbox" name="useOvertime" /> Include authorized overtime for this month</span></label>
-    {hasRules && <label><span><input type="checkbox" name="useStatutoryRules" defaultChecked /> Apply this month's configured rules</span></label>}
-    <fieldset><legend>Other approved statutory deductions (optional)</legend>
+    <label><span><input type="checkbox" name="useOvertime" />{" "}<UiText>Include authorized overtime for this month</UiText></span></label>
+    {hasRules && <label><span><input type="checkbox" name="useStatutoryRules" defaultChecked />{" "}<UiText>Apply this month's configured rules</UiText></span></label>}
+    <fieldset><legend><UiText>Other approved statutory deductions (optional)</UiText></legend>
       {rows.map((id) => <div className="campus-actions" key={id}>
-        <Text name={`label-${id}`} label="Deduction name" maxLength={60} required={false} />
-        <Text name={`amount-${id}`} label="INR" type="number" min={0} step="0.01" required={false} />
-        <Text name={`ref-${id}`} label="Approval reference" maxLength={120} required={false} />
+        <Text name={`label-${id}`} label={uiTranslate("Deduction name")} maxLength={60} required={false} />
+        <Text name={`amount-${id}`} label={uiTranslate("INR")} type="number" min={0} step="0.01" required={false} />
+        <Text name={`ref-${id}`} label={uiTranslate("Approval reference")} maxLength={120} required={false} />
       </div>)}
-      <button type="button" className="btn btn-secondary" disabled={rows.length >= 10} onClick={() => setRows([...rows, rows.length])}>Add deduction</button>
+      <button type="button" className="btn btn-secondary" disabled={rows.length >= 10} onClick={() => setRows([...rows, rows.length])}><UiText>Add deduction</UiText></button>
     </fieldset>
-    <button className="btn btn-secondary" disabled={busy || !month}>Calculate draft for {month}</button>
+    <button className="btn btn-secondary" disabled={busy || !month}><UiText>Calculate draft for</UiText>{" "}{month}</button>
   </form>;
 }
 
 function AnnualLeavePolicies() {
   const [year, setYear] = useState(new Date().getFullYear());
-  return <section><h3>Annual leave policies</h3>
-    <label>Calendar year<input type="number" min={2000} max={2200} value={year} onChange={(event) => setYear(Number(event.target.value))} /></label>
+  return <section><h3><UiText>Annual leave policies</UiText></h3>
+    <label><UiText>Calendar year</UiText><input type="number" min={2000} max={2200} value={year} onChange={(event) => setYear(Number(event.target.value))} /></label>
     {year >= 2000 && year <= 2200 && <PolicyYear key={year} year={year} />}
   </section>;
 }
 function PolicyYear({ year }) {
+  useUiLocale();
   const path = "/campus-operations/leave-policies";
   const data = useData(`${path}?year=${year}`);
   return <>
-    <p>Use the same policy code in consecutive years to carry unused days forward. Policies with requests stay fixed.</p>
+    <p><UiText>Use the same policy code in consecutive years to carry unused days forward. Policies with requests stay fixed.</UiText></p>
     <form onSubmit={(event) => {
       const values = fields(event);
       data.change("put", path, { ...values, year, allowance: Number(values.allowance), carryLimit: Number(values.carryLimit),
         paid: values.paid === "on", unlimited: values.unlimited === "on", excludeWeekends: values.excludeWeekends === "on" });
     }}>
-      <Text name="code" label="Policy code" maxLength={30} />
-      <Text name="name" label="Policy name" maxLength={80} />
-      <Text name="allowance" label="Annual allowance in days" type="number" step="0.5" min={0} max={366} defaultValue={0} />
-      <Text name="carryLimit" label="Carry-forward cap in days" type="number" step="0.5" min={0} max={366} defaultValue={0} />
-      <label>Approval route<select name="approvalRoute">
-        <option value="leadership">Principal or Vice Principal</option>
-        <option value="principal">Principal only</option>
-        <option value="vice_principal">Vice Principal only</option>
-        <option value="hr">HR approval</option>
-        <option value="hod_then_principal">Department Head, then Principal</option>
+      <Text name="code" label={uiTranslate("Policy code")} maxLength={30} />
+      <Text name="name" label={uiTranslate("Policy name")} maxLength={80} />
+      <Text name="allowance" label={uiTranslate("Annual allowance in days")} type="number" step="0.5" min={0} max={366} defaultValue={0} />
+      <Text name="carryLimit" label={uiTranslate("Carry-forward cap in days")} type="number" step="0.5" min={0} max={366} defaultValue={0} />
+      <label><UiText>Approval route</UiText><select name="approvalRoute">
+        <option value="leadership">{uiTranslate("Principal or Vice Principal")}</option>
+        <option value="principal">{uiTranslate("Principal only")}</option>
+        <option value="vice_principal">{uiTranslate("Vice Principal only")}</option>
+        <option value="hr">{uiTranslate("HR approval")}</option>
+        <option value="hod_then_principal">{uiTranslate("Department Head, then Principal")}</option>
       </select></label>
-      <label><span><input type="checkbox" name="paid" /> Paid leave</span></label>
-      <label><span><input type="checkbox" name="unlimited" /> Unlimited quota</span></label>
-      <label><span><input type="checkbox" name="excludeWeekends" /> Exclude Saturdays and Sundays</span></label>
-      <Submit data={data}>Save policy</Submit>
+      <label><span><input type="checkbox" name="paid" />{" "}<UiText>Paid leave</UiText></span></label>
+      <label><span><input type="checkbox" name="unlimited" />{" "}<UiText>Unlimited quota</UiText></span></label>
+      <label><span><input type="checkbox" name="excludeWeekends" />{" "}<UiText>Exclude Saturdays and Sundays</UiText></span></label>
+      <Submit data={data}><UiText>Save policy</UiText></Submit>
     </form>
-    <Rows data={data}>{(row) => <p key={row.id}>{row.code} · {row.name} · {row.paid ? "Paid" : "Unpaid"} ·
-      {row.unlimited ? "Unlimited" : ` ${row.allowanceUnits / 2} days + up to ${row.carryLimitUnits / 2} carried`}</p>}</Rows>
+    <Rows data={data}>{(row) => <p key={row.id}>{row.code} · {row.name} · {row.paid ? uiTranslate("Paid") : uiTranslate("Unpaid")} ·
+      {row.unlimited ? uiTranslate("Unlimited") : " "+uiMessage("{0} days + up to {1} carried",[row.allowanceUnits / 2,row.carryLimitUnits / 2])}</p>}</Rows>
   </>;
 }
 
@@ -519,7 +540,7 @@ const sections = {
 
 export default function AdvancedCampus({ section }) {
   const { mode } = useParams();
-  const [title, content] = sections[section ?? mode] || ["Campus operations", <p>Choose a workspace from navigation.</p>];
+  const [title, content] = sections[section ?? mode] || ["Campus operations", <p><UiText>Choose a workspace from navigation.</UiText></p>];
   return <DashboardLayout title={title}><div className="campus-facility"><h2>{title}</h2>{content}</div></DashboardLayout>;
 }
 
@@ -564,9 +585,10 @@ function governanceInput(values) {
 }
 
 function GovernanceFields({ config, values = {} }) {
+  useUiLocale();
   return config.inputs.map(([key, label, type]) => key === "activity"
     ? <label key={key}>{label}<select name={key} defaultValue={values[key] ?? ""} required>
-      <option value="">Choose activity</option>
+      <option value="">{uiTranslate("Choose activity")}</option>
       {Object.entries(developmentActivities).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
     </select></label>
     : <Text key={key} name={key} label={label} type={type}
@@ -578,8 +600,8 @@ export function GovernancePanel({ workspace, permissions }) {
   const modes = Object.entries(governance).filter(([, config]) => !permissions || permissions.includes(config.group));
   const [selected, setSelected] = useState(modes[0]?.[0] || "");
   if (!modes.length) return null;
-  return <section><h3>College governance</h3>
-    <label>Workflow<select value={selected} onChange={(event) => setSelected(event.target.value)}>
+  return <section><h3><UiText>College governance</UiText></h3>
+    <label><UiText>Workflow</UiText><select value={selected} onChange={(event) => setSelected(event.target.value)}>
       {modes.map(([key, config]) => <option key={key} value={key}>{config.title}</option>)}
     </select></label>
     {selected && <GovernanceQueue key={selected} workspace={workspace} kind={selected} />}
@@ -587,6 +609,7 @@ export function GovernancePanel({ workspace, permissions }) {
 }
 
 function GovernanceQueue({ workspace, kind }) {
+  useUiLocale();
   const config = governance[kind];
   const path = `/college-governance/${workspace}/${kind}`;
   const records = useData(path);
@@ -607,32 +630,32 @@ function GovernanceQueue({ workspace, kind }) {
     [row.code, row.framework, row.criterion, row.evidence, row.verified, row.pending, row.returned, row.expired, row.expiringSoon, row.verifiedPercent ?? "—", row.targetCount ?? "—", row.targetCoverage ?? "—"]);
   return <>
     <h4>{config.title}</h4>
-    {isScore && <p>Use the approved rubric for this assessment cycle. The report totals reviewed criteria entered in the ERP.</p>}
-    {config.owner && <label>Find employee<input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={120} /></label>}
+    {isScore && <p><UiText>Use the approved rubric for this assessment cycle. The report totals reviewed criteria entered in the ERP.</UiText></p>}
+    {config.owner && <label><UiText>Find employee</UiText><input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={120} /></label>}
     <form onSubmit={(event) => records.change("post", path, { ...governanceInput(fields(event)), ...(kind === "meeting" && { attendeeIds: attendees.map((item) => item.id) }) })}>
-      <Text name="title" label="Title" maxLength={150} /><Text name="details" label="Details" maxLength={2000} />
-      {config.department && <label>Department<select name="departmentId" required><option value="">Choose department</option>
+      <Text name="title" label={uiTranslate("Title")} maxLength={150} /><Text name="details" label={uiTranslate("Details")} maxLength={2000} />
+      {config.department && <label><UiText>Department</UiText><select name="departmentId" required><option value="">{uiTranslate("Choose department")}</option>
         {records.departments?.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}
       </select></label>}
       {kind === "meeting" && <fieldset>
-        <legend>Invited staff ({attendees.length})</legend>
+        <legend><UiText>Invited staff (</UiText>{attendees.length})</legend>
         {staff.items.map((item) => <label key={item.id}><span><input type="checkbox"
           checked={attendees.some(({ id }) => id === item.id)} onChange={(event) => setAttendees(event.target.checked
             ? [...attendees, item] : attendees.filter(({ id }) => id !== item.id))} /> {item.name}</span></label>)}
         {attendees.map((item) => <button className="btn btn-secondary" key={item.id} type="button"
-          onClick={() => setAttendees(attendees.filter(({ id }) => id !== item.id))}>Remove {item.name}</button>)}
+          onClick={() => setAttendees(attendees.filter(({ id }) => id !== item.id))}><UiText>Remove</UiText>{" "}{item.name}</button>)}
       </fieldset>}
-      {config.owner && kind !== "meeting" && <label>Employee<select name="ownerId" required><option value="">Choose employee</option>
+      {config.owner && kind !== "meeting" && <label><UiText>Employee</UiText><select name="ownerId" required><option value="">{uiTranslate("Choose employee")}</option>
         {staff.items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>}
       <GovernanceFields config={config} />
-      <Submit data={{ ...records, busy: records.busy || (kind === "meeting" && !attendees.length) }}>{isScore ? "Submit score for review" : `Create ${kind} record`}</Submit>
+      <Submit data={{ ...records, busy: records.busy || (kind === "meeting" && !attendees.length) }}>{isScore ? uiTranslate("Submit score for review") : uiMessage("Create {0} record",[kind])}</Submit>
     </form>
-    {needsReport && <details onToggle={(event) => setReportOpened(event.currentTarget.open)}><summary>{config.title} report</summary>
+    {needsReport && <details onToggle={(event) => setReportOpened(event.currentTarget.open)}><summary>{config.title}{" "}<UiText>report</UiText></summary>
       {reportOpened && <>
         {kind === "accreditation" && <FilterDates period={period} onUpdate={setPeriod} />}
         <button className="btn btn-secondary" disabled={!reportRows.length}
-          onClick={() => exportCsv(`${kind}-report.csv`, columns, reportRows)}>Download CSV</button>
+          onClick={() => exportCsv(`${kind}-report.csv`, columns, reportRows)}><UiText>Download CSV</UiText></button>
         <div className="table-wrap"><table className="table">
           <thead><tr>{columns.map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
           <tbody>{reportRows.map(([code, ...cells], index) => <tr key={`${code}-${index}`}>
@@ -640,78 +663,84 @@ function GovernanceQueue({ workspace, kind }) {
           </tr>)}</tbody>
         </table></div>
       </>}
-      {report.status && <p role="status">{report.status}</p>}
+      {report.status && <p role="status">{uiTranslate(report.status)}</p>}
     </details>}
     <Rows data={records}>{(row) => <article key={row.id} className="campus-row">
       <GovernanceSummary row={row} />
       {kind === "meeting" && <ul>{row.attendees.map((attendee) => <li key={attendee.userId}>{attendee.user.name} · {attendee.response}</li>)}</ul>}
       {(row.state === config.initial || ((kind === "budget" || isScore) && row.state === "approved")) && <form onSubmit={(event) =>
         records.change("patch", `${path}/${row.id}`, fields(event))}>
-        <label>Decision<select name="state">{(row.state === "approved" ? [isScore ? "retired" : "closed"] : config.actions)
+        <label><UiText>Decision</UiText><select name="state">{(row.state === "approved" ? [isScore ? "retired" : "closed"] : config.actions)
           .map((state) => <option key={state} value={state}>{state}</option>)}</select></label>
-        {kind === "budget" && row.state === "approved" && <Text name="spent" label="Actual spend (INR)" type="number" min={0} step="0.01" />}
-        <Text name="note" label="Decision note" maxLength={1000} /><Submit data={records}>Record decision</Submit>
+        {kind === "budget" && row.state === "approved" && <Text name="spent" label={uiTranslate("Actual spend (INR)")} type="number" min={0} step="0.01" />}
+        <Text name="note" label={uiTranslate("Decision note")} maxLength={1000} /><Submit data={records}><UiText>Record decision</UiText></Submit>
       </form>}
       {row.state === "returned" && <form onSubmit={(event) =>
         records.change("put", `${path}/${row.id}/resubmit`, governanceInput(fields(event)))}>
-        <Text name="details" label="Revised details" defaultValue={row.details} maxLength={2000} />
-        <GovernanceFields config={config} values={row.payload} /><Submit data={records}>Resubmit</Submit>
+        <Text name="details" label={uiTranslate("Revised details")} defaultValue={row.details} maxLength={2000} />
+        <GovernanceFields config={config} values={row.payload} /><Submit data={records}><UiText>Resubmit</UiText></Submit>
       </form>}
     </article>}</Rows>
   </>;
 }
 
 function GovernanceSummary({ row }) {
+  useUiLocale();
   const config = governance[row.kind];
   return <>
-    <strong>{row.title} · {row.state}</strong>
+    <strong>{row.title} · {uiTranslate(row.state)}</strong>
     <p>{row.department?.name} {row.owner?.name}</p><p>{row.details}</p>
     {config.inputs.map(([key, label]) => <p key={key}>{label}: {key === "startsAt" ? time(row.payload[key]) : key === "activity" ? developmentActivities[row.payload[key]] : row.payload[key]}</p>)}
-    {row.payload.spent != null && <p>Actual spend: INR {row.payload.spent}</p>}
-    {row.decisionNote && <p>Note: {row.decisionNote}</p>}
+    {row.payload.spent != null && <p><UiText>Actual spend: INR</UiText>{" "}{row.payload.spent}</p>}
+    {row.decisionNote && <p><UiText>Note:</UiText>{" "}{row.decisionNote}</p>}
   </>;
 }
 
 export function GovernancePage() {
-  return <DashboardLayout title="College Governance"><div className="campus-facility">
-    <h2>College governance</h2><WorkflowAlerts type="accreditation" title="Accreditation reminders" /><GovernancePanel workspace="admin" />
+  useUiLocale();
+  return <DashboardLayout title={uiTranslate("College Governance")}><div className="campus-facility">
+    <h2><UiText>College governance</UiText></h2><WorkflowAlerts type="accreditation" title={uiTranslate("Accreditation reminders")} /><GovernancePanel workspace="admin" />
   </div></DashboardLayout>;
 }
 
-export function MyLeadershipRecords() {
+export function MyLeadershipRecords({ embedded = false } = {}) {
+  useUiLocale();
   const { user } = useAuth();
   const path = "/college-governance/mine";
   const records = useData(path);
-  return <DashboardLayout title="My College Assignments"><div className="campus-facility">
-    <h2>My college assignments</h2>
+  const Layout = embedded ? EmbeddedProfileSection : DashboardLayout;
+  return <Layout title={uiTranslate("My College Assignments")}><div className="campus-facility">
+    <h2><UiText>My college assignments</UiText></h2>
     {user?.role === "faculty" && <section>
-      <h3>Submit faculty development evidence</h3>
+      <h3><UiText>Submit faculty development evidence</UiText></h3>
       <form onSubmit={(event) => records.change("post", `${path}/development`, fields(event))}>
-        <Text name="title" label="Activity title" maxLength={150} />
-        <Text name="details" label="Activity details" maxLength={2000} />
+        <Text name="title" label={uiTranslate("Activity title")} maxLength={150} />
+        <Text name="details" label={uiTranslate("Activity details")} maxLength={2000} />
         <GovernanceFields config={governance.faculty_development} />
-        <Submit data={records}>Submit for review</Submit>
+        <Submit data={records}><UiText>Submit for review</UiText></Submit>
       </form>
     </section>}
     <Rows data={records}>{(row) => <section key={row.id}>
       <GovernanceSummary row={row} />
       {row.kind === "meeting" && <>
-        <p>Your response: {row.attendees[0]?.response || "invited"}</p>
+        <p><UiText>Your response:</UiText>{" "}{row.attendees[0]?.response || uiTranslate("invited")}</p>
         {row.state === "scheduled" && ["accepted", "declined"].map((response) => <button key={response} className="btn btn-secondary"
           disabled={records.busy} onClick={() => records.change("put", `${path}/${row.id}/rsvp`, { response })}>
-          {response === "accepted" ? "Accept invitation" : "Decline invitation"}
+          {response === "accepted" ? uiTranslate("Accept invitation") : uiTranslate("Decline invitation")}
         </button>)}
       </>}
       {row.kind === "faculty_development" && row.state === "returned" && <form onSubmit={(event) =>
         records.change("put", `${path}/development/${row.id}`, fields(event))}>
-        <Text name="details" label="Revised details" maxLength={2000} defaultValue={row.details} />
+        <Text name="details" label={uiTranslate("Revised details")} maxLength={2000} defaultValue={row.details} />
         <GovernanceFields config={governance.faculty_development} values={row.payload} />
-        <Submit data={records}>Resubmit evidence</Submit>
+        <Submit data={records}><UiText>Resubmit evidence</UiText></Submit>
       </form>}
       {row.kind === "task" && row.state === "assigned" && <form onSubmit={(event) =>
         records.change("post", `${path}/${row.id}/complete`, fields(event))}>
-        <Text name="note" label="Completion notes" maxLength={1000} /><Submit data={records}>Complete task</Submit>
+        <Text name="note" label={uiTranslate("Completion notes")} maxLength={1000} /><Submit data={records}><UiText>Complete task</UiText></Submit>
       </form>}
     </section>}</Rows>
-  </div></DashboardLayout>;
+  </div></Layout>;
 }
+
+function EmbeddedProfileSection({children}) { return children; }

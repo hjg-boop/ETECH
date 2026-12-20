@@ -14,7 +14,7 @@ function academicStartYear(label) {
 }
 
 function cohortYearForStudent(student) {
-  const year = Number(student?.admissionYear);
+  const year = Number(student?.feeCohortYear ?? student?.admissionYear);
   return Number.isInteger(year) && year >= 1900 ? year : admissionYearFromRoll(student?.rollNumber);
 }
 

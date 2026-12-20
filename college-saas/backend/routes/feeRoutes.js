@@ -14,6 +14,7 @@ const feeConcessionApprover = asyncHandler(async (req, res, next) => {
   return res.status(403).json({ success: false, message: "Principal fee approval access is required" });
 });
 router.use(protectPostgres);
+router.post("/heads/impact-preview", authorize("admin", "accountant"), controller.feeHeadImpact);
 router.get("/mine", authorize("student"), controller.getMyFeeAccounts);
 router.get("/mine/payments", authorize("student"), controller.getPaymentHistory);
 router.get("/mine/installments", authorize("student"), controller.getMyInstallments);

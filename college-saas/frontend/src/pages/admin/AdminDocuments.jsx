@@ -63,7 +63,7 @@ const AdminDocuments = () => {
           <a href={row.fileUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">
             View
           </a>
-          <button className="btn btn-danger btn-sm" onClick={() => setDeleteTarget(row)}>
+          <button className="btn btn-danger btn-sm" data-confirmation-handled onClick={() => setDeleteTarget(row)}>
             Delete
           </button>
         </div>

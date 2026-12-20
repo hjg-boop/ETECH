@@ -21,13 +21,13 @@ async function scope(db, req) {
   const semester = Number(semesterValue);
   const section = typeof rawSection === "string" && rawSection.trim().toUpperCase();
   if (!isId(branchId) || !Number.isInteger(year) || year < 1 || year > 5 ||
-    ![year * 2 - 1, year * 2].includes(semester) || !section || section.length > 30) {
+    !Number.isInteger(semester) || !section || section.length > 30) {
     throw fail(400, "Choose a branch, year, matching semester, and section");
   }
-  const branch = await db.branch.findFirst({ where: { tenantId, id: branchId }, select: { departmentId: true, totalYears: true } });
+  const branch = await db.branch.findFirst({ where: { tenantId, id: branchId }, select: { departmentId: true, totalYears: true, termsPerYear:true } });
   if (!branch) throw fail(404, "Branch not found");
   if (req.user.role === "hod" && req.user.departmentId !== branch.departmentId) throw fail(403, "Choose a class in your department");
-  if (year > branch.totalYears) throw fail(400, "This program does not have the selected year");
+  if (!require('../../utils/programTerms').validTerm(year,semester,branch.termsPerYear) || year > branch.totalYears) throw fail(400, "This program does not have the selected year");
   return { cls: { tenantId, branchId, year, semester, section }, departmentId: branch.departmentId };
 }
 

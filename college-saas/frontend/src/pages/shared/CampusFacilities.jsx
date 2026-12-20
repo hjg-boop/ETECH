@@ -90,14 +90,28 @@ function Facility({ feature, title, load, children }) {
   </DashboardLayout>;
 }
 
-const adminHostel = () => Promise.all([get("/hostel"), get("/hostel/complaints")]);
+const adminHostel = () => Promise.all([get("/hostel"), get("/hostel/complaints"), get("/hostel/service-checks")]);
 const studentHostel = () => Promise.all([get("/hostel/mine"), get("/hostel/complaints/mine")]);
 const adminLibrary = () => Promise.all([get("/library/books"), get("/library/issues")]);
 const studentLibrary = () => Promise.all([get("/library/books"), get("/library/issues/mine")]);
 
+function HostelChecks({initial}) {
+  const [data,setData]=useState(initial),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+  useEffect(()=>setData(initial),[initial]);
+  async function load(page){
+    setBusy(true);setError("");
+    try{setData(await get(`/hostel/service-checks?page=${page}`));}catch(e){setError(apiErrorMessage(e));}finally{setBusy(false);}
+  }
+  return <section><h3>Residence and hostel fee checks</h3>{error&&<p className="form-error">{error}</p>}
+    {!data?.items?.length?<p>No inconsistencies on this page.</p>:<ul className="service-warning-list">{data.items.map(row=><li key={row.id}><strong>{row.rollNumber} · {row.name}</strong><ul>{row.warnings.map(w=><li key={w}>{w}</li>)}</ul></li>)}</ul>}
+    <div className="form-actions"><button className="btn btn-secondary" disabled={busy||data?.page<=1} onClick={()=>load(data.page-1)}>Previous</button><button className="btn btn-secondary" disabled={busy||!data?.hasMore} onClick={()=>load(data.page+1)}>Next</button></div>
+  </section>;
+}
+
 export function AdminHostel({ title = "Hostel" }) {
   return <Facility feature="hostel" title={title} load={adminHostel}>
-    {([hostels, complaints], mutate) => <>
+    {([hostels, complaints, checks], mutate) => <>
+      <HostelChecks initial={checks} />
       <section><h3>Add hostel</h3><form onSubmit={(event) => {
         event.preventDefault();
         const body = values(event);

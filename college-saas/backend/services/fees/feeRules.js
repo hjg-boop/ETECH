@@ -21,6 +21,7 @@ const number = (v) => v === null || v === undefined ? null : Number(v);
 const summarizeAccount = (account) => {
   const totalAmount = number(account.totalAmount) || 0;
   const paidAmount = number(account.paidAmount) || 0;
-  return { ...account, totalAmount, paidAmount, balance: Math.max(0, totalAmount - paidAmount), heads: (account.heads || []).map(h => ({ ...h, _id: h.id || h._id, amount: number(h.amount), paid: number(h.paid), balance: Math.max(0, number(h.amount) - number(h.paid)) })) };
+  const {accountFunding,headAllocation}=require('./scholarshipAllocation');
+  return { ...account, totalAmount, paidAmount, ...accountFunding(account), heads: headAllocation(account).map(h => ({ ...h, _id: h.id || h._id, amount: number(h.amount), paid: number(h.paid) })) };
 };
 module.exports = { CATEGORIES, PAYMENT_MODES, money, validateCategory, validatePaymentMode, id, receiptNumber, number, summarizeAccount };

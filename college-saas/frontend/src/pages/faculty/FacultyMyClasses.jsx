@@ -1,3 +1,5 @@
+import { useLanguage, translate } from "../../components/LocalizedText";
+import LocalizedText from "../../components/LocalizedText";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import DataTable from "../../components/DataTable";
@@ -5,6 +7,7 @@ import api, { apiErrorMessage } from "../../services/api";
 import { useToast } from "../../context/ToastContext";
 
 const FacultyMyClasses = () => {
+  useLanguage();
   const [assignments, setAssignments] = useState([]);
   const [loading, setLoading] = useState(true);
   const { showToast } = useToast();
@@ -23,9 +26,9 @@ const FacultyMyClasses = () => {
   ];
 
   return (
-    <DashboardLayout title="My Classes">
-      <div className="page-header"><div><h2>My Classes</h2><p>The classes you're assigned to teach, assigned by Admin/HOD.</p></div></div>
-      <DataTable columns={columns} rows={assignments} loading={loading} emptyMessage="You have not been assigned to any classes yet." />
+    <DashboardLayout title={translate("My Classes")}>
+      <div className="page-header"><div><h2>{<LocalizedText>My Classes</LocalizedText>}</h2><p><LocalizedText>The classes you're assigned to teach, assigned by Admin/HOD.</LocalizedText></p></div></div>
+      <DataTable columns={columns} rows={assignments} loading={loading} emptyMessage={translate("You have not been assigned to any classes yet.")} />
     </DashboardLayout>
   );
 };

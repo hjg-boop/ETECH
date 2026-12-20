@@ -1,3 +1,5 @@
+import LocalizedText from "./LocalizedText";
+import TableActions from "./TableActions";
 import React from "react";
 
 /**
@@ -9,7 +11,7 @@ const DataTable = ({ columns, rows, loading, error, emptyMessage = "No records f
     return (
       <div className="loading-state">
         <span className="spinner" />
-        <p>Loading...</p>
+        <p><LocalizedText>Loading...</LocalizedText></p>
       </div>
     );
   }
@@ -17,7 +19,7 @@ const DataTable = ({ columns, rows, loading, error, emptyMessage = "No records f
   if (error) {
     return (
       <div className="error-state">
-        <p>{error}</p>
+        <p><LocalizedText>{error}</LocalizedText></p>
       </div>
     );
   }
@@ -25,8 +27,8 @@ const DataTable = ({ columns, rows, loading, error, emptyMessage = "No records f
   if (!rows || rows.length === 0) {
     return (
       <div className="empty-state">
-        <h4>Nothing here yet</h4>
-        <p>{emptyMessage}</p>
+        <h4><LocalizedText>Nothing here yet</LocalizedText></h4>
+        <p><LocalizedText>{emptyMessage}</LocalizedText></p>
       </div>
     );
   }
@@ -37,7 +39,7 @@ const DataTable = ({ columns, rows, loading, error, emptyMessage = "No records f
         <thead>
           <tr>
             {columns.map((col) => (
-              <th key={col.key}>{col.label}</th>
+              <th key={col.key}><LocalizedText>{col.label}</LocalizedText></th>
             ))}
           </tr>
         </thead>
@@ -45,7 +47,7 @@ const DataTable = ({ columns, rows, loading, error, emptyMessage = "No records f
           {rows.map((row) => (
             <tr key={row._id || row.id}>
               {columns.map((col) => (
-                <td key={col.key}>{col.render ? col.render(row) : row[col.key]}</td>
+                <td key={col.key}>{["actions","action","Actions"].includes(col.key) ? <TableActions>{col.render ? col.render(row) : null}</TableActions> : col.render ? col.render(row) : row[col.key]}</td>
               ))}
             </tr>
           ))}

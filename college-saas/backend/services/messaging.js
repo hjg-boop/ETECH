@@ -19,7 +19,7 @@ const log = async (channel, to, event, r) => {
     }
 
   } catch (error) {
-    console.error("message log failed", error.message);
+    console.error(JSON.stringify({event:"message_log_failed"}));
   }
 };
 
@@ -27,7 +27,7 @@ const log = async (channel, to, event, r) => {
 const sendEmail = async ({ to, subject, text, html, event = "email" }) => {
   if (!to) return { status: "skipped", error: "No recipient" };
   const r = await sendEmailRaw({ to, subject, text, html });
-  if (r.status === "failed") console.error(`email to ${to} failed: ${r.error}`);
+  if (r.status === "failed") console.error(JSON.stringify({event:"email_delivery_failed"}));
   await log("email", to, event, r);
   return r;
 };
@@ -43,7 +43,7 @@ const smsUsageThisMonth = () => {
 
 const getAlerts = async () => {
   const s = await readCollegeSettings();
-  return { parentChannel: "sms", parentResultAlerts: false, parentAbsenceAlerts: false, parentFeeAlerts: false, emailOnEnquiry: true, ...(s?.alerts || {}) };
+  return { lateArrivalPolicy:"flag", absenceCutoff:"17:00", parentChannel: "sms", parentResultAlerts: false, parentAbsenceAlerts: false, parentFeeAlerts: false, emailOnEnquiry: true, ...(s?.alerts || {}) };
 };
 
 /**
@@ -62,7 +62,8 @@ const sendPhoneMessage = async ({ to, text, channel = "sms", event }) => {
       return r;
     }
   }
-  const r = await sendPhoneRaw(channel, to, text, { event, collegeName: tenant?.name });
+  let r = await sendPhoneRaw(channel, to, text, { event, collegeName: tenant?.name });
+  if(["attendance-absence","attendance-correction"].includes(event)&&r.provider==="console")r={...r,status:"skipped"};
   await log(channel, to, event, r);
   return r;
 };
@@ -88,8 +89,15 @@ const notifyParents = async ({ studentIds, kind, event, build, force = false }) 
     include: { user: { select: { name: true } } }
   })).map((student) => ({ ...student, _id: student.id }));
 
+  const channel = alerts.parentChannel === "whatsapp" ? "whatsapp" : "sms";
+  const consents = await require("./db/prisma").messagingConsent.findMany({
+    where:{tenantId:String(getTenantId()),studentId:{in:studentIds.map(String)},channel,granted:true},
+    select:{studentId:true}
+  });
+  const allowed = new Set(consents.map(c=>c.studentId));
   const byPhone = new Map();
   students.forEach((s) => {
+    if(!allowed.has(s.id)) {summary.skipped++;return;}
     const phone = normalizePhone(s.parentPhone);
     if (!phone) {summary.noPhone += 1;return;}
     if (!byPhone.has(phone)) byPhone.set(phone, []);

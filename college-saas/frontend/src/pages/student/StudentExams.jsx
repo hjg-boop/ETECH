@@ -1,3 +1,5 @@
+import { useLanguage, translate } from "../../components/LocalizedText";
+import LocalizedText from "../../components/LocalizedText";
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import DashboardLayout from "../../layouts/DashboardLayout";
@@ -6,6 +8,7 @@ import api, { apiErrorMessage } from "../../services/api";
 import { useToast } from "../../context/ToastContext";
 
 const StudentExams = () => {
+  useLanguage();
   const [exams, setExams] = useState([]);
   const [loading, setLoading] = useState(true);
   const { showToast } = useToast();
@@ -25,12 +28,12 @@ const StudentExams = () => {
   ];
 
   return (
-    <DashboardLayout title="Exams">
+    <DashboardLayout title={translate("Exams")}>
       <div className="page-header">
-        <div><h2>Upcoming Exams</h2></div>
-        <Link to="/student/online-exams" className="btn btn-secondary btn-sm">Online Exams</Link>
+        <div><h2><LocalizedText>Upcoming Exams</LocalizedText></h2></div>
+        <Link to="/student/online-exams" className="btn btn-secondary btn-sm"><LocalizedText>Online Exams</LocalizedText></Link>
       </div>
-      <DataTable columns={columns} rows={exams} loading={loading} emptyMessage="No upcoming exams scheduled." />
+      <DataTable columns={columns} rows={exams} loading={loading} emptyMessage={translate("No upcoming exams scheduled.")} />
     </DashboardLayout>
   );
 };

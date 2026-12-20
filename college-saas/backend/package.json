@@ -1,6 +1,6 @@
 {
   "name": "campus-saas-backend",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Multi-tenant SaaS API for college management",
   "type": "commonjs",
   "main": "server.js",
@@ -26,10 +26,12 @@
     "test:postgres:online": "node --test tests/postgres/onlineSettlement.test.js",
     "test:postgres:staging": "node --test tests/postgres/staging.integration.js",
     "test:postgres:campus": "node --test tests/postgres/campus.integration.js",
-    "test:postgres:three-colleges": "node scripts/test-three-college-support.js"
+    "test:postgres:three-colleges": "node scripts/test-three-college-support.js",
+    "audit:routes": "node scripts/audit-api-routes.js --check"
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",
+    "@sentry/node": "^11.27.0",
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",
@@ -40,14 +42,21 @@
     "google-auth-library": "^11.3.1",
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
-    "multer": "^1.4.5-lts.1",
+    "multer": "^2.5.0",
     "pdfkit": "^0.15.0",
     "pg": "^8.16.3",
     "qrcode": "^1.5.4",
+    "redis": "^4.7.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "nodemon": "^3.1.4",
     "prisma": "^6.19.0"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "deepmerge-ts": "8.0.0",
+      "effect": "3.22.6"
+    }
   }
 }

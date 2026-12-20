@@ -1,3 +1,6 @@
+import UiText, { useLanguage as useUiLocale, translate as uiTranslate, translateMessage as uiMessage } from "../../components/LocalizedText";
+import { useLanguage, translate } from "../../components/LocalizedText";
+import LocalizedText from "../../components/LocalizedText";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import api, { apiErrorMessage } from "../../services/api";
@@ -6,6 +9,7 @@ import { useToast } from "../../context/ToastContext";
 const CATEGORIES = ["Notes", "Important Questions", "Previous Papers", "Lab Manuals", "Assignments", "Syllabus"];
 
 const StudentDocuments = () => {
+  useLanguage();
   const [documents, setDocuments] = useState([]);
   const [subjects, setSubjects] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -64,23 +68,23 @@ const StudentDocuments = () => {
   };
 
   return (
-    <DashboardLayout title="Notes & PDFs">
+    <DashboardLayout title={translate("Notes & PDFs")}>
       <div className="page-header">
         <div>
-          <h2>Notes & PDFs</h2>
-          <p>Search and filter study material uploaded by your faculty.</p>
+          <h2><LocalizedText>Notes &amp; PDFs</LocalizedText></h2>
+          <p><LocalizedText>Search and filter study material uploaded by your faculty.</LocalizedText></p>
         </div>
       </div>
 
       <div className="toolbar">
         <input
-          placeholder="Search by title..."
+          placeholder={translate("Search by title...")}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           style={{ minWidth: 220 }}
         />
         <select value={category} onChange={(e) => setCategory(e.target.value)}>
-          <option value="">All types</option>
+          <option value=""><LocalizedText>All types</LocalizedText></option>
           {CATEGORIES.map((c) => (
             <option key={c} value={c}>
               {c}
@@ -88,7 +92,7 @@ const StudentDocuments = () => {
           ))}
         </select>
         <select value={subjectFilter} onChange={(e) => setSubjectFilter(e.target.value)}>
-          <option value="">All subjects</option>
+          <option value=""><LocalizedText>All subjects</LocalizedText></option>
           {subjects.map((s) => (
             <option key={s._id} value={s._id}>
               {s.subjectCode} — {s.subjectName}
@@ -106,8 +110,8 @@ const StudentDocuments = () => {
 
       {!loading && !error && documents.length === 0 && (
         <div className="empty-state">
-          <h4>No documents found</h4>
-          <p>Try a different search term or clear your filters.</p>
+          <h4><LocalizedText>No documents found</LocalizedText></h4>
+          <p><LocalizedText>Try a different search term or clear your filters.</LocalizedText></p>
         </div>
       )}
 
@@ -115,21 +119,16 @@ const StudentDocuments = () => {
         {documents.map((doc) => (
           <div key={doc._id} className="card card-pad">
             <span className="badge badge-info" style={{ marginBottom: 10 }}>
-              {doc.category}
+              {uiTranslate(doc.category)}
             </span>
             <h4 style={{ fontSize: 15.5, marginBottom: 6 }}>{doc.title}</h4>
             <p style={{ fontSize: 13, margin: "0 0 4px" }}>{doc.subject?.subjectName}</p>
-            <p style={{ fontSize: 12.5, color: "var(--grey-500)", margin: "0 0 12px" }}>
-              Semester {doc.semester} &middot; Uploaded {new Date(doc.createdAt).toLocaleDateString()} by{" "}
+            <p style={{ fontSize: 12.5, color: "var(--grey-500)", margin: "0 0 12px" }}>{" "}<LocalizedText>Semester</LocalizedText>{" "}{doc.semester}{" "}<LocalizedText>· Uploaded</LocalizedText>{" "}{new Date(doc.createdAt).toLocaleDateString()}{" "}<LocalizedText>by</LocalizedText>{" "}
               {doc.uploadedBy?.name}
             </p>
             <div style={{ display: "flex", gap: 8 }}>
-              <a href={doc.fileUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">
-                View
-              </a>
-              <button className="btn btn-primary btn-sm" onClick={() => handleDownload(doc)}>
-                Download
-              </button>
+              <a href={doc.fileUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">{" "}<LocalizedText>View</LocalizedText>{" "}</a>
+              <button className="btn btn-primary btn-sm" onClick={() => handleDownload(doc)}>{" "}<LocalizedText>Download</LocalizedText>{" "}</button>
             </div>
           </div>
         ))}

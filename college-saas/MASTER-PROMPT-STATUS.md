@@ -32,7 +32,7 @@ The initial workflow introduced immediate timetable publication and reservations
 | Library lending | College Admin or Librarian → Library → Loan records. Renew an open loan with an audited reason. Use the status and issue-date filters when exporting a CSV report. Students see their own updated due dates. |
 | Automatic fines | Librarian → Library → Overdue fine policy. Configure per-day rate, grace days, and an optional cap. Late-return fines calculate automatically when a loan closes. Existing fines can still be overridden and settled or waived with an audit record. |
 
-The source now includes 36 Prisma migrations. Local tests used disposable PostgreSQL databases and synthetic colleges; the new cohort-fee migration still needs to be applied and verified in the hosted environment. Hosted deployment, provider acceptance, and the remaining product scope below remain open.
+The earlier cohort-fee checkpoint included 63 Prisma migrations; the current source contains 69. Local tests used disposable PostgreSQL databases and synthetic colleges; the new cohort-fee migration still needs to be applied and verified in the hosted environment. Hosted deployment, provider acceptance, and the remaining product scope below remain open.
 
 ## Previously implemented
 
@@ -48,7 +48,7 @@ Deduction rule values must come from the college's authorized payroll review. Th
 
 ## Verification and release gates
 
-- Apply all pending Prisma migrations with `npm run db:migrate:deploy` before startup. The source contains 36 migrations.
+- Apply all pending Prisma migrations with `npm run db:migrate:deploy` before startup. The source contains 69 migrations.
 - Use [release verification](RELEASE-VERIFICATION.md) for current local results and [the staging pilot](deploy/STAGING-PILOT.md) for hosted acceptance.
 - Hosted restore, payment, email and file persistence checks require a deployed staging environment and provider access.
 

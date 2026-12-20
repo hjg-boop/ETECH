@@ -14,12 +14,12 @@ test("support mode: reading and content fixes are allowed; takeover, money, SMS 
 });
 
 test("support-mode token: short-lived, tenant-bound, carries who is behind it", () => {
-  const t = generateToken("u1", "admin", "t1", { imp: "owner@platform.in", expiresIn: "30m" });
+  const t = generateToken("u1", "admin", "t1", { imp: "owner@platform.in", expiresIn: "30m", version: 0 });
   const d = jwt.verify(t, "s");
   assert.equal(d.tid, "t1");
   assert.equal(d.imp, "owner@platform.in");
   assert.ok(d.exp - d.iat <= 30 * 60);
-  const normal = jwt.verify(generateToken("u1", "admin", "t1"), "s");
+  const normal = jwt.verify(generateToken("u1", "admin", "t1", {version:0}), "s");
   assert.equal(normal.imp, undefined);
   assert.throws(() => generateToken("u1", "admin", null), /tenantId/);
 });

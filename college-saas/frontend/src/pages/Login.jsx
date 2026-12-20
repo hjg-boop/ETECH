@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import MfaVerification from "../components/MfaVerification";
+import api from "../services/api";
 import InstallPortal from "../components/InstallPortal";
 import { useAuth } from "../context/AuthContext";
 import { SITE } from "../config/siteConfig";
@@ -15,7 +17,8 @@ const Login = () => {
   const [googleError, setGoogleError] = useState("");
   const googleButtonRef = useRef(null);
   const googleBusyRef = useRef(false);
-  const { login, loginWithGoogle } = useAuth();
+  const [mfa,setMfa]=useState(null);
+  const { login, loginWithGoogle, completeMfa } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -38,7 +41,8 @@ const Login = () => {
           const result = await loginWithGoogle(credential);
           googleBusyRef.current = false;
           setGoogleSubmitting(false);
-          if (result.success) navigate(`/${result.user.role}`);
+          if (result.mfa) setMfa(result.mfa);
+          else if (result.success) navigate(`/${result.user.role}`);
           else setGoogleError(result.message);
         },
       });
@@ -80,13 +84,17 @@ const Login = () => {
     setSubmitting(true);
     try {
       const result = await login(identifier, password);
-      if (result.success) navigate(`/${result.user.role}`);
+      if (result.mfa) setMfa(result.mfa);
+      else if (result.success) navigate(`/${result.user.role}`);
       else setError(result.message);
     } finally {
       setSubmitting(false);
     }
   };
 
+  if(mfa) return <main className="loading-state"><MfaVerification client={api} base="/auth" {...mfa} onComplete={data=>{
+    completeMfa(data);navigate("/"+data.user.role);
+  }}/></main>;
   return (
     <main className="login-page" style={{ "--college-primary": SITE.primaryColor || "#1e3a8a", "--college-accent": SITE.accentColor || SITE.primaryColor || "#1e3a8a" }}>
       <div className="login-shell">

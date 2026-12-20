@@ -1,6 +1,6 @@
 # College ERP implementation progress
 
-This checkpoint continues the existing PostgreSQL ERP. This source now contains 36 migrations. Its newest migrations add a SaaS Owner demo-request pipeline, audited support inbox, configurable automatic library fines, and admission-cohort fee rules. No production database was accessed for the cohort-fee change.
+This checkpoint continues the existing PostgreSQL ERP. This source now contains 69 migrations. The earlier workflow checkpoint added a SaaS Owner demo-request pipeline, audited support inbox, configurable automatic library fines, and admission-cohort fee rules. The current release adds five migration directories for login protection, scholarship receipts, published result snapshots, privacy file deletion tasks and manual payment retry protection. See ETECH-Release-Report.md for current evidence. No production database was accessed for the cohort-fee change.
 
 ## College sales and demo workflow
 
@@ -81,7 +81,7 @@ For previously implemented workflows, see [the master prompt status](MASTER-PROM
 
 - Vite production build passed with the existing large-bundle warning. All 103 backend unit and contract tests passed.
 - Both disposable PostgreSQL suites passed eight checks. Coverage includes staff directory filters, faculty/room/class timetable conflicts, HOD department isolation, library preview, valid and invalid rows, repeat import, CSV and Excel parsing, and student promotion.
-- Earlier local restore checks verified tenant-isolated recovery. The latest three-college support pilot applied all 34 migrations on a fresh disposable PostgreSQL database. No production database was accessed.
+- Earlier local restore checks verified tenant-isolated recovery. The earlier three-college support pilot applied all 34 migrations on a fresh disposable PostgreSQL database. No production database was accessed.
 - Chromium confirmed the same sidebar DOM instance survived navigation. Scroll position and collapsed groups survived refresh. The timetable editor opened from a period cell, and the per-employee Staff Access dialog rendered at mobile width.
 - Startup rejected a missing PostgreSQL URL, a missing JWT secret, and a missing production encryption key before connecting to PostgreSQL.
 

@@ -2,14 +2,15 @@ const prisma = require("../db/prisma");
 
 const omitUser = { password: true, verifyTokenHash: true, verifyTokenExpires: true, resetTokenHash: true, resetTokenExpires: true };
 const tables = [
-  ["AcademicYear", "academicYear"], ["AdmissionEnquiry", "admissionEnquiry"],
+  ["ErpImportBatch","erpImportBatch"], ["AcademicYear", "academicYear"], ["AdmissionEnquiry", "admissionEnquiry"],
   ["Assignment", "assignment"],
   ["AssignmentSubmission", "assignmentSubmission"],
-  ["Attendance", "attendanceSession"], ["Branch", "branch"],
+  ["Attendance", "attendanceSession"], ["AttendanceOpeningBalance","attendanceOpeningBalance"], ["AttendanceImportBatch","attendanceImportBatch"], ["AttendanceLateEvent","attendanceLateEvent"], ["AttendanceDayNotice","attendanceDayNotice"], ["Branch", "branch"],
   ["Bus", "bus", { trackKeyHash: true }],
   ["BillingEvent", "billingEvent", null, ["eventId"]],
   ["HiringCandidate", "hiringCandidate"],
   ["EmploymentExit", "employmentExit"],
+  ["StaffPersonalProfile","staffPersonalProfile",{bankAccountEnc:true,identityNumberEnc:true},["userId"]], ["StaffProfileChange","staffProfileChange",{requestedEnc:true}],
   ["EmploymentAction", "employmentAction"],
   ["PayrollFiling", "payrollFiling"],
   ["LeavePolicy", "leavePolicy"], ["PayrollOvertime", "payrollOvertime"],
@@ -36,7 +37,7 @@ const tables = [
   ["Marks", "mark"], ["MessageLog", "messageDelivery"], ["MidResult", "midResult"],
   ["OnlineExam", "onlineExam"],
   ["OnlineExamSubmission", "onlineExamSubmission"],
-  ["Notice", "notice"], ["Notification", "notification"], ["OnlineOrder", "onlineOrder"],
+  ["Notice", "notice"], ["Notification", "notification"], ["OnlineOrder", "onlineOrder", {gatewayFingerprint:true}],
   ["ParentChild", "parentChild", null, ["parentId", "studentId"]],
   ["Payment", "payment"],
   ["PaymentGateway", "paymentGateway", { keySecretEnc: true, webhookSecretEnc: true }],

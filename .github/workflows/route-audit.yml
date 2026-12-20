@@ -1,0 +1,46 @@
+name: ERP route contracts
+on: [push, pull_request]
+jobs:
+  routes:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: erp_test
+          POSTGRES_PASSWORD: erp_test
+          POSTGRES_DB: route_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U erp_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://erp_test:erp_test@127.0.0.1:5432/route_test
+      CONFIRM_DISPOSABLE_POSTGRES: "YES"
+      NODE_ENV: test
+      SECURITY_TEST_DATABASE_URL: postgresql://erp_test:erp_test@127.0.0.1:5432/route_test
+      CANTEEN_TEST_DATABASE_URL: postgresql://erp_test:erp_test@127.0.0.1:5432/route_test
+    defaults:
+      run:
+        working-directory: college-saas
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: "24"}
+      - run: npm ci --prefix backend --include=dev
+      - run: npm ci --prefix frontend --include=dev
+      - run: npm run db:generate --prefix backend
+      - run: npm run db:validate --prefix backend
+      - run: npm run db:migrate:deploy --prefix backend
+      - run: npm run audit:routes --prefix backend
+      - run: npm test --prefix backend
+      - run: cd backend && node --test --test-concurrency=1 tests/postgres/*.integration.js
+      - run: npm test --prefix frontend
+      - run: npm run build --prefix frontend
+        env: {VITE_API_URL: "http://localhost:5000/api"}
+      - run: cd frontend && npx playwright-core install --with-deps chromium
+      - run: npm run test:sidebar --prefix frontend
+        env: {SIDEBAR_REPORT: "../../sidebar-report.json"}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: sidebar-route-report, path: sidebar-report.json}

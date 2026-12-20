@@ -109,6 +109,7 @@ const Landing = () => {
         <nav className="mk-nav">
           <Link to="/" className="mk-brand">{PLATFORM_NAME}</Link>
           <div className="mk-nav-links">
+            <Link to="/college-login">Login</Link>
             <a href="#features">Features</a>
             <a href="#pricing">Pricing</a>
             <a href="#faq">FAQ</a>

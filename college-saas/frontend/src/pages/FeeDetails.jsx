@@ -15,13 +15,13 @@ const Section = ({ title, badge, note, heads }) => (
     {heads.length === 0 ? (
       <p style={{ margin: 0, fontSize: 13.5, color: "var(--grey-500)" }}>Amount not published yet - please contact the college office.</p>
     ) : (
-      <table className="data-table">
+      <div className="table-wrap"><table className="data-table">
         <tbody>
           {heads.map((h) => (
             <tr key={h._id}><td>{h.name}</td><td style={{ textAlign: "right", fontWeight: 600 }}>{money(h.defaultAmount)}</td></tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     )}
   </div>
 );

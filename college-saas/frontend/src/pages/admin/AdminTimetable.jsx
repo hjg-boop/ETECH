@@ -240,7 +240,7 @@ export default function AdminTimetable() {
             <div className="timetable-actions">
               <button type="submit" className="btn btn-primary" disabled={busy || Boolean(deleteTarget)}>{busy ? "Saving…" : "Save period"}</button>
               <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => { setSlot(null); setError(""); }}>Cancel</button>
-              {slot.id && <button type="button" className="btn btn-danger" disabled={busy} onClick={() => setDeleteTarget(slot)}>Remove period</button>}
+              {slot.id && <button type="button" className="btn btn-danger" disabled={busy} data-confirmation-handled onClick={() => setDeleteTarget(slot)}>Remove period</button>}
             </div>
           </form>}
         </section>

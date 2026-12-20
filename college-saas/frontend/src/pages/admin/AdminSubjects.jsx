@@ -141,7 +141,7 @@ const AdminSubjects = () => {
           <button className="btn btn-secondary btn-sm" onClick={() => openEdit(row)}>
             Edit
           </button>
-          <button className="btn btn-danger btn-sm" onClick={() => setDeleteTarget(row)}>
+          <button className="btn btn-danger btn-sm" data-confirmation-handled onClick={() => setDeleteTarget(row)}>
             Delete
           </button>
         </div>

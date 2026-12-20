@@ -196,3 +196,5 @@
 @media (min-width: 901px) {
   .dashboard-refresh .dashboard-topbar #mobile-menu-btn { display: none; }
 }
+
+.service-warning-list { color: #92400e; margin: 6px 0; padding-inline-start: 18px; font-size: .875rem; overflow-wrap: anywhere; }

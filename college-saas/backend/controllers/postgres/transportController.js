@@ -2,9 +2,11 @@ const asyncHandler = require("express-async-handler");
 const { Prisma } = require("@prisma/client");
 const prisma = require("../../services/db/prisma");
 const { newId } = require("../../services/db/id");
-const { fail, tenantOf, shape, reply, mine, studentName, shapeStudent, text, quantity } = require("../../services/postgres/operations");
+const { fail, tenantOf, shape, reply, mine, studentName, shapeStudent, text, quantity, serializable } = require("../../services/postgres/operations");
 const { hashKey, newKey, validLocation, publicStatus, pickBusFields, TRIP_TIMEOUT_MS } = require("../../utils/tracking");
 const { tenantUrl } = require("../../utils/tenantUrl");
+const { eligibleStudent, recordChange } = require("../../services/postgres/studentEligibility");
+const { currentAcademicYear } = require("../../services/postgres/academicYear");
 
 function safeBus(row, admin = false) {
   const { trackKeyHash, lastPingAt, ...safe } = row;
@@ -69,10 +71,17 @@ const allocateStudent = asyncHandler(async (req, res) => {
   const stop = text(req.body.stop, "stop");
   let row;
   try {
-    row = await prisma.transportAllocation.upsert({
-      where: { tenantId_studentId: { tenantId, studentId } },
-      create: { id: newId(), tenantId, studentId, busId, stop },
-      update: { busId, stop },
+    const academicYear = await currentAcademicYear(tenantId);
+    row = await serializable(async tx => {
+      const allocation = await tx.transportAllocation.upsert({
+        where: {tenantId_studentId:{tenantId,studentId}},
+        create:{id:newId(),tenantId,studentId,busId,stop},update:{busId,stop},
+      });
+      const changes={usesCollegeBus:true};
+      await tx.student.update({where:{tenantId_id:{tenantId,id:studentId}},data:changes});
+      await require("./feeController").ensureFeeAccountTx(tx,tenantId,studentId,academicYear,req.user.id,{reconcile:["transport"]});
+      await recordChange(tx,req,tenantId,studentId,changes,{hostel:0,transport:0},"bus-allocation");
+      return allocation;
     });
   } catch (error) {
     if (error.code === "P2003") throw fail(404, "Student or bus not found");
@@ -99,7 +108,7 @@ const studentAllocation = (tenantId, studentId) => prisma.transportAllocation.fi
 });
 
 const getMyAllocation = asyncHandler(async (req, res) => {
-  const student = await mine(req);
+  const student = await eligibleStudent(req,"transport");
   const row = student && await studentAllocation(tenantOf(req), student.id);
   reply(res, "Allocation fetched", row ? allocationShape(row) : null);
 });
@@ -112,7 +121,7 @@ async function busStatusForStudent(tenantId, studentId) {
 }
 
 const getMyBusLocation = asyncHandler(async (req, res) => {
-  const student = await mine(req);
+  const student = await eligibleStudent(req,"transport");
   const data = student ? await busStatusForStudent(tenantOf(req), student.id) : null;
   reply(res, data ? "Bus location" : "No bus", data);
 });

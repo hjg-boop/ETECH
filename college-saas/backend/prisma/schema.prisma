@@ -26,6 +26,7 @@ enum UserRole {
 }
 
 enum StaffWorkspace {
+  canteen_staff
   hostel_warden
   librarian
   transport_manager
@@ -64,6 +65,24 @@ enum StudentStatus {
 }
 
 model Tenant {
+  partnerId String? @db.VarChar(24)
+  partnerNotes String?
+  partner PlatformAdmin? @relation("PartnerColleges", fields:[partnerId], references:[id], onDelete:SetNull)
+
+  erpImportBatches ErpImportBatch[]
+  staffProfiles StaffPersonalProfile[]
+  staffProfileChanges StaffProfileChange[]
+  attendanceImportBatches AttendanceImportBatch[]
+  attendanceOpeningBalances AttendanceOpeningBalance[]
+  attendanceLateEvents AttendanceLateEvent[]
+  attendanceDayNotices AttendanceDayNotice[]
+  canteenSettings CanteenSettings?
+  canteenSlots CanteenSlot[]
+  canteenSettlements CanteenSettlement[]
+  canteenStockChanges CanteenStockChange[]
+  messagingConsents MessagingConsent[]
+  adminMfaRequired Boolean @default(false)
+  adminMfaEnforceAt DateTime?
   academicDuties         AcademicDuty[]
   payrollFilings         PayrollFiling[]
   employmentExits        EmploymentExit[]
@@ -166,10 +185,22 @@ model Tenant {
   payslips               FacultyPayslip[]
   platformSupportTickets PlatformSupportTicket[]
 
+  @@index([partnerId])
   @@map("tenants")
 }
 
 model User {
+  staffPersonalProfile StaffPersonalProfile?
+  staffProfileChanges StaffProfileChange[]
+  mustChangePassword Boolean @default(false)
+  tokenVersion Int @default(0)
+  mfaEnabled Boolean @default(false)
+  mfaSecretEnc String?
+  mfaPendingSecretEnc String?
+  mfaPendingExpires DateTime?
+  mfaRecoveryHashes String[] @default([])
+  mfaLastStep Int?
+
   hiringRecords              HiringCandidate[]
   employmentExits            EmploymentExit[]
   employmentActions          EmploymentAction[]
@@ -292,6 +323,9 @@ model Branch {
   code                  String
   departmentId          String                 @db.VarChar(24)
   totalYears            Int                    @default(4)
+  gradingPolicy         Json?
+  programType           String                 @default("BTech")
+  termsPerYear          Int                    @default(2)
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
   tenant                Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -340,6 +374,11 @@ model Section {
 }
 
 model Student {
+  attendanceOpeningBalances AttendanceOpeningBalance[]
+  attendanceLateEvents AttendanceLateEvent[]
+  canteenCardTag CanteenCardTag?
+  canteenNotifications CanteenNotification[]
+  wallet Wallet?
   academicDuties    AcademicDuty[]
   promotions        StudentPromotion[]
   examRegistrations ExamRegistration[]
@@ -351,6 +390,7 @@ model Student {
   year              Int
   semester          Int
   section           String              @default("A")
+  feeCohortYear     Int?
   admissionYear     Int?
   residence         StudentResidence?
   usesCollegeBus    Boolean?
@@ -441,6 +481,7 @@ model ParentChild {
 }
 
 model Subject {
+  attendanceOpeningBalances AttendanceOpeningBalance[]
   id                 String              @id @db.VarChar(24)
   tenantId           String              @db.VarChar(24)
   subjectName        String
@@ -508,6 +549,13 @@ model FacultyAssignment {
 // historical references remain stable. Controllers validate every
 // related record against tenantId before writing.
 model AttendanceSession {
+  importBatchId String? @db.VarChar(24)
+  importedById String? @db.VarChar(24)
+  importedAt DateTime?
+  importBatch AttendanceImportBatch? @relation(fields:[tenantId,importBatchId],references:[tenantId,id],onDelete:Restrict)
+  source String @default("live")
+  earlierLateEvents AttendanceLateEvent[] @relation("EarlierAttendance")
+  laterLateEvents AttendanceLateEvent[] @relation("LaterAttendance")
   id           String   @id @db.VarChar(24)
   tenantId     String   @db.VarChar(24)
   subjectId    String   @db.VarChar(24)
@@ -532,6 +580,95 @@ model AttendanceSession {
   @@index([tenantId, markedById, date])
   @@index([tenantId, date])
   @@map("attendance_sessions")
+}
+
+model AttendanceImportBatch {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  kind String
+  digest String
+  status String
+  replaceLive Boolean @default(false)
+  importedById String @db.VarChar(24)
+  rowCount Int
+  input Json
+  previewFingerprint String
+  undoSnapshot Json?
+  createdAt DateTime @default(now())
+  importedAt DateTime?
+  undoneAt DateTime?
+  tenant Tenant @relation(fields:[tenantId],references:[id],onDelete:Cascade)
+  sessions AttendanceSession[]
+  balances AttendanceOpeningBalance[]
+  @@unique([tenantId,id])
+  @@index([tenantId,digest,status])
+  @@index([tenantId,createdAt])
+  @@map("attendance_import_batches")
+}
+
+model AttendanceOpeningBalance {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  studentId String @db.VarChar(24)
+  subjectId String @db.VarChar(24)
+  year Int
+  semester Int
+  classesHeld Int
+  classesAttended Int
+  rangeStart DateTime? @db.Date
+  rangeEnd DateTime @db.Date
+  source String @default("import")
+  importBatchId String @db.VarChar(24)
+  importedById String @db.VarChar(24)
+  importedAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields:[tenantId],references:[id],onDelete:Cascade)
+  student Student @relation(fields:[tenantId,studentId],references:[tenantId,id],onDelete:Cascade)
+  subject Subject @relation(fields:[tenantId,subjectId],references:[tenantId,id],onDelete:Restrict)
+  importBatch AttendanceImportBatch @relation(fields:[tenantId,importBatchId],references:[tenantId,id],onDelete:Restrict)
+  @@unique([tenantId,studentId,subjectId,year,semester])
+  @@index([tenantId,subjectId,rangeEnd])
+  @@index([tenantId,importBatchId])
+  @@map("attendance_opening_balances")
+}
+
+model AttendanceLateEvent {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  studentId String @db.VarChar(24)
+  earlierSessionId String @db.VarChar(24)
+  laterSessionId String @db.VarChar(24)
+  date DateTime @db.Date
+  policy String
+  status String
+  reviewedById String? @db.VarChar(24)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [tenantId, studentId], references: [tenantId,id], onDelete: Cascade)
+  earlier AttendanceSession @relation("EarlierAttendance", fields: [tenantId, earlierSessionId], references: [tenantId,id], onDelete: Cascade)
+  later AttendanceSession @relation("LaterAttendance", fields: [tenantId, laterSessionId], references: [tenantId,id], onDelete: Cascade)
+  @@unique([tenantId, earlierSessionId, studentId])
+  @@unique([tenantId,id])
+  @@index([tenantId,status,date])
+  @@map("attendance_late_events")
+}
+
+model AttendanceDayNotice {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  date DateTime @db.Date
+  recipientHash String
+  acceptedStudentIds Json @default("[]")
+  attemptedStudentIds Json @default("[]")
+  status String
+  revision Int @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@unique([tenantId,date,recipientHash])
+  @@index([tenantId,date])
+  @@map("attendance_day_notices")
 }
 
 model TimetableDraft {
@@ -636,6 +773,7 @@ model Exam {
 }
 
 model Mark {
+  publishedResult Json?
   revaluations ExamRevaluation[]
   id           String            @id @db.VarChar(24)
   tenantId     String            @db.VarChar(24)
@@ -678,6 +816,9 @@ model FeeHead {
   cohortAdmissionYear Int?
   cohortDurationYears Int?
   defaultAmount Decimal          @db.Decimal(12, 2)
+  lateFinePerDay Decimal         @default(0) @db.Decimal(12, 2)
+  fineCap       Decimal          @default(0) @db.Decimal(12, 2)
+  graceDays     Int               @default(0)
   createdById   String?          @db.VarChar(24)
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
@@ -694,6 +835,7 @@ model FeeHead {
 }
 
 model StudentFeeAccount {
+  importedOpeningBalance Boolean @default(false)
   id             String           @id @db.VarChar(24)
   tenantId       String           @db.VarChar(24)
   studentId      String           @db.VarChar(24)
@@ -738,6 +880,8 @@ model ScholarshipAward {
   account        StudentFeeAccount @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([tenantId, id])
+  requestKey String?
+  @@unique([tenantId, accountId, requestKey])
   @@index([tenantId, accountId, status])
   @@map("scholarship_awards")
 }
@@ -775,6 +919,7 @@ model FeeInstallment {
   paidAmount     Decimal           @default(0) @db.Decimal(12, 2)
   lateFinePerDay Decimal           @default(0) @db.Decimal(12, 2)
   fineCap        Decimal           @default(0) @db.Decimal(12, 2)
+  graceDays      Int               @default(0)
   fineAccrued    Decimal           @default(0) @db.Decimal(12, 2)
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
@@ -908,6 +1053,8 @@ model Payment {
   category        String
   feeHeadLabel    String
   feeAmount       Decimal?          @db.Decimal(12, 2)
+  scholarshipApplied Decimal? @db.Decimal(12, 2)
+  requestKey String?
   balanceAfter    Decimal?          @db.Decimal(12, 2)
   amount          Decimal           @db.Decimal(12, 2)
   paymentDate     DateTime          @default(now())
@@ -929,6 +1076,7 @@ model Payment {
 
   @@unique([tenantId, id])
   @@unique([tenantId, receiptNumber])
+  @@unique([tenantId, requestKey])
   @@index([tenantId, studentId, createdAt])
   @@index([tenantId, academicYear, category])
   @@index([tenantId, paymentDate])
@@ -938,6 +1086,7 @@ model Payment {
 // Phase 11: each college's own Razorpay credentials (secrets are AES-256-GCM
 // encrypted by utils/secretBox) and one row per online payment attempt.
 model PaymentGateway {
+  mode String?
   id               String   @id @db.VarChar(24)
   tenantId         String   @unique @db.VarChar(24)
   provider         String   @default("razorpay")
@@ -960,6 +1109,9 @@ enum OnlineOrderStatus {
 }
 
 model OnlineOrder {
+  provider String @default("razorpay")
+  providerMode String?
+  gatewayFingerprint String?
   id              String            @id @db.VarChar(24)
   tenantId        String            @db.VarChar(24)
   studentId       String            @db.VarChar(24)
@@ -1038,6 +1190,7 @@ model Notice {
 }
 
 model CollegeSettings {
+  staffSelfExitEnabled Boolean @default(false)
   tenantId               String   @id @db.VarChar(24)
   collegeName            String?
   address                String?
@@ -1067,6 +1220,19 @@ model BillingEvent {
 }
 
 model PlatformAdmin {
+  isPartner Boolean @default(false)
+  disabled Boolean @default(false)
+  partnerColleges Tenant[] @relation("PartnerColleges")
+  partnerInvites PartnerInvite[]
+
+  tokenVersion Int @default(0)
+  mfaEnabled Boolean @default(false)
+  mfaSecretEnc String?
+  mfaPendingSecretEnc String?
+  mfaPendingExpires DateTime?
+  mfaRecoveryHashes String[] @default([])
+  mfaLastStep Int?
+
   id              String                   @id @db.VarChar(24)
   name            String
   email           String                   @unique
@@ -1076,6 +1242,18 @@ model PlatformAdmin {
   supportMessages PlatformSupportMessage[]
 
   @@map("platform_admins")
+}
+
+// A singleton platform-owned messaging configuration. Secret values are stored
+// encrypted by utils/secretBox; college admins can inspect readiness but never
+// read or replace the platform credentials.
+model PlatformMessagingConfig {
+  id                String   @id @default("global") @db.VarChar(32)
+  encryptedSettings String   @db.Text
+  updatedById       String?  @db.VarChar(24)
+  updatedAt         DateTime @updatedAt
+
+  @@map("platform_messaging_config")
 }
 
 model PlatformSupportTicket {
@@ -1457,6 +1635,9 @@ model AdmissionEnquiry {
 }
 
 model AdmissionPayment {
+  provider String @default("razorpay")
+  providerMode String?
+  gatewayFingerprint String?
   id               String   @id @db.VarChar(24)
   tenantId         String   @db.VarChar(24)
   applicationId    String   @db.VarChar(24)
@@ -2357,6 +2538,10 @@ model CampusBudgetEntry {
 }
 
 model CanteenProduct {
+  imageUrl String?
+  dietary String @default("unspecified")
+  schedule Json @default("[]")
+  lowStockThreshold Int @default(5)
   id        String   @id @db.VarChar(24)
   tenantId  String   @db.VarChar(24)
   name      String
@@ -2373,6 +2558,15 @@ model CanteenProduct {
 }
 
 model CanteenOrder {
+  requestKey String?
+  requestHash String?
+  pickupCode String?
+  slotId String? @db.VarChar(24)
+  preparedAt DateTime?
+  collectedAt DateTime?
+  cancelledAt DateTime?
+  cancelReason String?
+  @@unique([tenantId, requestKey])
   id          String   @id @db.VarChar(24)
   tenantId    String   @db.VarChar(24)
   studentId   String?  @db.VarChar(24)
@@ -2643,4 +2837,258 @@ model ExamIntegrityEvent {
   @@unique([tenantId, id])
   @@index([tenantId, examId, studentId, occurredAt])
   @@map("exam_integrity_events")
+}
+
+model MessagingConsent {
+  tenantId String @db.VarChar(24)
+  studentId String @db.VarChar(24)
+  channel String
+  granted Boolean
+  recordedBy String @db.VarChar(24)
+  evidence String?
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields:[tenantId], references:[id], onDelete:Cascade)
+  @@id([tenantId,studentId,channel])
+  @@map("messaging_consents")
+}
+
+model CanteenSettings {
+  tenantId String @id @db.VarChar(24)
+  walletEnabled Boolean @default(false)
+  minTopupPaise Int @default(1000)
+  maxTopupPaise Int @default(500000)
+  maxDailyPaise Int @default(100000)
+  lowBalancePaise Int @default(10000)
+  staffDeductionEnabled Boolean @default(false)
+  alertsEnabled Boolean @default(false)
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields:[tenantId], references:[id], onDelete: Restrict, onUpdate: NoAction)
+  @@map("canteen_settings")
+}
+
+model Wallet {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  studentId String @db.VarChar(24)
+  status String @default("active")
+  balancePaise Int @default(0)
+  dailyLimitPaise Int?
+  parentLimitPaise Int?
+  lowBalancePaise Int @default(10000)
+  blockedCategories Json @default("[]")
+  parentAlerts Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  student Student @relation(fields:[tenantId,studentId], references:[tenantId,id], onDelete: Restrict, onUpdate: NoAction)
+  transactions WalletTransaction[]
+  topups CanteenTopup[]
+  @@unique([tenantId,id])
+  @@unique([tenantId,studentId])
+  @@map("wallets")
+}
+
+model WalletTransaction {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  walletId String @db.VarChar(24)
+  type String
+  amountPaise Int
+  balanceAfterPaise Int @default(0)
+  reference String
+  idempotencyKey String
+  orderId String? @db.VarChar(24)
+  createdById String? @db.VarChar(24)
+  note String?
+  createdAt DateTime @default(now())
+  wallet Wallet @relation(fields:[tenantId,walletId], references:[tenantId,id], onDelete: Restrict, onUpdate: NoAction)
+  @@unique([tenantId,idempotencyKey])
+  @@index([tenantId,walletId,createdAt])
+  @@map("wallet_transactions")
+}
+
+model CanteenTopup {
+  provider String @default("razorpay")
+  gatewayFingerprint String?
+  checkoutSession String?
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  walletId String @db.VarChar(24)
+  requestKey String
+  amountPaise Int
+  providerMode String?
+  providerOrderId String? @unique
+  providerPaymentId String? @unique
+  status String @default("creating")
+  createdById String @db.VarChar(24)
+  refundId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  wallet Wallet @relation(fields:[tenantId,walletId], references:[tenantId,id], onDelete: Restrict, onUpdate: NoAction)
+  @@unique([tenantId,id])
+  @@unique([tenantId,requestKey])
+  @@index([tenantId,walletId,createdAt])
+  @@map("canteen_topups")
+}
+
+model CanteenSlot {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  label String
+  startsAt DateTime
+  endsAt DateTime
+  capacity Int
+  active Boolean @default(true)
+  tenant Tenant @relation(fields:[tenantId], references:[id], onDelete: Restrict, onUpdate: NoAction)
+  @@unique([tenantId,id])
+  @@index([tenantId,startsAt])
+  @@map("canteen_slots")
+}
+
+model CanteenSettlement {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  staffId String @db.VarChar(24)
+  day String
+  expectedPaise Int
+  countedPaise Int
+  status String @default("pending")
+  approvedById String? @db.VarChar(24)
+  note String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields:[tenantId], references:[id], onDelete: Restrict, onUpdate: NoAction)
+  @@unique([tenantId,staffId,day])
+  @@unique([tenantId,id])
+  @@map("canteen_settlements")
+}
+
+model CanteenStockChange {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  productId String @db.VarChar(24)
+  quantity Int
+  kind String @default("adjustment")
+  reason String
+  createdById String @db.VarChar(24)
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields:[tenantId], references:[id], onDelete: Restrict, onUpdate: NoAction)
+  @@index([tenantId,createdAt])
+  @@map("canteen_stock_changes")
+}
+
+model CanteenCardTag {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  studentId String @db.VarChar(24)
+  tagHash String
+  createdAt DateTime @default(now())
+  student Student @relation(fields:[tenantId,studentId], references:[tenantId,id], onDelete: Restrict, onUpdate: NoAction)
+  @@unique([tenantId, tagHash])
+  @@unique([tenantId, studentId])
+  @@map("canteen_card_tags")
+}
+
+model CanteenNotification {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  studentId String @db.VarChar(24)
+  event String
+  dedupeKey String
+  status String @default("queued")
+  attempts Int @default(0)
+  nextAttemptAt DateTime @default(now())
+  leaseUntil DateTime?
+  createdAt DateTime @default(now())
+  student Student @relation(fields:[tenantId,studentId], references:[tenantId,id], onDelete: Restrict, onUpdate: NoAction)
+  @@unique([tenantId,dedupeKey])
+  @@index([tenantId,status,nextAttemptAt])
+  @@map("canteen_notifications")
+}
+
+model LoginAttempt {
+  scope String
+  key String
+  attempts Int
+  level Int
+  lockedUntil DateTime?
+  expiresAt DateTime
+  @@id([scope, key])
+  @@index([expiresAt])
+  @@map("login_attempts")
+}
+
+model PrivacyFileDeletion {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  studentId String @db.VarChar(24)
+  referenceHash String
+  reference Json
+  status String @default("pending")
+  attempts Int @default(0)
+  createdAt DateTime @default(now())
+  @@unique([tenantId,referenceHash])
+  @@index([tenantId,studentId])
+  @@map("privacy_file_deletions")
+}
+
+
+model StaffPersonalProfile {
+  tenantId String @db.VarChar(24)
+  userId String @db.VarChar(24)
+  designation String?
+  bankAccountEnc String?
+  bankLast4 String?
+  identityNumberEnc String?
+  identityLast4 String?
+  approvedSalaryRequest Decimal? @db.Decimal(12,2)
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade)
+  @@id([tenantId, userId])
+  @@map("staff_personal_profiles")
+}
+
+model StaffProfileChange {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  userId String @db.VarChar(24)
+  field String
+  requestedEnc String?
+  displayValue String
+  status String @default("pending")
+  reviewedById String? @db.VarChar(24)
+  reviewedAt DateTime?
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade)
+  @@unique([tenantId,id])
+  @@index([tenantId,status,createdAt])
+  @@index([tenantId,userId,createdAt])
+  @@map("staff_profile_changes")
+}
+
+model ErpImportBatch {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  digest String
+  kind String
+  actorId String @db.VarChar(24)
+  summary Json
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields:[tenantId], references:[id], onDelete:Cascade)
+  @@unique([tenantId,digest])
+  @@index([tenantId,createdAt])
+  @@map("erp_import_batches")
+}
+
+model PartnerInvite {
+ id String @id @db.VarChar(24)
+ partnerId String @db.VarChar(24)
+ codeHash String @unique
+ expiresAt DateTime
+ usedAt DateTime?
+ createdAt DateTime @default(now())
+ partner PlatformAdmin @relation(fields:[partnerId],references:[id],onDelete:Cascade)
+ @@index([partnerId,createdAt])
+ @@map("partner_invites")
 }

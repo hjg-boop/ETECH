@@ -116,7 +116,7 @@ const webhook = asyncHandler(async (req, res) => {
 
   const { event, payload } = req.body || {};
   const entity = payload?.subscription?.entity;
-  const eventId = req.get("x-razorpay-event-id");
+  const eventId = require("crypto").createHash("sha256").update(req.rawBody).digest("hex");
   if (!entity || !event) return res.json({ success: true, message: "Ignored" });
 
   if (typeof entity.id !== "string" || !entity.id) return res.json({ success: true, message: "Ignored" });

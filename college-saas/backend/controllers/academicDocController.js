@@ -133,7 +133,7 @@ const gpa = (rows) => {
 const reportCard = asyncHandler(async (req, res) => {
   const s = await targetStudent(req, res);
   const semester = Number(req.query.semester);
-  if (!Number.isInteger(semester) || semester < 1 || semester > 10) fail(res, 400, "Choose a semester");
+  if (!Number.isInteger(semester) || semester < 1 || semester > 24) fail(res, 400, "Choose a semester");
   const all =
   await db().mark.findMany({ where: { tenantId: tenantId(req), studentId: s.id }, include: { subject: true } });
 

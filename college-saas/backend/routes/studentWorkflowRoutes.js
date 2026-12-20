@@ -78,19 +78,25 @@ router.post("/leaves/:id/review", authorize("admin", "hod", "faculty"), asyncHan
     if (req.user.role === "faculty" && !await tx.facultyAssignment.findFirst({ where: { tenantId, faculty: { userId: req.user.id }, branchId: row.student.branchId, year: row.student.year, semester: row.student.semester, section: row.student.section }, select: { id: true } })) throw fail(403, "Only the student's assigned faculty can review this leave");
     if (req.user.role === "hod" && !await tx.branch.findFirst({ where: { tenantId, id: row.student.branchId, departmentId: req.user.departmentId }, select: { id: true } })) throw fail(403, "This student is outside your department");
     if (decision === "approved") {
-      const slots = await tx.timetableSlot.findMany({ where: { tenantId, branchId: row.student.branchId, year: row.student.year, semester: row.student.semester, section: row.student.section }, select: { subjectId: true, day: true, periodNumber: true } });
+      const slots = await tx.timetableSlot.findMany({ where: { tenantId, branchId: row.student.branchId, year: row.student.year, semester: row.student.semester, section: row.student.section }, select: { subjectId: true, day: true, periodNumber: true,faculty:{select:{userId:true}} } });
       for (let day = new Date(row.startDate); day <= row.endDate; day.setUTCDate(day.getUTCDate() + 1)) {
         const weekday = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "Asia/Kolkata" }).format(day);
         for (const slot of slots.filter((item) => item.day.toLowerCase() === weekday.toLowerCase())) {
           const date = new Date(day);
           const key = { tenantId, branchId: row.student.branchId, year: row.student.year, semester: row.student.semester, section: row.student.section, subjectId: slot.subjectId, date, periodNumber: slot.periodNumber };
-          const session = await tx.attendanceSession.findUnique({ where: { tenantId_branchId_year_semester_section_subjectId_date_periodNumber: key }, select: { id: true, records: true } });
+          if(await require("../services/postgres/attendanceBalance").overlap(tx,tenantId,key,[row.studentId]))continue;
+          const session = await tx.attendanceSession.findUnique({ where: { tenantId_branchId_year_semester_section_subjectId_date_periodNumber: key }, select: { id: true, records: true,source:true } });
+          if(session&&session.source!=="live")continue;
           const records = Array.isArray(session?.records) ? [...session.records] : [];
           const index = records.findIndex((r) => r.student === row.studentId);
+          const prior=index>=0?records[index].status:null;
           if (index >= 0) records[index] = { ...records[index], status: "excused" };
           else records.push({ student: row.studentId, status: "excused" });
-          if (session) await tx.attendanceSession.update({ where: { tenantId_id: { tenantId, id: session.id } }, data: { records } });
-          else await tx.attendanceSession.create({ data: { id: newId(), ...key, markedById: req.user.id, records } });
+          const saved=session?await tx.attendanceSession.update({ where: { tenantId_id: { tenantId, id: session.id } }, data: { records } }):await tx.attendanceSession.create({ data: { id: newId(), ...key, markedById: slot.faculty.userId, records } });
+          const flow=require("../services/postgres/attendanceDayFlow");
+          if(prior!=="excused")await flow.audit(tx,tenantId,req.user.id,"Approved leave reflected in attendance",saved.id,{studentId:row.studentId,from:prior,to:"excused",leaveId:row.id});
+          const settings=await tx.collegeSettings.findUnique({where:{tenantId},select:{alerts:true}});
+          await flow.reconcile(tx,tenantId,flow.classOf(key),date,settings?.alerts,req.user.id);
         }
       }
     }
@@ -191,7 +197,7 @@ router.post("/outpasses", authorize("student"), asyncHandler(async (req, res) =>
   if (delivery.status !== "sent") await prisma.studentOutpass.update({ where: { tenantId_id: { tenantId, id: row.id } }, data: { status: "delivery_failed" } });
   res.status(201).json({ success: true, message: delivery.status === "sent" ? "OTP sent to linked parent phone" : "Request created but parent OTP delivery failed; check college SMS provider setup", data: { id: row.id, status: row.status, delivery: delivery.status } });
 }));
-router.post("/outpasses/:id/parent-confirm", authorize("parent"), asyncHandler(async (req, res) => {
+router.post("/outpasses/:id/parent-confirm", authorize("parent"), require("../services/loginDefense").guard("otp", asyncHandler(async (req, res) => {
   const tenantId = tenantOf(req); const row = await prisma.studentOutpass.findFirst({ where: { tenantId, id: req.params.id, parentId: req.user.id, status: "parent_pending" } });
   if (!row) throw fail(404, "Pending out-pass not found"); await checkParentLink(tenantId, req.user.id, row.studentId);
   if (row.otpExpiresAt < new Date()) throw fail(400, "OTP is expired");
@@ -204,7 +210,7 @@ router.post("/outpasses/:id/parent-confirm", authorize("parent"), asyncHandler(a
   const changed = await prisma.studentOutpass.updateMany({ where: { tenantId, id: row.id, parentId: req.user.id, status: "parent_pending", otpAttempts: { lt: 5 }, otpExpiresAt: { gt: new Date() } }, data: { status: "approved", parentApprovedAt: new Date() } });
   if (!changed.count) throw fail(409, "Out-pass request changed; refresh and try again");
   res.json({ success: true, message: "Parent approval recorded" });
-}));
+})));
 router.get("/outpasses/reception", staffAccess("receptionist"), asyncHandler(async (req, res) => {
   const tenantId = tenantOf(req); const rows = await prisma.studentOutpass.findMany({ where: { tenantId, status: { in: ["approved", "checked_out"] } }, include: { student: { include: { user: { select: { name: true } } } } }, orderBy: { startsAt: "asc" }, take: 200 });
   res.json({ success: true, data: rows });

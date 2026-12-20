@@ -7,6 +7,7 @@ const { protectPostgres } = require("../middleware/postgresAuthMiddleware");
 router.get("/public", controller.getPublicFeeStructure);
 router.use(protectPostgres);
 router.get("/", authorize("admin", "accountant"), controller.getFeeHeads);
+router.post("/impact-preview", authorize("admin"), controller.feeHeadImpact);
 router.post("/", authorize("admin"), controller.createFeeHead);
 router.put("/:id", authorize("admin"), controller.updateFeeHead);
 router.delete("/:id", authorize("admin"), controller.deleteFeeHead);

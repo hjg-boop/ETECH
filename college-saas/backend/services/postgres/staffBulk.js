@@ -1,5 +1,9 @@
 const asyncHandler = require("express-async-handler");
 const bcrypt = require("bcryptjs");
+const crypto=require("crypto");
+const {sendEmail}=require("../messaging");
+const {simpleEmail}=require("../../utils/emailTemplates");
+const {tenantUrl}=require("../../utils/tenantUrl");
 const prisma = require("../db/prisma");
 const { newId } = require("../db/id");
 const { limitsFor } = require("../../config/plans");
@@ -24,12 +28,11 @@ function parse({ line, cells }, facultyOnly = false) {
   const [name, email, , role, department, employeeId, phone, designation] = facultyOnly
     ? [clean(cells[0]), clean(cells[1]), "", "faculty", clean(cells[3]), clean(cells[4]), clean(cells[5]), clean(cells[6])]
     : columns.map((_, index) => clean(cells[index]));
-  const password = cells[2];
+  const password = undefined;
   const row = { line, name, email: key(email), role: key(role), department: key(department), employeeId, phone, designation };
   let error;
   if (!name || name.length > 120) error = "Enter a name of up to 120 characters.";
   else if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) error = "Enter a valid email address.";
-  else if (typeof password !== "string" || password.trim().length < 10 || Buffer.byteLength(password) > 72) error = "Use a text password with at least 10 characters and no more than 72 bytes.";
   else if (facultyOnly && row.role !== "faculty") error = "Teacher role must be faculty.";
   else if (!roles.has(row.role)) error = "Choose faculty, hod, staff or accountant.";
   else if (["faculty", "hod"].includes(row.role) && !department) error = "DepartmentCode is required for faculty and HOD.";
@@ -87,7 +90,11 @@ return asyncHandler(async (req, res) => {
   if (action === "import") {
     const hashes = new Map();
     for (const row of preview) {
-      if (!row.error) hashes.set(row.line, await bcrypt.hash(row.password, 10));
+      if (!row.error) {
+        const token=crypto.randomBytes(32).toString("hex");
+        hashes.set(row.line,{password:await bcrypt.hash(crypto.randomBytes(32).toString("hex"),12),token,
+          resetTokenHash:crypto.createHash("sha256").update(token).digest("hex")});
+      }
     }
     try {
       results = await serializable(async (tx) => {
@@ -96,7 +103,8 @@ return asyncHandler(async (req, res) => {
         if (valid.some((row) => !hashes.has(row.line))) throw fail(409, "Staff records changed. Preview the spreadsheet again.");
         if (!valid.length) return checked;
         const accounts = valid.map((row) => ({
-          id: newId(), tenantId, name: row.name, email: row.email, password: hashes.get(row.line),
+          id: newId(), tenantId, name: row.name, email: row.email, password: hashes.get(row.line).password, mustChangePassword:true,
+          resetTokenHash:hashes.get(row.line).resetTokenHash, resetTokenExpires:new Date(Date.now()+86400000),
           role: row.role, departmentId: row.departmentId, phone: row.phone || null,
         }));
         await tx.user.createMany({ data: accounts });
@@ -111,6 +119,14 @@ return asyncHandler(async (req, res) => {
         } });
         return checked;
       });
+      for(const row of results.filter(r=>!r.error)) {
+        const invite=hashes.get(row.line); if(!invite) continue;
+        const url=tenantUrl(req.tenant,"/reset-password/"+invite.token);
+        const mail=simpleEmail({heading:"Set up your staff account",lines:["Your invitation expires in 24 hours."],button:{text:"Set password",url}});
+        try {const sent=await sendEmail({to:row.email,subject:"Set up your staff account",...mail,event:"password-reset"});
+          if(sent.status!=="sent") row.error="Account created. Invitation was not delivered; request a password reset.";
+        } catch {row.error="Account created. Invitation was not delivered; request a password reset.";}
+      }
     } catch (error) {
       if (error.code === "P2002" || error.code === "P2003") throw fail(409, "Staff records changed. Preview the spreadsheet again.");
       throw error;

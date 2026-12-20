@@ -49,7 +49,7 @@ const AdminSections = () => {
     { key: "year", label: "Year" },
     { key: "semester", label: "Semester" },
     { key: "name", label: "Section" },
-    { key: "actions", label: "Actions", render: (r) => <button className="btn btn-danger btn-sm" onClick={() => setDeleteTarget(r)}>Delete</button> },
+    { key: "actions", label: "Actions", render: (r) => <button className="btn btn-danger btn-sm" data-confirmation-handled onClick={() => setDeleteTarget(r)}>Delete</button> },
   ];
 
   return (

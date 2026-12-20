@@ -29,7 +29,7 @@ test("signature binds the exact path and expiry; expired, forged and tampered li
 test("only a college's own folder (and old flat files) can be signed; public/ is never signed", () => {
   assert.equal(canSign(`${T1}/f.pdf`, T1), true);
   assert.equal(canSign(`${T2}/f.pdf`, T1), false, "another college's file is never signed for me");
-  assert.equal(canSign("legacy-file.pdf", T1), true);
+  assert.equal(canSign("legacy-file.pdf", T1), false);
   assert.equal(isPublicPath(`${T1}/public/logo.png`), true);
   assert.equal(isPublicPath(`${T1}/logo.png`), false);
 });
@@ -48,7 +48,7 @@ test("JSON text: private upload URLs get signed, public ones, other hosts and fo
   assert.match(out.photo, new RegExp(`/me\\.jpg\\?exp=${exp}&sig=[a-f0-9]{64}$`));
   assert.equal(out.logo, `https://api.x.com/uploads/${T1}/public/logo.png`);
   assert.ok(out.rel.includes("a%20b.pdf?exp="));
-  assert.ok(out.legacy.includes("?exp="));
+  assert.ok(!out.legacy.includes("?exp="));
   assert.equal(out.foreign, `https://api.x.com/uploads/${T2}/secret.pdf`);
   assert.equal(out.cloud, "https://res.cloudinary.com/demo/image/upload/x.jpg");
   // the signature in the URL really verifies for the decoded path

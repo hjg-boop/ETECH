@@ -49,7 +49,7 @@ function createAuthRepository(prisma, options = {}) {
     if (user.role === 'student') {
       return prisma.student.findFirst({
         where: { tenantId: user.tenantId, userId: user.id },
-        include: { branch: true },
+        include: { branch: true, _count:require("./studentEligibility").allocationCount },
       });
     }
     if (user.role === 'faculty') {
@@ -71,8 +71,9 @@ function createAuthRepository(prisma, options = {}) {
     else if (/^[+\d\s-]+$/.test(raw) && normalizePhone(raw)) user = await findByParentPhone(tenant, normalizePhone(raw));
     else user = await findStudentLogin(tenant, raw);
 
+    const placeholder = '$2b$10$H4kfqTazQXg2Ip2JZ1vkUe/BWNiPxSJ9/4chGqnk8WxkhDx3uHTBa';
+    const valid = await compare(password, user?.password || placeholder);
     if (!user || user.status !== 'active') return null;
-    const valid = await compare(password, user.password);
     if (!valid) return null;
 
     const updated = await prisma.user.update({

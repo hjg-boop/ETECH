@@ -34,7 +34,7 @@ const AdminResults = () => {
       </div>
 
       {loading ? <div className="loading-state"><span className="spinner" /></div> : department && (
-        <table className="data-table">
+        <div className="table-wrap"><table className="data-table">
           <thead><tr><th>Subject</th><th>Average Marks</th><th>Students Graded</th></tr></thead>
           <tbody>
             {summary.map((s) => (
@@ -42,7 +42,7 @@ const AdminResults = () => {
             ))}
             {summary.length === 0 && <tr><td colSpan={3} style={{ textAlign: "center", padding: 20 }}>No marks entered yet.</td></tr>}
           </tbody>
-        </table>
+        </table></div>
       )}
     </DashboardLayout>
   );

@@ -2,7 +2,7 @@ const express = require("express");
 const router = express.Router();
 
 const {
-  getHostels, createHostel, addRoom, allocateRoom, getMyHostel,
+  serviceChecks, getHostels, createHostel, addRoom, allocateRoom, getMyHostel,
   getComplaints, getMyComplaints, createComplaint, updateComplaintStatus
 } = require("../controllers/postgres/hostelController");
 const { staffAccess } = require("../middleware/staffAccess");
@@ -12,6 +12,7 @@ const { requireFeature } = require("../middleware/tenantMiddleware");
 
 router.use(require("../middleware/postgresAuthMiddleware").protectPostgres);
 router.use(requireFeature("hostel"));
+router.get("/service-checks", manage, serviceChecks);
 router.get("/students", manage, require("../controllers/postgres/studentLookup"));
 router.get("/mine", authorize("student"), getMyHostel);
 router.get("/complaints/mine", authorize("student"), getMyComplaints);

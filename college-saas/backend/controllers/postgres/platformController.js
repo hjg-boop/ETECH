@@ -40,8 +40,10 @@ const login = asyncHandler(async (req, res) => {
   const { email, password } = req.body || {};
   if (typeof email !== "string" || typeof password !== "string") throw fail(401, "Invalid credentials");
   const admin = await prisma.platformAdmin.findUnique({ where: { email: email.trim().toLowerCase() } });
-  if (!admin || !(await bcrypt.compare(password, admin.password))) throw fail(401, "Invalid credentials");
-  reply(res, "Login successful", { token: signPlatformToken(admin.id), admin: { name: admin.name, email: admin.email } });
+  const valid = await bcrypt.compare(password, admin?.password || '$2b$10$H4kfqTazQXg2Ip2JZ1vkUe/BWNiPxSJ9/4chGqnk8WxkhDx3uHTBa');
+  if (!admin || admin.disabled || !valid) throw fail(401, "Invalid credentials");
+  reply(res, "Authenticator verification required", { mfaRequired: true, setupRequired: !admin.mfaEnabled,
+    challenge: require("../../services/mfa").challenge(admin, true) });
 });
 
 const stats = asyncHandler(async (req, res) => {
@@ -152,11 +154,11 @@ const impersonate = asyncHandler(async (req, res) => {
   if (tenant.status === "suspended") throw fail(409, "This college is suspended. Continue it first.");
   const admin = await prisma.user.findFirst({
     where: { tenantId: tenant.id, role: "admin", status: "active" }, orderBy: { createdAt: "asc" },
-    select: { id: true, name: true, role: true, email: true }
+    select: { id: true, name: true, role: true, email: true, tokenVersion: true }
   });
   if (!admin) throw fail(404, "This college has no active admin account.");
   await audit(prisma, req, tenant, "support:impersonate", { as: admin.email, minutes: 30 });
-  const token = generateToken(admin.id, admin.role, tenant.id, { imp: req.platformAdmin.email, expiresIn: "30m" });
+  const token = generateToken(admin.id, admin.role, tenant.id, { imp: req.platformAdmin.email, expiresIn: "30m", version: admin.tokenVersion });
   reply(res, `Opening ${tenant.name} as ${admin.name}`, { url: `${tenantUrl(tenant, "/impersonate")}#token=${token}`, expiresInMinutes: 30 });
 });
 
@@ -185,4 +187,9 @@ const deleteTenant = asyncHandler(async (req, res) => {
   reply(res, `${tenant.name} was permanently deleted`, { removed, localFilesRemoved });
 });
 
-module.exports = { login, stats, listTenants, updateTenant, deleteTenant, recordPayment, impersonate, listAudit };
+const tenantAudit=asyncHandler(async(req,res)=>{
+ const tenant=await tenantById(prisma,req.params.id);
+ const rows=await prisma.auditLog.findMany({where:{tenantId:tenant.id},orderBy:{createdAt:"desc"},take:100});
+ res.json({success:true,data:rows});
+});
+module.exports = { login, stats, listTenants, updateTenant, deleteTenant, recordPayment, impersonate, listAudit, tenantAudit };

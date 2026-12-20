@@ -7,7 +7,7 @@ function resultKey(input) {
   const semester = Number(input?.semester);
   if (typeof branchId !== "string" || !/^[a-f0-9]{24}$/i.test(branchId) ||
     typeof section !== "string" || !section.trim() || section.length > 32 || !["Mid 1", "Mid 2", "Semester"].includes(examType) ||
-    !Number.isInteger(year) || year < 1 || year > 5 || !Number.isInteger(semester) || semester < 1 || semester > 10) {
+    !Number.isInteger(year) || year < 1 || year > 8 || !Number.isInteger(semester) || semester < 1 || semester > 24) {
     throw fail(400, "Choose a valid branch, year, semester, section and exam");
   }
   return { branchId, year, semester, section, examType };

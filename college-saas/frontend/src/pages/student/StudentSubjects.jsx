@@ -1,9 +1,12 @@
+import { useLanguage, translate } from "../../components/LocalizedText";
+import LocalizedText from "../../components/LocalizedText";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import DataTable from "../../components/DataTable";
 import api, { apiErrorMessage } from "../../services/api";
 
 const StudentSubjects = () => {
+  useLanguage();
   const [subjects, setSubjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -38,11 +41,11 @@ const StudentSubjects = () => {
   ];
 
   return (
-    <DashboardLayout title="Subjects">
+    <DashboardLayout title={translate("Subjects")}>
       <div className="page-header">
         <div>
-          <h2>My subjects</h2>
-          <p>Subjects for your current semester, based on your branch and enrollment.</p>
+          <h2><LocalizedText>My subjects</LocalizedText></h2>
+          <p><LocalizedText>Subjects for your current semester, based on your branch and enrollment.</LocalizedText></p>
         </div>
       </div>
       <DataTable
@@ -50,7 +53,7 @@ const StudentSubjects = () => {
         rows={subjects}
         loading={loading}
         error={error}
-        emptyMessage="No subjects have been added for your semester yet."
+        emptyMessage={translate("No subjects have been added for your semester yet.")}
       />
     </DashboardLayout>
   );

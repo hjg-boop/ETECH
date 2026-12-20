@@ -1,3 +1,4 @@
+import TableActions from "../../components/TableActions";
 import React, { useCallback, useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import api, { apiErrorMessage } from "../../services/api";
@@ -79,7 +80,7 @@ const AdminParents = () => {
         <table><thead><tr><th>Parent</th><th>Phone (login)</th><th>Children</th><th>Last login</th><th /></tr></thead>
           <tbody>{data.items.map((p) => (
             <tr key={p._id}><td>{p.name}</td><td>{p.phone}</td><td>{p.children.map((c) => `${c.name || ""} (${c.rollNumber})`).join(", ")}</td><td>{p.lastLoginAt ? new Date(p.lastLoginAt).toLocaleDateString() : "never"}</td>
-              <td style={{ whiteSpace: "nowrap" }}><button className="btn btn-secondary btn-sm" onClick={() => reset(p)}>Reset password</button>{" "}<button className="btn btn-ghost btn-sm" onClick={() => remove(p)}>Remove</button></td></tr>
+              <td style={{ whiteSpace: "nowrap" }}><TableActions><button className="btn btn-secondary btn-sm" onClick={() => reset(p)}>Reset password</button>{" "}<button className="btn btn-ghost btn-sm" data-confirmation-handled onClick={() => remove(p)}>Remove</button></TableActions></td></tr>
           ))}</tbody></table>
         {data.items.length === 0 && <div className="empty-state">No parent accounts yet.</div>}
       </div>

@@ -7,6 +7,7 @@ import { AuthProvider } from "./context/AuthContext.jsx";
 import { TenantProvider } from "./context/TenantContext.jsx";
 import { ToastProvider } from "./context/ToastContext.jsx";
 import "./index.css";
+import "./styles/table-actions.css";
 import "./styles/dark.css";
 
 // Installable app shell (production only; see public/sw.js for exactly what it caches).

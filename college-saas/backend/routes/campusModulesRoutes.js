@@ -47,22 +47,28 @@ router.post("/devices/ingest", asyncHandler(async (req, res) => {
   if (student && eventType === "attendance_checkin") {
     const local = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", weekday: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(when).reduce((o, p) => (o[p.type] = p.value, o), {});
     const localDay = local.weekday.toLowerCase(); const localTime = `${local.hour}:${local.minute}`;
-    const slot = await prisma.timetableSlot.findFirst({ where: { tenantId: device.tenantId, branchId: student.branchId, year: student.year, semester: student.semester, section: student.section, day: { equals: localDay, mode: "insensitive" } }, orderBy: { periodNumber: "asc" } });
+    const slot = await prisma.timetableSlot.findFirst({ where: { tenantId: device.tenantId, branchId: student.branchId, year: student.year, semester: student.semester, section: student.section, day: { equals: localDay, mode: "insensitive" },startTime:{lte:localTime},endTime:{gte:localTime} }, include:{faculty:{select:{userId:true}}}, orderBy: { periodNumber: "asc" } });
     const activeSlot = slot && localTime >= slot.startTime && localTime <= slot.endTime ? slot : null;
     if (activeSlot) {
       const ymd = `${local.year}-${local.month}-${local.day}`; const date = new Date(`${ymd}T00:00:00.000Z`);
-      const roster = await prisma.student.findMany({ where: { tenantId: device.tenantId, branchId: student.branchId, year: student.year, semester: student.semester, section: student.section, studentStatus: "active" }, select: { id: true } });
+      const settings=await prisma.collegeSettings.findUnique({where:{tenantId:device.tenantId},select:{alerts:true}});
+      const flow=require("../services/postgres/attendanceDayFlow");
       const key = { tenantId: device.tenantId, branchId: student.branchId, year: student.year, semester: student.semester, section: student.section, subjectId: activeSlot.subjectId, date, periodNumber: activeSlot.periodNumber };
-      await prisma.$transaction(async (tx) => {
+      attendanceRecorded=await require("../services/postgres/operations").serializable(async (tx) => {
+        if(await require("../services/postgres/attendanceBalance").overlap(tx,device.tenantId,key,[student.id]))return false;
         const session = await tx.attendanceSession.findUnique({ where: { tenantId_branchId_year_semester_section_subjectId_date_periodNumber: key } });
-        const records = Array.isArray(session?.records) ? [...session.records] : roster.map(({ id }) => ({ student: id, status: "absent" }));
+        if(session&&session.source!=="live")return false;
+        const records = Array.isArray(session?.records) ? [...session.records] : [];
         const idx = records.findIndex((r) => r.student === student.id);
+        const prior=idx>=0?records[idx].status:null;
+        if(prior==="excused"||prior==="late"||prior==="present")return true;
         if (idx >= 0) records[idx] = { ...records[idx], status: "present" };
         else records.push({ student: student.id, status: "present" });
-        if (session) await tx.attendanceSession.update({ where: { tenantId_id: { tenantId: device.tenantId, id: session.id } }, data: { records } });
-        else await tx.attendanceSession.create({ data: { id: newId(), ...key, markedById: device.createdById, records } });
-      }, { isolationLevel: "Serializable" });
-      attendanceRecorded = true;
+        const saved=session?await tx.attendanceSession.update({ where: { tenantId_id: { tenantId: device.tenantId, id: session.id } }, data: { records } }):await tx.attendanceSession.create({ data: { id: newId(), ...key, markedById: activeSlot.faculty.userId, records } });
+        await flow.audit(tx,device.tenantId,device.createdById,"Attendance device check-in",saved.id,{studentId:student.id,from:prior,to:"present",deviceId:device.id});
+        await flow.reconcile(tx,device.tenantId,flow.classOf(key),date,settings?.alerts,device.createdById);
+        return true;
+      });
     }
   }
   await prisma.campusDevice.update({ where: { tenantId_id: { tenantId: device.tenantId, id: device.id } }, data: { lastSeenAt: new Date() } });
@@ -76,24 +82,13 @@ router.get("/student/canteen/orders", protect, campusFeature, studentRole, wrap(
   if (!profile) throw fail(403, "Active student profile required");
   reply(res, "My canteen orders", await prisma.canteenOrder.findMany({ where: { tenantId, studentId: profile.id }, orderBy: { createdAt: "desc" }, take: 50 }));
 }));
-router.post("/student/canteen/orders", protect, campusFeature, studentRole, wrap(async (req, res, tenantId) => {
-  const profile = await prisma.student.findFirst({ where: { tenantId, userId: req.user.id, studentStatus: "active" }, select: { id: true } });
-  if (!profile) throw fail(403, "Active student profile required");
-  const { items } = req.body || {};
-  if (!Array.isArray(items) || !items.length || items.length > 20) throw fail(400, "Choose at least one menu item");
-  const quantities = new Map();
-  for (const item of items) { const q = Number(item.quantity); if (!Number.isInteger(q) || q < 1 || q > 20) throw fail(400, "Quantity must be between 1 and 20"); quantities.set(String(item.productId), q); }
-  const row = await serializable(async (tx) => {
-    const products = await tx.canteenProduct.findMany({ where: { tenantId, id: { in: [...quantities.keys()] }, available: true } });
-    if (products.length !== quantities.size) throw fail(409, "A selected menu item is no longer available");
-    const lines = products.map((p) => ({ productId: p.id, name: p.name, unitPrice: Number(p.price), quantity: quantities.get(p.id), lineTotal: Number(p.price) * quantities.get(p.id) }));
-    for (const p of products) if (p.stock != null) {
-      const changed = await tx.canteenProduct.updateMany({ where: { tenantId, id: p.id, stock: { gte: quantities.get(p.id) } }, data: { stock: { decrement: quantities.get(p.id) } } });
-      if (!changed.count) throw fail(409, `${p.name} is out of stock`);
-    }
-    return tx.canteenOrder.create({ data: { id: newId(), tenantId, studentId: profile.id, orderNumber: `CAN-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`, items: lines, total: lines.reduce((sum, line) => sum + line.lineTotal, 0), paymentMode: "counter", createdById: req.user.id } });
-  });
-  reply(res, "Order sent to the canteen counter", row, 201);
+router.post("/student/canteen/orders", protect, campusFeature, studentRole, wrap(async (req,res,tenantId)=>{
+ const w=require('../services/postgres/canteenWallet');
+ const student=await w.studentFor(prisma,tenantId,req.user);
+ const cfg=await w.settings(prisma,tenantId);
+ const row=await w.placeOrder({tenantId,user:req.user,studentId:student.id,items:req.body?.items,
+  requestKey:req.body?.requestKey,paymentMode:cfg.walletEnabled?'wallet':'counter_cash'});
+ reply(res,'Order placed',row,201);
 }));
 router.get("/student/events", protect, campusFeature, studentRole, wrap(async (_req, res, tenantId) => {
   const rows = await prisma.campusEvent.findMany({ where: { tenantId, published: true, endsAt: { gte: new Date() } }, orderBy: { startsAt: "asc" }, include: { _count: { select: { registrations: true } } } });
@@ -202,60 +197,67 @@ router.post("/budgets/:id/entries", wrap(async (req, res, tenantId) => {
   reply(res, "Expense recorded", entry, 201);
 }));
 
-// Canteen menu and counter orders. Online payment integration is intentionally separate.
+// Compatibility menu endpoints. New clients use /api/canteen.
+const canteenWallet = require("../services/postgres/canteenWallet");
+function canteenPrice(value) {
+  const m = String(value ?? "").trim().match(/^(\d{1,7})(?:\.(\d{1,2}))?$/);
+  if (!m) throw fail(400, "Enter a valid price with at most two decimal places");
+  const p = canteenWallet.paise(Number(m[1]) * 100 + Number((m[2] || "").padEnd(2, "0")), { max: 999999999 });
+  return (p / 100).toFixed(2);
+}
 router.get("/canteen/products", wrap(async (_req, res, tenantId) => reply(res, "Canteen menu", await prisma.canteenProduct.findMany({ where: { tenantId }, orderBy: [{ category: "asc" }, { name: "asc" }] }))));
 router.post("/canteen/products", wrap(async (req, res, tenantId) => {
   const { name, category, price, stock } = req.body || {};
   const qty = stock === "" || stock == null ? null : Number(stock);
   if (qty != null && (!Number.isInteger(qty) || qty < 0 || qty > 1000000)) throw fail(400, "Stock must be a non-negative whole number");
-  const row = await prisma.canteenProduct.create({ data: { id: newId(), tenantId, name: text(name, "item name"), category: text(category, "category", 80), price: amount(price, "price"), stock: qty } });
+  const row = await serializable(async tx => {
+    const out = await tx.canteenProduct.create({ data: { id: newId(), tenantId, name: text(name, "item name"), category: text(category, "category", 80), price: canteenPrice(price), stock: qty } });
+    await canteenWallet.auditTx(tx, tenantId, req.user.id, "Canteen menu item created", out.id);
+    return out;
+  });
   reply(res, "Menu item added", row, 201);
 }));
 router.patch("/canteen/products/:id", wrap(async (req, res, tenantId) => {
   const data = {};
   if (req.body?.name !== undefined) data.name = text(req.body.name, "item name");
   if (req.body?.category !== undefined) data.category = text(req.body.category, "category", 80);
-  if (req.body?.price !== undefined) data.price = amount(req.body.price, "price");
+  if (req.body?.price !== undefined) data.price = canteenPrice(req.body.price);
   if (req.body?.available !== undefined) data.available = Boolean(req.body.available);
   if (req.body?.stock !== undefined) { const n = req.body.stock === null || req.body.stock === "" ? null : Number(req.body.stock); if (n !== null && (!Number.isInteger(n) || n < 0)) throw fail(400, "Stock must be a non-negative whole number"); data.stock = n; }
-  const result = await prisma.canteenProduct.updateMany({ where: { tenantId, id: req.params.id }, data });
-  if (!result.count) throw fail(404, "Menu item not found");
-  reply(res, "Menu item updated", await prisma.canteenProduct.findFirst({ where: { tenantId, id: req.params.id } }));
+  const row = await serializable(async tx => {
+    const current = await tx.canteenProduct.findFirst({ where: { tenantId, id: req.params.id } });
+    if (!current) throw fail(404, "Menu item not found");
+    if ("stock" in data && data.stock !== current.stock) throw fail(400, "Use the stock change endpoint with a reason");
+    const out = await tx.canteenProduct.update({ where: { tenantId_id: { tenantId, id: current.id } }, data });
+    await canteenWallet.auditTx(tx, tenantId, req.user.id, "Canteen menu item or price changed", current.id);
+    return out;
+  });
+  reply(res, "Menu item updated", row);
 }));
 router.get("/canteen/orders", wrap(async (_req, res, tenantId) => reply(res, "Canteen orders", await prisma.canteenOrder.findMany({ where: { tenantId }, orderBy: { createdAt: "desc" }, take: 100 }))));
-router.post("/canteen/orders", wrap(async (req, res, tenantId) => {
-  const { items, studentId, paymentMode } = req.body || {};
-  if (!Array.isArray(items) || items.length < 1 || items.length > 30) throw fail(400, "Add between 1 and 30 menu items");
-  const quantities = new Map();
-  for (const item of items) { const q = Number(item.quantity); if (!Number.isInteger(q) || q < 1 || q > 100) throw fail(400, "Each quantity must be between 1 and 100"); quantities.set(String(item.productId), (quantities.get(String(item.productId)) || 0) + q); }
-  const order = await serializable(async (tx) => {
-    if (studentId && !await tx.student.findFirst({ where: { tenantId, id: studentId, studentStatus: "active" }, select: { id: true } })) throw fail(404, "Active student not found in this college");
-    const products = await tx.canteenProduct.findMany({ where: { tenantId, id: { in: [...quantities.keys()] }, available: true } });
-    if (products.length !== quantities.size) throw fail(409, "One or more selected items are unavailable");
-    const lines = products.map((product) => ({ productId: product.id, name: product.name, unitPrice: Number(product.price), quantity: quantities.get(product.id), lineTotal: Number(product.price) * quantities.get(product.id) }));
-    for (const product of products) if (product.stock != null) {
-      const changed = await tx.canteenProduct.updateMany({ where: { tenantId, id: product.id, stock: { gte: quantities.get(product.id) } }, data: { stock: { decrement: quantities.get(product.id) } } });
-      if (!changed.count) throw fail(409, `${product.name} does not have enough stock`);
-    }
-    const orderNumber = `CAN-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
-    return tx.canteenOrder.create({ data: { id: newId(), tenantId, studentId: studentId ? text(studentId, "student ID", 24) : null, orderNumber, items: lines, total: lines.reduce((sum, line) => sum + line.lineTotal, 0), paymentMode: ["cash", "upi", "counter"].includes(paymentMode) ? paymentMode : "counter", createdById: req.user.id } });
-  });
-  reply(res, "Canteen order placed", order, 201);
+router.post("/canteen/orders", wrap(async (req,res,tenantId)=>{
+ const w=require('../services/postgres/canteenWallet');
+ const mode=({cash:'counter_cash',upi:'counter_upi',counter:'counter_cash'})[req.body?.paymentMode||'counter'];
+ if(!mode) throw fail(400,'Use the canteen counter endpoint for wallet charges');
+ const row=await w.placeOrder({tenantId,user:req.user,studentId:req.body?.studentId,items:req.body?.items,
+  requestKey:req.body?.requestKey,paymentMode:mode});
+ reply(res,'Counter order placed',row,201);
 }));
-router.patch("/canteen/orders/:id", wrap(async (req, res, tenantId) => {
-  const status = req.body?.status;
-  if (!new Set(["placed", "preparing", "ready", "completed", "cancelled"]).has(status)) throw fail(400, "Choose a valid order status");
-  const row = await serializable(async (tx) => {
-    const order = await tx.canteenOrder.findFirst({ where: { tenantId, id: req.params.id } });
-    if (!order || ["completed", "cancelled"].includes(order.status)) throw fail(404, "Open canteen order not found");
-    if (status === "cancelled") {
-      for (const item of order.items) {
-        await tx.canteenProduct.updateMany({ where: { tenantId, id: item.productId, stock: { not: null } }, data: { stock: { increment: item.quantity } } });
-      }
-    }
-    return tx.canteenOrder.update({ where: { tenantId_id: { tenantId, id: order.id } }, data: { status } });
-  });
-  reply(res, "Order status updated", row);
+router.patch("/canteen/orders/:id", wrap(async (req,res,tenantId)=>{
+ const w=require('../services/postgres/canteenWallet');
+ const status=req.body?.status==='completed'?'collected':req.body?.status;
+ const existing=await prisma.canteenOrder.findFirst({where:{tenantId,id:req.params.id}});
+ if(!existing) throw fail(404,'Order not found');
+ if(existing.requestKey) throw fail(409,'Use the canteen order board to update new orders');
+ // Legacy orders have no wallet debit. Keep their historical status workflow.
+ if(!['placed','preparing','ready','collected','cancelled'].includes(status)||['collected','completed','cancelled','refunded'].includes(existing.status)) throw fail(409,'Invalid order state');
+ const row=await serializable(async tx=>{
+  const current=await tx.canteenOrder.findFirst({where:{tenantId,id:req.params.id}});
+  if(!current||['collected','completed','cancelled','refunded'].includes(current.status)) throw fail(409,'Order already closed');
+  if(status==='cancelled') for(const item of current.items||[]) if(item.productId&&Number.isInteger(item.quantity)&&item.quantity>0)
+   await tx.canteenProduct.updateMany({where:{tenantId,id:item.productId,stock:{not:null}},data:{stock:{increment:item.quantity}}});
+  return tx.canteenOrder.update({where:{tenantId_id:{tenantId,id:current.id}},data:{status}});
+ });reply(res,'Order updated',row);
 }));
 
 // Rule-based report summaries use tenant aggregates only. No student-level data is sent to an AI provider.
@@ -312,8 +314,8 @@ router.post("/assistant/query", wrap(async (req, res, tenantId) => {
   if (/(absent|absence|absentee)/.test(q)) {
     const local = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
     const day = new Date(`${local}T00:00:00.000Z`);
-    const sessions = await prisma.attendanceSession.findMany({ where: { tenantId, date: day }, select: { records: true } });
-    const absentIds = [...new Set(sessions.flatMap((session) => (session.records || []).filter((item) => item.status === "absent").map((item) => item.student)))];
+    const sessions = await prisma.attendanceSession.findMany({ where: { tenantId, date: day }, select: { records: true,date:true,periodNumber:true } });
+    const absentIds = require("../services/postgres/attendanceSummary").dailySummaries(sessions).filter(d=>d.status==="absent").map(d=>d.studentId);
     const students = await prisma.student.findMany({ where: { tenantId, id: { in: absentIds }, studentStatus: "active" }, select: { id: true, rollNumber: true, branch: { select: { code: true } }, user: { select: { name: true } } }, orderBy: { rollNumber: "asc" } });
     return reply(res, "Attendance answer", { question, answer: students.length ? `${students.length} absent attendance record(s) today. ${students.map((s) => `${s.user.name} (${s.rollNumber}, ${s.branch.code})`).join("; ")}` : "No students are marked absent in today's recorded class sessions.", count: students.length, generatedAt: new Date().toISOString(), method: "tenant-scoped attendance query", dataCoverage: "Only class sessions already recorded for today are included." });
   }

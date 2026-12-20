@@ -61,14 +61,19 @@ const HodAttendance = () => {
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 16, marginBottom: 32 }}>
-        <Card label="Present Today" value={overview?.presentToday ?? 0} />
-        <Card label="Absent Today" value={overview?.absentToday ?? 0} />
+        <Card label="Attended Today (unique students)" value={overview?.presentToday ?? 0} />
+        <Card label="Absent All Marked Periods" value={overview?.absentToday ?? 0} />
+        <Card label="Late Arrivals" value={overview?.lateToday ?? 0} />
+        <Card label="Partial Attendance" value={overview?.partialToday ?? 0} />
+        <Card label="Excused Days" value={overview?.excusedToday ?? 0} />
         <Card label="Attendance Threshold" value={`${overview?.threshold ?? 75}%`} />
         <Card label="Below Threshold" value={overview?.lowAttendanceStudents?.length ?? 0} />
       </div>
 
+      <h3>Today’s recorded attendance</h3>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Roll No</th><th>Name</th><th>Program / branch</th><th>Year / section</th><th>Daily status</th><th>Attended / held</th></tr></thead><tbody>{(overview?.dailyStudents||[]).map(s=><tr key={s.id}><td>{s.rollNumber}</td><td>{s.user.name}</td><td>{s.branch.programType} · {s.branch.code}</td><td>{s.year} · {s.section}</td><td>{s.status}</td><td>{s.present} / {s.held}</td></tr>)}{!overview?.dailyStudents?.length&&<tr><td colSpan={6}>No attendance marked today.</td></tr>}</tbody></table></div>
       <h3>Students below threshold</h3>
-      <table className="data-table">
+      <div className="table-wrap"><table className="data-table">
         <thead><tr><th>Roll No</th><th>Name</th><th>Branch</th><th>Year</th><th>Sem</th><th>Section</th><th>Attendance</th></tr></thead>
         <tbody>
           {(overview?.lowAttendanceStudents || []).map((row) => (
@@ -86,7 +91,7 @@ const HodAttendance = () => {
             <tr><td colSpan={7} style={{ textAlign: "center", padding: 20 }}>No students below the threshold.</td></tr>
           )}
         </tbody>
-      </table>
+      </table></div>
     </DashboardLayout>
   );
 };

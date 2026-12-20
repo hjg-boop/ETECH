@@ -1,3 +1,4 @@
+const {programWhere}=require("../../utils/programFilter");
 'use strict';
 const asyncHandler = require('express-async-handler');
 const crypto = require('crypto');
@@ -11,7 +12,7 @@ const tenantOf = (req) => {
 };
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const upper = (v) => String(v || '').trim().toUpperCase();
-const validYearSemester = (year, semester) => Number.isInteger(Number(year)) && Number(year) >= 1 && Number(year) <= 5 && Number.isInteger(Number(semester)) && Number(semester) >= 1 && Number(semester) <= 10;
+const validYearSemester = (year, semester) => Number.isInteger(Number(year)) && Number(year) >= 1 && Number(year) <= 5 && Number.isInteger(Number(semester)) && Number(semester) >= 1 && Number(semester) <= 15;
 const legacy = (row) => row ? { ...row, _id: row.id } : row;
 const departmentShape = (row) => legacy(row);
 const branchShape = (row) => row ? { ...legacy(row), department: legacy(row.department) } : row;
@@ -75,7 +76,7 @@ const getBranches = asyncHandler(async (req, res) => {
   const tenantId = tenantOf(req); const where = { tenantId };
   if (req.user?.role === 'hod' && !req.examinationCell) where.departmentId = String(req.user.departmentId || '');
   else if (req.query.department) where.departmentId = String(req.query.department);
-  const rows = await prisma.branch.findMany({ where, include: { department: true }, orderBy: { name: 'asc' } });
+  const rows = await prisma.branch.findMany({ where:programWhere(where,req,""), include: { department: true }, orderBy: { name: 'asc' } });
   res.json({ success: true, message: 'Branches fetched', data: rows.map(branchShape) });
 });
 const getPublicBranches = asyncHandler(async (req, res) => {
@@ -91,8 +92,11 @@ const createBranch = asyncHandler(async (req, res) => {
   if (!dept) throw fail(400, 'Invalid department');
   const totalYears = req.body.totalYears == null ? 4 : Number(req.body.totalYears);
   if (!Number.isInteger(totalYears) || totalYears < 1 || totalYears > 5) throw fail(400, 'totalYears must be between 1 and 5');
+  const programType = ['Diploma', 'BTech', 'MTech', 'MBA', 'Degree', 'Other'].includes(req.body.programType) ? req.body.programType : 'BTech';
+  const termsPerYear = req.body.termsPerYear == null ? 2 : Number(req.body.termsPerYear);
+  if (![1, 2, 3].includes(termsPerYear)) throw fail(400, 'termsPerYear must be 1, 2 or 3');
   try {
-    const row = await prisma.branch.create({ data: { id: newId(), tenantId, name: String(name).trim(), code: upper(code), departmentId: dept.id, totalYears }, include: { department: true } });
+    const row = await prisma.branch.create({ data: { id: newId(), tenantId, name: String(name).trim(), code: upper(code), departmentId: dept.id, totalYears, programType, termsPerYear }, include: { department: true } });
     res.status(201).json({ success: true, message: 'Branch created', data: branchShape(row) });
   } catch (e) { if (e.code === 'P2002') throw fail(409, 'Branch code already exists in this department'); throw e; }
 });
@@ -104,7 +108,18 @@ const updateBranch = asyncHandler(async (req, res) => {
   if (req.body.name !== undefined) data.name = String(req.body.name).trim();
   if (req.body.code !== undefined) data.code = upper(req.body.code);
   if (req.body.totalYears !== undefined) { const n = Number(req.body.totalYears); if (!Number.isInteger(n) || n < 1 || n > 5) throw fail(400, 'totalYears must be between 1 and 5'); data.totalYears = n; }
+  if (req.body.programType !== undefined) { if (!['Diploma', 'BTech', 'MTech', 'MBA', 'Degree', 'Other'].includes(req.body.programType)) throw fail(400, 'Choose a supported program type'); data.programType = req.body.programType; }
+  if (req.body.termsPerYear !== undefined) { const n = Number(req.body.termsPerYear); if (![1, 2, 3].includes(n)) throw fail(400, 'termsPerYear must be 1, 2 or 3'); data.termsPerYear = n; }
   if (req.body.department !== undefined) { await ensureHodDepartment(req, req.body.department); const d = await prisma.department.findFirst({ where: { tenantId, id: String(req.body.department) } }); if (!d) throw fail(400, 'Invalid department'); data.departmentId = d.id; }
+  if(req.body.gradingPolicy !== undefined) {
+    const policy=req.body.gradingPolicy;
+    if(!policy || !['percentage','cgpa'].includes(policy.mode) || !Number.isFinite(policy.passPercent) ||
+       policy.passPercent<0 || policy.passPercent>100 || !Number.isInteger(policy.maxBacklogs) ||
+       policy.maxBacklogs<0 || policy.maxBacklogs>50 || !Array.isArray(policy.bands) || policy.bands.length<2 || policy.bands.length>12 ||
+       policy.bands.some((b,i)=>!Number.isFinite(b.min)||b.min<0||b.min>100||typeof b.grade!=='string'||!/^[A-Za-z0-9+-]{1,8}$/.test(b.grade)||!Number.isFinite(b.points)||b.points<0||b.points>10||(i>0&&b.min>=policy.bands[i-1].min)) ||
+       policy.bands.at(-1).min!==0) throw fail(400,'Invalid grading policy');
+    data.gradingPolicy=policy;
+  }
   try { const updated = await prisma.branch.update({ where: { tenantId_id: { tenantId, id: row.id } }, data, include: { department: true } }); res.json({ success: true, message: 'Branch updated', data: branchShape(updated) }); }
   catch (e) { if (e.code === 'P2002') throw fail(409, 'Branch code already exists in this department'); throw e; }
 });
@@ -123,7 +138,7 @@ const getSections = asyncHandler(async (req, res) => {
   else if (req.query.branch) where.branchId = String(req.query.branch);
   if (req.query.year) where.year = Number(req.query.year);
   if (req.query.semester) where.semester = Number(req.query.semester);
-  const rows = await prisma.section.findMany({ where, include: { branch: { include: { department: true } } }, orderBy: [{ year: 'asc' }, { semester: 'asc' }, { name: 'asc' }] });
+  const rows = await prisma.section.findMany({ where:programWhere(where,req,"branch"), include: { branch: { include: { department: true } } }, orderBy: [{ year: 'asc' }, { semester: 'asc' }, { name: 'asc' }] });
   res.json({ success: true, message: 'Sections fetched', data: rows.map(sectionShape) });
 });
 const createSection = asyncHandler(async (req, res) => {
@@ -131,6 +146,7 @@ const createSection = asyncHandler(async (req, res) => {
   if (!branch || !validYearSemester(year, semester) || !name) throw fail(400, 'branch, valid year, semester and name are required');
   const b = await getBranchOrFail(tenantId, branch); await ensureHodDepartment(req, b.departmentId);
   if (Number(year) > b.totalYears) throw fail(400, 'Year exceeds the branch duration');
+  if (!require('../../utils/programTerms').validTerm(Number(year),Number(semester),b.termsPerYear)) throw fail(400, `This program has ${b.termsPerYear} term(s) per year`);
   try { const row = await prisma.section.create({ data: { id: newId(), tenantId, branchId: b.id, year: Number(year), semester: Number(semester), name }, include: { branch: { include: { department: true } } } }); res.status(201).json({ success: true, message: 'Section created', data: sectionShape(row) }); }
   catch (e) { if (e.code === 'P2002') throw fail(409, 'This section already exists for the selected branch, year and semester'); throw e; }
 });
@@ -149,7 +165,7 @@ const getSubjects = asyncHandler(async (req, res) => {
   if (req.query.year) where.year = Number(req.query.year);
   if (req.query.semester) where.semester = Number(req.query.semester);
   if (req.query.search) where.OR = [{ subjectName: { contains: String(req.query.search), mode: 'insensitive' } }, { subjectCode: { contains: upper(req.query.search), mode: 'insensitive' } }];
-  const rows = await prisma.subject.findMany({ where, include: subjectInclude, orderBy: [{ semester: 'asc' }, { subjectName: 'asc' }] });
+  const rows = await prisma.subject.findMany({ where:programWhere(where,req,"branch"), include: subjectInclude, orderBy: [{ semester: 'asc' }, { subjectName: 'asc' }] });
   res.json({ success: true, message: 'Subjects fetched', data: rows.map(subjectShape) });
 });
 const getSubjectById = asyncHandler(async (req, res) => {
@@ -184,6 +200,7 @@ const createSubject = asyncHandler(async (req, res) => {
   const branch = await getBranchOrFail(tenantId, b.branch);
   if (branch.departmentId !== String(b.department)) throw fail(400, 'Selected branch does not belong to the selected department');
   if (Number(b.year) > branch.totalYears) throw fail(400, 'Year exceeds the branch duration');
+  if (!require('../../utils/programTerms').validTerm(Number(b.year),Number(b.semester),branch.termsPerYear)) throw fail(400, `This program has ${branch.termsPerYear} term(s) per year`);
   const credits = b.credits == null ? 3 : Number(b.credits);
   if (!Number.isInteger(credits) || credits < 0 || credits > 30) throw fail(400, 'Credits must be between 0 and 30');
   let facultyId = null;
@@ -206,6 +223,7 @@ const updateSubject = asyncHandler(async (req, res) => {
   const year = data.year ?? row.year; const semester = data.semester ?? row.semester;
   if (!validYearSemester(year, semester)) throw fail(400, 'Invalid year or semester');
   const branch = await getBranchOrFail(tenantId, branchId); if (year > branch.totalYears) throw fail(400, 'Year exceeds the branch duration');
+  if (!require('../../utils/programTerms').validTerm(Number(year),Number(semester),branch.termsPerYear)) throw fail(400, `This program has ${branch.termsPerYear} term(s) per year`);
   if (b.faculty !== undefined) { if (!b.faculty) data.facultyId = null; else { const f = await prisma.faculty.findFirst({ where: { tenantId, id: String(b.faculty), departmentId } }); if (!f) throw fail(400, 'Invalid faculty for this department'); data.facultyId = f.id; } }
   try { const updated = await prisma.subject.update({ where: { tenantId_id: { tenantId, id: row.id } }, data, include: subjectInclude }); res.json({ success: true, message: 'Subject updated', data: subjectShape(updated) }); }
   catch (e) { if (e.code === 'P2002') throw fail(409, 'Subject code already exists for this branch and semester'); throw e; }
@@ -224,13 +242,14 @@ const getAssignments = asyncHandler(async (req, res) => {
   if (req.user.role === 'hod') where.departmentId = String(req.user.departmentId || '');
   else if (req.query.branch) where.branchId = String(req.query.branch);
   if (req.query.faculty) where.facultyId = String(req.query.faculty);
-  const rows = await prisma.facultyAssignment.findMany({ where, include: assignmentInclude, orderBy: { createdAt: 'desc' } });
+  const rows = await prisma.facultyAssignment.findMany({ where:programWhere(where,req,"branch"), include: assignmentInclude, orderBy: { createdAt: 'desc' } });
   res.json({ success: true, message: 'Assignments fetched', data: rows.map(assignmentShape) });
 });
 const createAssignment = asyncHandler(async (req, res) => {
   const tenantId = tenantOf(req); const b = req.body || {}; const { faculty, branch, subject } = b; const section = upper(b.section);
   if (!faculty || !branch || !subject || !section || !validYearSemester(b.year, b.semester)) throw fail(400, 'faculty, branch, valid year, semester, section and subject are required');
   const branchDoc = await getBranchOrFail(tenantId, branch); await ensureHodDepartment(req, branchDoc.departmentId);
+  if (Number(b.year) > branchDoc.totalYears || !require('../../utils/programTerms').validTerm(Number(b.year),Number(b.semester),branchDoc.termsPerYear)) throw fail(400, `Year/term exceeds this ${branchDoc.programType} program's configured structure`);
   const facultyDoc = await prisma.faculty.findFirst({ where: { tenantId, id: String(faculty) } });
   if (!facultyDoc) throw fail(400, 'Invalid faculty');
   if (facultyDoc.departmentId !== branchDoc.departmentId) throw fail(400, 'This faculty member belongs to a different department than the selected branch');

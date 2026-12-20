@@ -5,7 +5,7 @@ const fail = (res, statusCode, message) => { res.status(statusCode); throw new E
 const parseExam = (res, src) => {
   const semester = Number(src.semester);
   const examType = String(src.examType || "");
-  if (!Number.isInteger(semester) || semester < 1 || semester > 10) fail(res, 400, "Choose a semester (1-10)");
+  if (!Number.isInteger(semester) || semester < 1 || semester > 24) fail(res, 400, "Choose a semester (1-24)");
   if (!EXAM_TYPES.includes(examType)) fail(res, 400, `Exam type must be one of: ${EXAM_TYPES.join(", ")}`);
   return { semester, examType };
 };

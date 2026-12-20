@@ -126,7 +126,7 @@ const AdminNotices = () => {
                   {new Date(n.createdAt).toLocaleDateString()}
                 </p>
               </div>
-              <button className="btn btn-danger btn-sm" onClick={() => setDeleteTarget(n)} style={{ height: 32 }}>
+              <button className="btn btn-danger btn-sm" data-confirmation-handled onClick={() => setDeleteTarget(n)} style={{ height: 32 }}>
                 Delete
               </button>
             </div>

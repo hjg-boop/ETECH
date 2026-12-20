@@ -46,7 +46,7 @@ test("PostgreSQL tenant routing, notices, and online settlement", async (t) => {
     const headers = {};
     if (slug) headers["X-Tenant"] = slug;
     if (host) headers["X-Tenant-Host"] = host;
-    if (user) headers.Authorization = `Bearer ${jwt.sign({ id: user.id, tid: user.tenantId }, process.env.JWT_SECRET)}`;
+    if (user) headers.Authorization = `Bearer ${jwt.sign({ id: user.id, tid: user.tenantId, scope:"college", ver:user.tokenVersion ?? 0 }, process.env.JWT_SECRET)}`;
     if (body) headers["Content-Type"] = "application/json";
     return fetch(base + path, { headers, method, body: JSON.stringify(body) });
   }
@@ -128,7 +128,7 @@ test("PostgreSQL tenant routing, notices, and online settlement", async (t) => {
   assert.equal(updated.paymentRefId, payments[0].id);
   const path = `http://127.0.0.1:${server.address().port}/api/fees/payments/${payments[0].id}/receipt`;
   const receipt = (user, slug) => fetch(path, { headers: {
-    "X-Tenant": slug, Authorization: `Bearer ${jwt.sign({ id: user.id, tid: user.tenantId }, process.env.JWT_SECRET)}`,
+    "X-Tenant": slug, Authorization: `Bearer ${jwt.sign({ id: user.id, tid: user.tenantId, scope:"college", ver:user.tokenVersion ?? 0 }, process.env.JWT_SECRET)}`,
   } });
   const pdf = await receipt(a.learner, a.slug);
   assert.equal(pdf.status, 200);

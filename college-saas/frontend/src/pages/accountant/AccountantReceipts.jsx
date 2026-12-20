@@ -1,3 +1,5 @@
+import { useLanguage, translate } from "../../components/LocalizedText";
+import LocalizedText from "../../components/LocalizedText";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import api, { apiErrorMessage, openReceipt } from "../../services/api";
@@ -6,6 +8,7 @@ import ReceiptCard from "../../components/ReceiptCard";
 
 // Same records as Payment History, laid out as receipts to re-open or print.
 const AccountantReceipts = () => {
+  useLanguage();
   const [payments, setPayments] = useState([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -24,9 +27,9 @@ const AccountantReceipts = () => {
   }, [search]);
 
   return (
-    <DashboardLayout title="Receipts">
-      <div className="page-header"><div><h2>Receipts</h2></div></div>
-      <div className="toolbar"><input placeholder="Search by receipt no, student name or roll number..." value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+    <DashboardLayout title={translate("Receipts")}>
+      <div className="page-header"><div><h2>{<LocalizedText>Receipts</LocalizedText>}</h2></div></div>
+      <div className="toolbar"><input placeholder={translate("Search by receipt no, student name or roll number...")} value={search} onChange={(e) => setSearch(e.target.value)} /></div>
       {loading ? <div className="loading-state"><span className="spinner" /></div> : (
         <div className="receipt-list">
           {payments.map((p) => (
@@ -37,7 +40,7 @@ const AccountantReceipts = () => {
               onOpen={() => openReceipt(p._id).catch((err) => showToast(apiErrorMessage(err), "error"))}
             />
           ))}
-          {payments.length === 0 && <p>No receipts found.</p>}
+          {payments.length === 0 && <p><LocalizedText>No receipts found.</LocalizedText></p>}
         </div>
       )}
     </DashboardLayout>

@@ -14,7 +14,7 @@ export const getTenantRef = () => {
 
   if (ROOT) {
     if (host === ROOT || host === `www.${ROOT}`) return { slug: null, host, isMarketing: true };
-    if (host.endsWith(`.${ROOT}`)) return { slug: host.slice(0, -(ROOT.length + 1)).split(".")[0], host, isMarketing: false };
+    if (host.endsWith(`.${ROOT}`)) return { slug: host.slice(0, -(ROOT.length + 1)), host, isMarketing: false, isCollegeSubdomain:true };
     return { slug: null, host, isMarketing: false }; // custom domain
   }
 

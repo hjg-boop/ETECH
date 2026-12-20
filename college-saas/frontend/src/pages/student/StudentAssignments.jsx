@@ -1,9 +1,13 @@
+import UiText, { useLanguage as useUiLocale, translate as uiTranslate, translateMessage as uiMessage } from "../../components/LocalizedText";
+import { useLanguage, translate } from "../../components/LocalizedText";
+import LocalizedText from "../../components/LocalizedText";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import api, { apiErrorMessage } from "../../services/api";
 import { useToast } from "../../context/ToastContext";
 
 const StudentAssignments = () => {
+  useLanguage();
   const [assignments, setAssignments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [uploadingId, setUploadingId] = useState(null);
@@ -30,13 +34,13 @@ const StudentAssignments = () => {
     } catch (err) { showToast(apiErrorMessage(err), "error"); } finally { setUploadingId(null); }
   };
 
-  if (loading) return <DashboardLayout title="Assignments"><div className="loading-state"><span className="spinner" /></div></DashboardLayout>;
+  if (loading) return <DashboardLayout title={translate("Assignments")}><div className="loading-state"><span className="spinner" /></div></DashboardLayout>;
 
   return (
-    <DashboardLayout title="Assignments">
-      <div className="page-header"><div><h2>Assignments</h2></div></div>
+    <DashboardLayout title={translate("Assignments")}>
+      <div className="page-header"><div><h2><LocalizedText>Assignments</LocalizedText></h2></div></div>
 
-      {assignments.length === 0 ? <p>No assignments posted yet.</p> : (
+      {assignments.length === 0 ? <p><LocalizedText>No assignments posted yet.</LocalizedText></p> : (
         <div style={{ display: "grid", gap: 14 }}>
           {assignments.map((a) => (
             <div key={a._id} className="card" style={{ padding: 16 }}>
@@ -44,20 +48,20 @@ const StudentAssignments = () => {
                 <div>
                   <strong>{a.title}</strong>
                   <div style={{ fontSize: 13, color: "var(--grey-700)" }}>
-                    {a.subject?.subjectCode} {a.dueDate && `· Due ${new Date(a.dueDate).toLocaleDateString()}`}
+                    {a.subject?.subjectCode} {a.dueDate && uiMessage("· Due {0}",[new Date(a.dueDate).toLocaleDateString()])}
                   </div>
                   {a.description && <p style={{ margin: "8px 0 0", fontSize: 13.5 }}>{a.description}</p>}
-                  {a.fileUrl && <a href={a.fileUrl} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13 }}>View attachment</a>}
+                  {a.fileUrl && <a href={a.fileUrl} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13 }}><LocalizedText>View attachment</LocalizedText></a>}
                 </div>
                 <div style={{ textAlign: "right" }}>
                   {a.mySubmission ? (
                     <>
-                      <span className="badge badge-success">{a.mySubmission.status}</span>
-                      {a.mySubmission.grade !== undefined && a.mySubmission.grade !== null && <div style={{ fontSize: 13, marginTop: 6 }}>Grade: {a.mySubmission.grade}</div>}
+                      <span className="badge badge-success">{uiTranslate(a.mySubmission.status)}</span>
+                      {a.mySubmission.grade !== undefined && a.mySubmission.grade !== null && <div style={{ fontSize: 13, marginTop: 6 }}><LocalizedText>Grade:</LocalizedText>{" "}{a.mySubmission.grade}</div>}
                     </>
                   ) : (
                     <label className="btn btn-secondary btn-sm" style={{ cursor: "pointer" }}>
-                      {uploadingId === a._id ? "Uploading..." : "Submit"}
+                      <LocalizedText>{uploadingId === a._id ? uiTranslate("Uploading...") : uiTranslate("Submit")}</LocalizedText>
                       <input type="file" style={{ display: "none" }} onChange={(e) => handleUpload(a._id, e.target.files[0])} />
                     </label>
                   )}

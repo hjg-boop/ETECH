@@ -34,7 +34,7 @@ const createByRole = (role) => asyncHandler(async (req, res) => {
   if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) throw fail(400, "Enter a valid email");
   const row = await prisma.user.create({ data: {
     id: newId(), tenantId: tenantOf(req), name: text(name, "name", true), email: normalizedEmail,
-    password: await bcrypt.hash(password, 10), phone: text(phone, "phone"), role,
+    password: await bcrypt.hash(password, 12), mustChangePassword: true, phone: text(phone, "phone"), role,
     ...(role === "hod" ? { departmentId: text(department, "department", true) } : {}),
   }, select }).catch((error) => mutationError(error, role));
   await record(req, role, `Created ${role} account "${row.name}"`);

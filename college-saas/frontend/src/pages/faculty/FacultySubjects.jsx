@@ -1,9 +1,12 @@
+import { useLanguage, translate } from "../../components/LocalizedText";
+import LocalizedText from "../../components/LocalizedText";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import DataTable from "../../components/DataTable";
 import api, { apiErrorMessage } from "../../services/api";
 
 const FacultySubjects = () => {
+  useLanguage();
   const [subjects, setSubjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -38,11 +41,11 @@ const FacultySubjects = () => {
   }, {})).map((row) => ({ ...row, assignedClasses: row.assignedClasses.length ? row.assignedClasses.sort().map((section) => `Section ${section}`).join(", ") : "All sections" }));
 
   return (
-    <DashboardLayout title="My Subjects">
+    <DashboardLayout title={translate("My Subjects")}>
       <div className="page-header">
         <div>
-          <h2>My subjects</h2>
-          <p>Subjects assigned to you by the admin.</p>
+          <h2><LocalizedText>My subjects</LocalizedText></h2>
+          <p><LocalizedText>Subjects assigned to you by the admin.</LocalizedText></p>
         </div>
       </div>
       <DataTable
@@ -50,7 +53,7 @@ const FacultySubjects = () => {
         rows={uniqueSubjects}
         loading={loading}
         error={error}
-        emptyMessage="No subjects have been assigned to you yet. Contact admin."
+        emptyMessage={translate("No subjects have been assigned to you yet. Contact admin.")}
       />
     </DashboardLayout>
   );

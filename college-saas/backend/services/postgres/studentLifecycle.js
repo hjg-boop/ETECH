@@ -27,7 +27,7 @@ const history = asyncHandler(async (req, res) => {
   verifyAccess(req);
   const student = await prisma.student.findFirst({
     where: { tenantId: tenantOf(req), id: req.params.id },
-    select: { studentStatus: true, year: true, semester: true, section: true, updatedAt: true, branch: { select: { totalYears: true } } },
+    select: { studentStatus: true, year: true, semester: true, section: true, updatedAt: true, branch: { select: { totalYears: true, termsPerYear:true, gradingPolicy:true } } },
   });
   if (!student) throw fail(404, "Student not found");
   const rows = await prisma.auditLog.findMany({
@@ -49,12 +49,16 @@ const change = asyncHandler(async (req, res) => {
 
   const result = await serializable(async (tx) => {
     const where = { tenantId, id: req.params.id };
-    const student = await tx.student.findUnique({ where, include: { branch: { select: { totalYears: true } } } });
+    const student = await tx.student.findUnique({ where, include: { branch: { select: { totalYears: true, termsPerYear:true, gradingPolicy:true } } } });
     if (!student) throw fail(404, "Student not found");
     if (expectedUpdatedAt !== student.updatedAt.toISOString()) throw fail(409, "This student changed. Close and reopen the lifecycle record.");
     if (!from.includes(student.studentStatus)) throw fail(409, "This student’s current status does not allow the selected action");
-    if (action === "graduate" && (student.year !== student.branch.totalYears || student.semester !== student.branch.totalYears * 2)) {
+    if (action === "graduate" && (student.year !== student.branch.totalYears || student.semester !== student.branch.totalYears * student.branch.termsPerYear)) {
       throw fail(409, "Graduation can be recorded from the final semester of the program");
+    }
+    if (["graduate","advance_semester"].includes(action) && student.branch.gradingPolicy) {
+      const progress=await require('./academicProgress').progress(student,tx);
+      if (!progress.eligible) throw fail(409,"Published results do not satisfy the program backlog policy");
     }
     if (to === "active" && student.studentStatus !== "active") {
       const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { plan: true, limitOverrides: true } });
@@ -65,7 +69,7 @@ const change = asyncHandler(async (req, res) => {
     }
     const data = { studentStatus: to };
     if (action === "advance_semester") {
-      if (student.semester !== student.year * 2 - 1 || student.year > student.branch.totalYears) {
+      if (student.semester >= student.year * student.branch.termsPerYear || !require("../../utils/programTerms").validTerm(student.year,student.semester,student.branch.termsPerYear) || student.year > student.branch.totalYears) {
         throw fail(409, "Use year promotion for a move to the next program year");
       }
       data.semester = student.semester + 1;

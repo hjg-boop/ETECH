@@ -1,6 +1,9 @@
 require("dotenv").config({ path: require("path").join(__dirname, "..", ".env") });
 // also support a backend-local .env for convenience
 require("dotenv").config();
+require("./utils/securityConfig").validateSecurityConfig();
+const monitoring=require("./services/monitoring");
+monitoring.initialize();
 
 
 
@@ -59,6 +62,7 @@ const { findPostgresTenant } = require("./services/db/tenantDirectory");
 const { signUploadResponses, serveUploads, serveCloudFile } = require("./middleware/uploadAccess");
 
 const app = express();
+app.use(monitoring.requestId);
 
 // ---- Core middleware ----
 // Behind Render/Vercel/any proxy: without this every client shares the proxy's IP,
@@ -96,13 +100,13 @@ app.use(
   express.json({
     limit: "1mb",
     // The billing webhook signature is computed over the exact bytes received.
-    verify: (req, res, buf) => {if (req.originalUrl.startsWith("/api/billing/webhook") || req.originalUrl.startsWith("/api/online-fees/webhook")) req.rawBody = buf;}
+    verify: (req, res, buf) => {if (req.originalUrl.startsWith("/api/billing/webhook") || req.originalUrl.startsWith("/api/online-fees/webhook") || req.originalUrl.startsWith("/api/canteen-webhooks/")) req.rawBody = buf;}
   })
 );
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 app.use(cookieParser());
 if (process.env.NODE_ENV !== "production") {
-  app.use(morgan("dev"));
+  app.use(morgan((tokens, req, res) => ` ${req.method} ${String(req.path || "").replace(/(\/reset-password\/)[^/]+/gi, "$1[redacted]").replace(/(\/cloud-files\/).*/gi, "$1[redacted]").replace(/(\/uploads\/).*/gi, "$1[redacted]")} ${tokens.status(req, res)}`));
 }
 
 // Serve uploaded files statically (local storage mode)
@@ -110,28 +114,30 @@ app.get("/cloud-files/*", serveCloudFile);
 app.get("/uploads/*", serveUploads); // signed links only (public/ folders excepted) - see middleware/uploadAccess.js
 
 // ---- Health check ----
-app.get("/api/health", (req, res) => {
-  res.json({ success: true, message: "Campus SaaS API is running", data: {} });
-});
-
-// Render uses readiness so a broken database connection or missing schema stops deployment.
-app.get("/api/ready", async (req, res) => {
-  res.set("Cache-Control", "no-store");
+app.get("/api/health", async (req,res) => {
+  res.set("Cache-Control","no-store");
+  const health=require("./services/health");
   try {
-    await require("./services/db/prisma").tenant.findFirst({ select: { id: true } });
-    return res.json({ success: true, message: "PostgreSQL is ready" });
+    const migrations=await health.status(require("./services/db/prisma"));
+    return res.status(migrations.current?200:503).json({success:migrations.current,version:health.version,migrations});
   } catch {
-    return res.status(503).json({ success: false, message: "PostgreSQL is unavailable" });
+    return res.status(503).json({success:false,version:health.version,message:"Database or migrations unavailable"});
   }
 });
+app.get("/api/ready", (req,res)=>res.redirect(307,"/api/health"));
 
 // ---- Tenant resolution: everything under /api below runs inside ONE college's context ----
+const browserSession = require("./middleware/browserSession");
+app.get("/api/session/csrf", browserSession.csrf);
+app.use("/api", browserSession.protectWrites);
 app.use("/api", tenantContext);
+app.use("/api", require("./middleware/criticalAudit"));
 app.use("/api", signUploadResponses); // every upload URL in an API response gets a fresh, tenant-bound signature
 
 // ---- SaaS control plane ----
 app.use("/api/tenants", tenantRoutes);
 app.use("/api/platform", platformRoutes);
+app.use("/api/privacy", require("./routes/privacyRoutes"));
 app.use("/api/demo-requests", require("./routes/demoRequestsRoutes"));
 app.use("/api/billing", billingRoutes);
 
@@ -164,6 +170,8 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/sections", sectionRoutes);
 app.use("/api/faculty-assignments", facultyAssignmentRoutes);
 app.use("/api/fee-heads", feeHeadRoutes);
+app.use("/api/setup", require("./routes/setupRoutes"));
+app.use("/api/erp-import", require("./routes/erpImportRoutes"));
 app.use("/api/settings", settingsRoutes);
 app.use("/api/academic-years", academicYearRoutes);
 app.use("/api/timetable", timetableRoutes);
@@ -178,6 +186,7 @@ app.use("/api/fees", feeRoutes);
 app.use("/api/transport", transportRoutes);
 app.use("/api/hostel", hostelRoutes);
 app.use("/api/hiring", require("./routes/hiringRoutes"));
+app.use("/api/staff-profile", require("./routes/staffProfileRoutes"));
 app.use("/api/employment-exits", require("./routes/employmentExitRoutes"));
 app.use("/api/employment-terms", require("./routes/employmentActionRoutes"));
 app.use("/api/college-governance", require("./routes/governanceRoutes"));
@@ -192,6 +201,8 @@ app.use("/api/advanced-campus", require("./routes/advancedCampusRoutes"));
 app.use("/api/extended-operations", require("./routes/extendedOperationsRoutes"));
 app.use("/api/campus-operations", require("./routes/campusOperationsRoutes"));
 app.use("/api/college-support", require("./routes/collegeSupportRoutes"));
+app.use("/api/canteen-webhooks", require("./routes/canteenWebhooks"));
+app.use("/api/canteen", require("./routes/canteenRoutes"));
 app.use("/api/campus-modules", require("./routes/campusModulesRoutes"));
 app.use("/api/result-reviews", require("./routes/resultReviewRoutes"));
 app.use("/api/library", libraryRoutes);
@@ -220,6 +231,8 @@ async function start() {
 
   const port = process.env.PORT || 5000;
   const server = app.listen(port, () => console.log(`Server running on port ${port}`));
+  require("./services/postgres/canteenNotifications").start(server);
+  require("./services/postgres/attendanceDayScheduler").start(server);
   require("./services/postgres/campusReminders").startCampusReminders(server);
   require("./services/postgres/timetableDrafts").startScheduledTimetables(server);
   return server;

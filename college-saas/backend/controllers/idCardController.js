@@ -15,7 +15,7 @@ const myFaculty = (req) => pg().faculty(tenantId(req), { userId: String(req.user
 
 // Deterministic, non-expiring verification code for an ID card - no separate
 // DB record needed, and it can't be forged without JWT_SECRET.
-const codeFor = (kind, id) => crypto.createHmac("sha256", process.env.JWT_SECRET).update(`${kind}:${id}`).digest("hex").slice(0, 24);
+const {cardCode:codeFor}=require("../utils/cardCode");
 
 const buildStudentCard = async (student) => {
   const college = await collegeIdentity();
@@ -50,16 +50,17 @@ const buildFacultyCard = async (faculty) => {
 };
 
 // @desc  My own ID card data (student or faculty)
+const withQr=async card=>({...card,qrDataUrl:await require("qrcode").toDataURL(card.verifyUrl,{width:180,margin:2})});
 const getMyIdCard = asyncHandler(async (req, res) => {
   if (req.user.role === "student") {
     const student = await myStudent(req);
     if (!student) {res.status(404);throw new Error("Student profile not found");}
-    return res.json({ success: true, message: "ID card fetched", data: await buildStudentCard(student) });
+    return res.json({ success: true, message: "ID card fetched", data: await withQr(await buildStudentCard(student)) });
   }
   if (req.user.role === "faculty") {
     const faculty = await myFaculty(req);
     if (!faculty) {res.status(404);throw new Error("Faculty profile not found");}
-    return res.json({ success: true, message: "ID card fetched", data: await buildFacultyCard(faculty) });
+    return res.json({ success: true, message: "ID card fetched", data: await withQr(await buildFacultyCard(faculty)) });
   }
   res.status(400);
   throw new Error("ID cards are only available for students and faculty");

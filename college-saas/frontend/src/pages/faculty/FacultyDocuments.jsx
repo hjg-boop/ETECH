@@ -1,3 +1,6 @@
+import UiText, { useLanguage as useUiLocale, translate as uiTranslate, translateMessage as uiMessage } from "../../components/LocalizedText";
+import { useLanguage, translate } from "../../components/LocalizedText";
+import LocalizedText from "../../components/LocalizedText";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import Modal from "../../components/Modal";
@@ -10,6 +13,7 @@ const CATEGORIES = ["Notes", "Important Questions", "Previous Papers", "Lab Manu
 const emptyForm = { title: "", description: "", category: "Notes", subject: "" };
 
 const FacultyDocuments = () => {
+  useLanguage();
   const [documents, setDocuments] = useState([]);
   const [subjects, setSubjects] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -93,15 +97,13 @@ const FacultyDocuments = () => {
   };
 
   return (
-    <DashboardLayout title="Upload Materials">
+    <DashboardLayout title={translate("Upload Materials")}>
       <div className="page-header">
         <div>
-          <h2>Notes, papers & assignments</h2>
-          <p>Upload study material for your assigned subjects. You can edit or delete your own uploads.</p>
+          <h2><LocalizedText>Notes, papers &amp; assignments</LocalizedText></h2>
+          <p><LocalizedText>Upload study material for your assigned subjects. You can edit or delete your own uploads.</LocalizedText></p>
         </div>
-        <button className="btn btn-primary" onClick={handleOpenUpload}>
-          + Upload file
-        </button>
+        <button className="btn btn-primary" onClick={handleOpenUpload}>{" "}<LocalizedText>+ Upload file</LocalizedText>{" "}</button>
       </div>
 
       {loading && (
@@ -112,8 +114,8 @@ const FacultyDocuments = () => {
 
       {!loading && documents.length === 0 && (
         <div className="empty-state">
-          <h4>No uploads yet</h4>
-          <p>Use "Upload file" to add your first note or question paper.</p>
+          <h4><LocalizedText>No uploads yet</LocalizedText></h4>
+          <p><LocalizedText>Use "Upload file" to add your first note or question paper.</LocalizedText></p>
         </div>
       )}
 
@@ -121,35 +123,30 @@ const FacultyDocuments = () => {
         {documents.map((doc) => (
           <div key={doc._id} className="card card-pad">
             <span className="badge badge-info" style={{ marginBottom: 10 }}>
-              {doc.category}
+              {uiTranslate(doc.category)}
             </span>
             <h4 style={{ fontSize: 15.5, marginBottom: 6 }}>{doc.title}</h4>
             <p style={{ fontSize: 13, margin: "0 0 4px" }}>{doc.subject?.subjectName}</p>
-            <p style={{ fontSize: 12.5, color: "var(--grey-500)", margin: "0 0 12px" }}>
-              Semester {doc.semester} &middot; {new Date(doc.createdAt).toLocaleDateString()} &middot; by{" "}
+            <p style={{ fontSize: 12.5, color: "var(--grey-500)", margin: "0 0 12px" }}>{" "}<LocalizedText>Semester</LocalizedText>{" "}{doc.semester} &middot; {new Date(doc.createdAt).toLocaleDateString()}{" "}<LocalizedText>· by</LocalizedText>{" "}
               {doc.uploadedBy?.name}
             </p>
             <div style={{ display: "flex", gap: 8 }}>
-              <a href={doc.fileUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">
-                View
-              </a>
-              <button className="btn btn-danger btn-sm" onClick={() => setDeleteTarget(doc)}>
-                Delete
-              </button>
+              <a href={doc.fileUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">{" "}<LocalizedText>View</LocalizedText>{" "}</a>
+              <button className="btn btn-danger btn-sm" data-confirmation-handled onClick={() => setDeleteTarget(doc)}>{" "}<LocalizedText>Delete</LocalizedText>{" "}</button>
             </div>
           </div>
         ))}
       </div>
 
       {showUpload && (
-        <Modal title="Upload material" onClose={() => setShowUpload(false)}>
+        <Modal title={translate("Upload material")} onClose={() => setShowUpload(false)}>
           <form onSubmit={handleUpload}>
             <div className="field">
-              <label>Title</label>
+              <label><LocalizedText>Title</LocalizedText></label>
               <input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
             </div>
             <div className="field">
-              <label>Description</label>
+              <label><LocalizedText>Description</LocalizedText></label>
               <textarea
                 rows={3}
                 value={form.description}
@@ -158,7 +155,7 @@ const FacultyDocuments = () => {
             </div>
             <div className="form-grid">
               <div className="field">
-                <label>Category</label>
+                <label><LocalizedText>Category</LocalizedText></label>
                 <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
                   {CATEGORIES.map((c) => (
                     <option key={c} value={c}>
@@ -168,19 +165,19 @@ const FacultyDocuments = () => {
                 </select>
               </div>
               <div className="field">
-                <label>Subject</label>
+                <label>{<LocalizedText>Subject</LocalizedText>}</label>
                 <select required value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })}>
-                  <option value="">Select subject</option>
+                  <option value=""><LocalizedText>Select subject</LocalizedText></option>
                   {subjects.map((s) => (
                     <option key={s.classKey || s._id} value={s.classKey || s._id}>
-                      {s.subjectCode} — {s.subjectName} · Year {s.classYear || s.year}, Sem {s.classSemester || s.semester}{s.classSection ? `, Section ${s.classSection}` : ""}
+                      {s.subjectCode} — {s.subjectName}{" "}<LocalizedText>· Year</LocalizedText>{" "}{s.classYear || s.year}<LocalizedText>, Sem</LocalizedText>{" "}{s.classSemester || s.semester}{s.classSection ? uiMessage(", Section {0}",[s.classSection]) : ""}
                     </option>
                   ))}
                 </select>
               </div>
             </div>
             <div className="field">
-              <label>File (PDF, DOC, DOCX, PPT, PPTX — max 25MB)</label>
+              <label><LocalizedText>File (PDF, DOC, DOCX, PPT, PPTX — max 25MB)</LocalizedText></label>
               <input
                 type="file"
                 required
@@ -189,11 +186,9 @@ const FacultyDocuments = () => {
               />
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 12 }}>
-              <button type="button" className="btn btn-ghost" onClick={() => setShowUpload(false)}>
-                Cancel
-              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => setShowUpload(false)}>{" "}<LocalizedText>Cancel</LocalizedText>{" "}</button>
               <button type="submit" className="btn btn-primary" disabled={submitting}>
-                {submitting ? "Uploading..." : "Upload"}
+                <LocalizedText>{submitting ? uiTranslate("Uploading...") : uiTranslate("Upload")}</LocalizedText>
               </button>
             </div>
           </form>
@@ -202,7 +197,7 @@ const FacultyDocuments = () => {
 
       {deleteTarget && (
         <ConfirmDialog
-          message={`Delete "${deleteTarget.title}"? This cannot be undone.`}
+          message={uiMessage("Delete \"{0}\"? This cannot be undone.",[deleteTarget.title])}
           onConfirm={handleDelete}
           onCancel={() => setDeleteTarget(null)}
         />

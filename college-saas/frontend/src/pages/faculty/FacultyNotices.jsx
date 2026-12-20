@@ -1,3 +1,6 @@
+import UiText, { useLanguage as useUiLocale, translate as uiTranslate, translateMessage as uiMessage } from "../../components/LocalizedText";
+import { useLanguage, translate } from "../../components/LocalizedText";
+import LocalizedText from "../../components/LocalizedText";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import Modal from "../../components/Modal";
@@ -18,6 +21,7 @@ const emptyForm = {
 };
 
 const FacultyNotices = () => {
+  useLanguage();
   const [notices, setNotices] = useState([]);
   const [branches, setBranches] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -84,15 +88,13 @@ const FacultyNotices = () => {
   };
 
   return (
-    <DashboardLayout title="Post Notices">
+    <DashboardLayout title={translate("Post Notices")}>
       <div className="page-header">
         <div>
-          <h2>Notices</h2>
-          <p>Post announcements for the college, a branch, year, or semester.</p>
+          <h2>{<LocalizedText>Notices</LocalizedText>}</h2>
+          <p><LocalizedText>Post announcements for the college, a branch, year, or semester.</LocalizedText></p>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowForm(true)}>
-          + New notice
-        </button>
+        <button className="btn btn-primary" onClick={() => setShowForm(true)}>{" "}<LocalizedText>+ New notice</LocalizedText>{" "}</button>
       </div>
 
       {loading && (
@@ -102,8 +104,8 @@ const FacultyNotices = () => {
       )}
       {!loading && notices.length === 0 && (
         <div className="empty-state">
-          <h4>No notices posted</h4>
-          <p>Use "New notice" to announce something to your students.</p>
+          <h4><LocalizedText>No notices posted</LocalizedText></h4>
+          <p><LocalizedText>Use "New notice" to announce something to your students.</LocalizedText></p>
         </div>
       )}
 
@@ -116,23 +118,21 @@ const FacultyNotices = () => {
                 <p style={{ fontSize: 14, margin: "0 0 8px" }}>{n.description}</p>
                 <span className="badge badge-info">{n.targetScope}</span>
               </div>
-              <button className="btn btn-danger btn-sm" onClick={() => setDeleteTarget(n)} style={{ height: 32 }}>
-                Delete
-              </button>
+              <button className="btn btn-danger btn-sm" data-confirmation-handled onClick={() => setDeleteTarget(n)} style={{ height: 32 }}>{" "}<LocalizedText>Delete</LocalizedText>{" "}</button>
             </div>
           </div>
         ))}
       </div>
 
       {showForm && (
-        <Modal title="Post a notice" onClose={() => setShowForm(false)}>
+        <Modal title={translate("Post a notice")} onClose={() => setShowForm(false)}>
           <form onSubmit={handleSubmit}>
             <div className="field">
-              <label>Title</label>
+              <label><LocalizedText>Title</LocalizedText></label>
               <input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
             </div>
             <div className="field">
-              <label>Description</label>
+              <label><LocalizedText>Description</LocalizedText></label>
               <textarea
                 required
                 rows={3}
@@ -142,20 +142,20 @@ const FacultyNotices = () => {
             </div>
             <div className="form-grid">
               <div className="field">
-                <label>Audience</label>
+                <label><LocalizedText>Audience</LocalizedText></label>
                 <select value={form.targetScope} onChange={(e) => setForm({ ...form, targetScope: e.target.value })}>
-                  <option value="college">Entire college</option>
-                  <option value="branch">Specific branch</option>
-                  <option value="year">Branch + year</option>
-                  <option value="semester">Branch + year + semester</option>
+                  <option value="college"><LocalizedText>Entire college</LocalizedText></option>
+                  <option value="branch"><LocalizedText>Specific branch</LocalizedText></option>
+                  <option value="year"><LocalizedText>Branch + year</LocalizedText></option>
+                  <option value="semester"><LocalizedText>Branch + year + semester</LocalizedText></option>
                 </select>
               </div>
               <div className="field">
-                <label>Priority</label>
+                <label><LocalizedText>Priority</LocalizedText></label>
                 <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
-                  <option value="low">Low</option>
-                  <option value="normal">Normal</option>
-                  <option value="high">High</option>
+                  <option value="low"><LocalizedText>Low</LocalizedText></option>
+                  <option value="normal"><LocalizedText>Normal</LocalizedText></option>
+                  <option value="high"><LocalizedText>High</LocalizedText></option>
                 </select>
               </div>
             </div>
@@ -163,9 +163,9 @@ const FacultyNotices = () => {
             {form.targetScope !== "college" && (
               <div className="form-grid">
                 <div className="field">
-                  <label>Branch</label>
+                  <label><LocalizedText>Branch</LocalizedText></label>
                   <select required value={form.branch} onChange={(e) => setForm({ ...form, branch: e.target.value })}>
-                    <option value="">Select branch</option>
+                    <option value=""><LocalizedText>Select branch</LocalizedText></option>
                     {branches.map((b) => (
                       <option key={b._id} value={b._id}>
                         {b.code}
@@ -175,7 +175,7 @@ const FacultyNotices = () => {
                 </div>
                 {(form.targetScope === "year" || form.targetScope === "semester") && (
                   <div className="field">
-                    <label>Year</label>
+                    <label>{<LocalizedText>Year</LocalizedText>}</label>
                     <input
                       type="number"
                       min="1"
@@ -188,7 +188,7 @@ const FacultyNotices = () => {
                 )}
                 {form.targetScope === "semester" && (
                   <div className="field">
-                    <label>Semester</label>
+                    <label>{<LocalizedText>Semester</LocalizedText>}</label>
                     <input
                       type="number"
                       min="1"
@@ -203,16 +203,14 @@ const FacultyNotices = () => {
             )}
 
             <div className="field" style={{ maxWidth: 220 }}>
-              <label>Expiry date (optional)</label>
+              <label><LocalizedText>Expiry date (optional)</LocalizedText></label>
               <input type="date" value={form.expiryDate} onChange={(e) => setForm({ ...form, expiryDate: e.target.value })} />
             </div>
 
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 12 }}>
-              <button type="button" className="btn btn-ghost" onClick={() => setShowForm(false)}>
-                Cancel
-              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => setShowForm(false)}>{" "}<LocalizedText>Cancel</LocalizedText>{" "}</button>
               <button type="submit" className="btn btn-primary" disabled={submitting}>
-                {submitting ? "Posting..." : "Post notice"}
+                {submitting ? uiTranslate("Posting...") : uiTranslate("Post notice")}
               </button>
             </div>
           </form>
@@ -221,7 +219,7 @@ const FacultyNotices = () => {
 
       {deleteTarget && (
         <ConfirmDialog
-          message={`Delete "${deleteTarget.title}"?`}
+          message={uiMessage("Delete \"{0}\"?",[deleteTarget.title])}
           onConfirm={handleDelete}
           onCancel={() => setDeleteTarget(null)}
         />

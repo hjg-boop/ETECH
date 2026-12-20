@@ -43,6 +43,10 @@ router.post("/whatsapp/inbound", asyncHandler(async (req, res) => {
   res.type("text/xml").send("<Response></Response>");
 }));
 
+// Public Twilio delivery callback. The handler validates Twilio's signature
+// before it updates a tenant-scoped message record.
+router.post("/provider-status/twilio", require("../controllers/postgres/platformMessagingController").applyTwilioStatus);
+
 router.use(protect);
 router.use((req, res, next) => req.method === "GET" ? next() : requireVerifiedEmail(req, res, next));
 router.post("/fee-reminders", authorize("admin", "accountant"), createLimiter({ windowMs: 60 * 60 * 1000, max: process.env.NODE_ENV === "test" ? 1000 : 6, keyFn: (r) => String(r.tenant?._id), message: "Too many reminder runs. Try again later." }), c.feeReminders);

@@ -34,8 +34,7 @@ function amount(value) {
 }
 
 const payrollKind = (req) => req.query.employee === "staff" ? { staffUserId: { not: null } } : { facultyId: { not: null } };
-const ownPayroll = (req) => req.user.role === "staff"
-  ? { staffUserId: req.user.id } : { faculty: { userId: req.user.id } };
+const ownPayroll = (req) => ({ OR: [{ staffUserId: req.user.id }, { faculty: { userId: req.user.id } }] });
 
 function record(tx, req, row, action, entityType = "FacultyPayslip") {
   return tx.auditLog.create({ data: {
@@ -303,7 +302,7 @@ router.post("/:id/payment", authorize("admin"), asyncHandler(async (req, res) =>
   reply(res, "Payment recorded", row);
 }));
 
-router.get("/mine", authorize("faculty", "staff"), asyncHandler(async (req, res) => {
+router.get("/mine", authorize("faculty", "staff", "hod", "accountant"), asyncHandler(async (req, res) => {
   const rows = await prisma.facultyPayslip.findMany({
     where: { tenantId: tenantOf(req), ...ownPayroll(req), publishedAt: { not: null } },
     omit: { preparedById: true, reviewStatus: true, reviewRequestId: true, reviewNote: true },
@@ -311,14 +310,14 @@ router.get("/mine", authorize("faculty", "staff"), asyncHandler(async (req, res)
   });
   const personal = rows.map(({ calculation, ...row }) => ({
     ...row, calculation: calculation && {
-      ...calculation, statutory: calculation.statutory.map(({ label, amount }) => ({ label, amount })),
+      ...calculation, statutory: (calculation.statutory || []).map(({ label, amount }) => ({ label, amount })),
       ...(calculation.overtime && { overtime: { minutes: calculation.overtime.minutes, amount: calculation.overtime.amount, hourlyAmount: calculation.overtime.hourlyAmount } }),
     },
   }));
   reply(res, "My payslips", personal);
 }));
 
-router.get("/:id/pdf", authorize("admin", "faculty", "staff"), asyncHandler(async (req, res) => {
+router.get("/:id/pdf", authorize("admin", "faculty", "staff", "hod", "accountant"), asyncHandler(async (req, res) => {
   const where = { id: req.params.id, tenantId: tenantOf(req), publishedAt: { not: null } };
   if (req.user.role !== "admin") Object.assign(where, ownPayroll(req));
   const row = await prisma.facultyPayslip.findFirst({ where });
