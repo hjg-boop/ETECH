@@ -1,3 +1,5 @@
+import { useLanguage, translate } from "../../components/LocalizedText";
+import LocalizedText from "../../components/LocalizedText";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import api, { apiErrorMessage, openReceipt } from "../../services/api";
@@ -5,6 +7,7 @@ import { useToast } from "../../context/ToastContext";
 import ReceiptCard from "../../components/ReceiptCard";
 
 const StudentReceipts = () => {
+  useLanguage();
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
   const { showToast } = useToast();
@@ -14,12 +17,12 @@ const StudentReceipts = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (loading) return <DashboardLayout title="Receipts"><div className="loading-state"><span className="spinner" /></div></DashboardLayout>;
+  if (loading) return <DashboardLayout title={translate("Receipts")}><div className="loading-state"><span className="spinner" /></div></DashboardLayout>;
 
   return (
-    <DashboardLayout title="Receipts">
-      <div className="page-header"><div><h2>My Receipts</h2></div></div>
-      {payments.length === 0 ? <p>No payments recorded yet.</p> : (
+    <DashboardLayout title={translate("Receipts")}>
+      <div className="page-header"><div><h2><LocalizedText>My Receipts</LocalizedText></h2></div></div>
+      {payments.length === 0 ? <p><LocalizedText>No payments recorded yet.</LocalizedText></p> : (
         <div className="receipt-list">
           {payments.map((p) => (
             <ReceiptCard

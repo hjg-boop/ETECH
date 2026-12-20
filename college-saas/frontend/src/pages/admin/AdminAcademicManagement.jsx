@@ -1,3 +1,4 @@
+import TableActions from "../../components/TableActions";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import ConfirmDialog from "../../components/ConfirmDialog";
@@ -10,7 +11,9 @@ const AdminAcademicManagement = () => {
   const [yearForm, setYearForm] = useState({ label: "", startDate: "", endDate: "" });
   const [heads, setHeads] = useState([]);
   const [branches, setBranches] = useState([]);
-  const [headForm, setHeadForm] = useState({ name: "", category: "college", academicYear: "", defaultAmount: "", cohortAdmissionYear: "", cohortDurationYears: "4", branchId: "" });
+  const [headForm, setHeadForm] = useState({ name: "", category: "college", academicYear: "", defaultAmount: "", lateFinePerDay: "0", fineCap: "0", graceDays: "0", cohortAdmissionYear: "", cohortDurationYears: "4", branchId: "" });
+  const [impact, setImpact] = useState(null);
+  const [applyExisting, setApplyExisting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null); // { type: "year"|"head", id }
   const { showToast } = useToast();
 
@@ -46,13 +49,19 @@ const AdminAcademicManagement = () => {
   const addHead = async (e) => {
     e.preventDefault();
     try {
-      const payload = { ...headForm };
+      const payload = { ...headForm, applyToExisting: applyExisting, confirmImpact:applyExisting, impactFingerprint:impact?.fingerprint };
       if (!payload.cohortAdmissionYear) payload.cohortDurationYears = "";
-      await api.post("/fee-heads", payload);
-      showToast("Fee rule saved. Student fee records will create or update accounts when opened.", "success");
+      const res = await api.post("/fee-heads", payload);
+      showToast(res.data.message || "Fee rule saved", "success");
       setHeadForm((form) => ({ ...form, name: "", defaultAmount: "" }));
+      setImpact(null); setApplyExisting(false);
       load();
     } catch (err) { showToast(apiErrorMessage(err), "error"); }
+  };
+
+  const previewImpact = async () => {
+    try { const res = await api.post("/fee-heads/impact-preview", headForm); setImpact(res.data.data); setApplyExisting(false); }
+    catch (err) { showToast(apiErrorMessage(err), "error"); }
   };
 
   const confirmDelete = async () => {
@@ -77,21 +86,21 @@ const AdminAcademicManagement = () => {
           <input type="date" value={yearForm.endDate} onChange={(e) => setYearForm({ ...yearForm, endDate: e.target.value })} />
           <button type="submit" className="btn btn-primary btn-sm">Add</button>
         </form>
-        <table className="data-table">
+        <div className="table-wrap"><table className="data-table">
           <thead><tr><th>Year</th><th>Current</th><th></th></tr></thead>
           <tbody>
             {years.map((y) => (
               <tr key={y._id}>
                 <td>{y.label}</td>
                 <td>{y.isCurrent ? <span className="badge badge-success">Current</span> : "-"}</td>
-                <td style={{ display: "flex", gap: 8 }}>
+                <td style={{ display: "flex", gap: 8 }}><TableActions>
                   {!y.isCurrent && <button className="btn btn-secondary btn-sm" onClick={() => setCurrent(y._id)}>Set current</button>}
-                  <button className="btn btn-danger btn-sm" onClick={() => setDeleteTarget({ type: "year", id: y._id })}>Delete</button>
-                </td>
+                  <button className="btn btn-danger btn-sm" data-confirmation-handled onClick={() => setDeleteTarget({ type: "year", id: y._id })}>Delete</button>
+                </TableActions></td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </div>
 
       <div className="card" style={{ padding: 20 }}>
@@ -110,6 +119,9 @@ const AdminAcademicManagement = () => {
             {years.map((y) => <option key={y._id} value={y.label}>{y.label}</option>)}
           </select></label>
           <label className="field"><span>Default amount (₹)</span><input required type="number" min="0" step="0.01" placeholder="Amount" value={headForm.defaultAmount} onChange={(e) => setHeadForm({ ...headForm, defaultAmount: e.target.value })} /></label>
+          <label className="field"><span>Late fine per day (₹)</span><input type="number" min="0" max="1000" step="0.01" value={headForm.lateFinePerDay} onChange={(e) => setHeadForm({ ...headForm, lateFinePerDay: e.target.value })} /></label>
+          <label className="field"><span>Maximum fine (₹)</span><input type="number" min="0" max="100000" step="0.01" value={headForm.fineCap} onChange={(e) => setHeadForm({ ...headForm, fineCap: e.target.value })} /></label>
+          <label className="field"><span>Grace days</span><input type="number" min="0" max="90" value={headForm.graceDays} onChange={(e) => setHeadForm({ ...headForm, graceDays: e.target.value })} /></label>
           <label className="fee-cohort-toggle"><input type="checkbox" checked={Boolean(headForm.cohortAdmissionYear)} onChange={(e) => setHeadForm({ ...headForm, cohortAdmissionYear: e.target.checked ? String(new Date().getFullYear()) : "", branchId: e.target.checked ? headForm.branchId : "" })} /><span>Apply to students by admission cohort for the full program duration</span></label>
           {Boolean(headForm.cohortAdmissionYear) && <>
             <label className="field"><span>Admission cohort start year</span><input required type="number" min="2000" max="2100" placeholder="2024" value={headForm.cohortAdmissionYear} onChange={(e) => setHeadForm({ ...headForm, cohortAdmissionYear: e.target.value })} /></label>
@@ -118,19 +130,26 @@ const AdminAcademicManagement = () => {
               <option value="">All branches</option>{branches.map((branch) => <option key={branch._id} value={branch._id}>{branch.code} · {branch.name} ({branch.totalYears} years)</option>)}
             </select></label>
           </>}
+          <button type="button" className="btn btn-secondary" onClick={previewImpact} disabled={!headForm.academicYear || !headForm.defaultAmount}>Preview impact</button>
           <button type="submit" className="btn btn-primary fee-head-submit" aria-label="Add fee head" title="Add fee head">+</button>
         </form>
-        <table className="data-table">
-          <thead><tr><th>Name</th><th>Type</th><th>Applies to</th><th>Default Amount</th><th></th></tr></thead>
+        {impact && <div className="card" style={{ margin: "14px 0", padding: 14, borderLeft: "4px solid #2563eb" }}>
+          <strong>Fee impact preview</strong>
+          <p style={{ marginBottom: 8 }}>This fee would apply to <strong>{impact.eligibleStudents}</strong> active students; estimated total: <strong>₹{Number(impact.estimatedTotal).toLocaleString("en-IN")}</strong>.</p>
+          <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={applyExisting} onChange={(e) => setApplyExisting(e.target.checked)} /> Apply this fee to existing accounts now</label>
+          
+        </div>}
+        <div className="table-wrap"><table className="data-table">
+          <thead><tr><th>Name</th><th>Type</th><th>Applies to</th><th>Default Amount</th><th>Late fine policy</th><th></th></tr></thead>
           <tbody>
             {heads.map((h) => (
               <tr key={h._id}>
-                <td>{h.name}</td><td>{h.category}</td><td>{h.cohortAdmissionYear ? `${h.cohortAdmissionYear}-${String(h.cohortAdmissionYear + 1).slice(-2)} intake · ${h.cohortDurationYears} years${h.branch ? ` · ${h.branch.code}` : " · all branches"}` : h.academicYear}</td><td>₹{h.defaultAmount}</td>
-                <td><button className="btn btn-danger btn-sm" onClick={() => setDeleteTarget({ type: "head", id: h._id })}>Delete</button></td>
+                <td>{h.name}</td><td>{h.category}</td><td>{h.cohortAdmissionYear ? `${h.cohortAdmissionYear}-${String(h.cohortAdmissionYear + 1).slice(-2)} intake · ${h.cohortDurationYears} years${h.branch ? ` · ${h.branch.code}` : " · all branches"}` : h.academicYear}</td><td>₹{h.defaultAmount}</td><td>₹{h.lateFinePerDay || 0}/day · max ₹{h.fineCap || 0} · {h.graceDays || 0} grace days</td>
+                <td><TableActions><button className="btn btn-danger btn-sm" data-confirmation-handled onClick={() => setDeleteTarget({ type: "head", id: h._id })}>Delete</button></TableActions></td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </div>
 
       {deleteTarget && <ConfirmDialog message="Delete this item?" onConfirm={confirmDelete} onCancel={() => setDeleteTarget(null)} />}

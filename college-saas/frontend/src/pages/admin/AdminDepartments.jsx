@@ -1,3 +1,4 @@
+import ProgramPolicy from "../../components/ProgramPolicy";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import DataTable from "../../components/DataTable";
@@ -81,12 +82,12 @@ const AdminDepartments = () => {
   // ---- Branch handlers ----
   const openCreateBranch = () => {
     setEditingBranch(null);
-    setBranchForm({ name: "", code: "", department: "", totalYears: 4 });
+    setBranchForm({ name: "", code: "", department: "", totalYears: 4, programType: "BTech", termsPerYear: 2 });
     setShowBranchForm(true);
   };
   const openEditBranch = (b) => {
     setEditingBranch(b);
-    setBranchForm({ name: b.name, code: b.code, department: b.department?._id || "", totalYears: b.totalYears });
+    setBranchForm({ name: b.name, code: b.code, department: b.department?._id || "", totalYears: b.totalYears, programType: b.programType || "BTech", termsPerYear: b.termsPerYear || 2 });
     setShowBranchForm(true);
   };
   const submitBranch = async (e) => {
@@ -128,7 +129,7 @@ const AdminDepartments = () => {
           <button className="btn btn-secondary btn-sm" onClick={() => openEditDept(row)}>
             Edit
           </button>
-          <button className="btn btn-danger btn-sm" onClick={() => setDeleteDeptTarget(row)}>
+          <button className="btn btn-danger btn-sm" data-confirmation-handled onClick={() => setDeleteDeptTarget(row)}>
             Delete
           </button>
         </div>
@@ -149,7 +150,7 @@ const AdminDepartments = () => {
           <button className="btn btn-secondary btn-sm" onClick={() => openEditBranch(row)}>
             Edit
           </button>
-          <button className="btn btn-danger btn-sm" onClick={() => setDeleteBranchTarget(row)}>
+          <button className="btn btn-danger btn-sm" data-confirmation-handled onClick={() => setDeleteBranchTarget(row)}>
             Delete
           </button>
         </div>
@@ -239,6 +240,18 @@ const AdminDepartments = () => {
               </select>
             </div>
             <div className="field">
+              <label>Program type</label>
+              <select value={branchForm.programType} onChange={(e) => setBranchForm({ ...branchForm, programType: e.target.value })}>
+                <option>Diploma</option><option>BTech</option><option>MTech</option><option>MBA</option><option>Degree</option><option>Other</option>
+              </select>
+            </div>
+            <div className="field">
+              <label>Terms per year</label>
+              <select value={branchForm.termsPerYear} onChange={(e) => setBranchForm({ ...branchForm, termsPerYear: Number(e.target.value) })}>
+                <option value={1}>1 · Annual</option><option value={2}>2 · Semester</option><option value={3}>3 · Trimester</option>
+              </select>
+            </div>
+            <div className="field">
               <label>Total years</label>
               <input
                 type="number"
@@ -274,6 +287,7 @@ const AdminDepartments = () => {
           onCancel={() => setDeleteBranchTarget(null)}
         />
       )}
+      <ProgramPolicy branches={branches}/>
     </DashboardLayout>
   );
 };

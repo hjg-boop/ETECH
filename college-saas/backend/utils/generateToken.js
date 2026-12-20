@@ -1,12 +1,9 @@
-const jwt = require("jsonwebtoken");
-
-// `tid` binds the token to ONE tenant. The tenant middleware trusts this signed claim (never a client-supplied
-// header) for every authenticated request. `imp` (support mode) carries the platform admin's email.
-const generateToken = (id, role, tenantId, extra = {}) => {
-  if (!tenantId) throw new Error("generateToken requires a tenantId");
-  const claims = { id, role, tid: String(tenantId) };
+const jwt = require('jsonwebtoken');
+module.exports = function generateToken(id, role, tenantId, extra = {}) {
+  if (!tenantId) throw new Error('tenantId required');
+  if (!Number.isInteger(extra.version)) throw new Error('Session version required');
+  const claims = { id, role, tid: String(tenantId), scope: 'college', ver: extra.version,
+    started: extra.started || Math.floor(Date.now() / 1000) };
   if (extra.imp) claims.imp = String(extra.imp);
-  return jwt.sign(claims, process.env.JWT_SECRET, { expiresIn: extra.expiresIn || process.env.JWT_EXPIRES_IN || "7d" });
+  return jwt.sign(claims, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: extra.expiresIn || Math.max(1, Math.min(43200, claims.started + 86400 - Math.floor(Date.now()/1000))) });
 };
-
-module.exports = generateToken;

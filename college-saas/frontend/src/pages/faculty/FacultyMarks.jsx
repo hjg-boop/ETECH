@@ -1,9 +1,14 @@
+import UiText, { useLanguage as useUiLocale, translate as uiTranslate, translateMessage as uiMessage } from "../../components/LocalizedText";
+import TableActions from "../../components/TableActions";
+import { useLanguage, translate } from "../../components/LocalizedText";
+import LocalizedText from "../../components/LocalizedText";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import api, { apiErrorMessage } from "../../services/api";
 import { useToast } from "../../context/ToastContext";
 
 const FacultyMarks = () => {
+  useLanguage();
   const [subjects, setSubjects] = useState([]);
   const [subject, setSubject] = useState("");
   const [rows, setRows] = useState([]);
@@ -65,14 +70,14 @@ const FacultyMarks = () => {
   };
 
   return (
-    <DashboardLayout title="Marks">
-      <div className="page-header"><div><h2>Enter Marks</h2><p>Internal, assignment, lab and exam marks per subject.</p></div></div>
+    <DashboardLayout title={translate("Marks")}>
+      <div className="page-header"><div><h2><LocalizedText>Enter Marks</LocalizedText></h2><p><LocalizedText>Internal, assignment, lab and exam marks per subject.</LocalizedText></p></div></div>
 
       <div className="field" style={{ maxWidth: 360, marginBottom: 20 }}>
-        <label>Subject</label>
+        <label>{<LocalizedText>Subject</LocalizedText>}</label>
         <select value={subject} onChange={(e) => { setSubject(e.target.value); loadSheet(e.target.value); }}>
-          <option value="">Select subject...</option>
-          {subjects.map((s) => <option key={s.classKey || s._id} value={s.classKey || s._id}>{s.subjectCode} - {s.subjectName} · {s.branch?.code || "Branch"} Year {s.classYear || s.year} Sem {s.classSemester || s.semester}{s.classSection ? ` Section ${s.classSection}` : " All sections"}</option>)}
+          <option value=""><LocalizedText>Select subject...</LocalizedText></option>
+          {subjects.map((s) => <option key={s.classKey || s._id} value={s.classKey || s._id}>{s.subjectCode} - {s.subjectName} · {s.branch?.code || uiTranslate("Branch")}{" "}<LocalizedText>Year</LocalizedText>{" "}{s.classYear || s.year}{" "}<LocalizedText>Sem</LocalizedText>{" "}{s.classSemester || s.semester}{s.classSection ? " "+uiMessage("Section {0}",[s.classSection]) : uiTranslate(" All sections")}</option>)}
         </select>
       </div>
 
@@ -81,7 +86,7 @@ const FacultyMarks = () => {
       ) : rows.length > 0 ? (
         <div className="table-wrap">
           <table className="data-table">
-            <thead><tr><th>Roll No</th><th>Name</th><th>Internal</th><th>Assignment</th><th>Lab</th><th>Exam</th><th>Total</th><th>Grade</th><th></th></tr></thead>
+            <thead><tr><th><LocalizedText>Roll No</LocalizedText></th><th>{<LocalizedText>Name</LocalizedText>}</th><th><LocalizedText>Internal</LocalizedText></th><th><LocalizedText>Assignment</LocalizedText></th><th><LocalizedText>Lab</LocalizedText></th><th><LocalizedText>Exam</LocalizedText></th><th><LocalizedText>Total</LocalizedText></th><th><LocalizedText>Grade</LocalizedText></th><th></th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.student._id}>
@@ -94,23 +99,23 @@ const FacultyMarks = () => {
                   ))}
                   <td>{r.total}</td>
                   <td>{r.grade}</td>
-                  <td>
+                  <td><TableActions>
                     <button
                       className={`btn btn-secondary btn-sm${savingId === r.student._id ? " is-loading" : ""}`}
                       onClick={() => saveRow(r)}
                       disabled={savingId === r.student._id}
                       aria-busy={savingId === r.student._id}
                     >
-                      {savingId === r.student._id ? "Saving..." : "Save"}
+                      {savingId === r.student._id ? uiTranslate("Saving...") : uiTranslate("Save")}
                     </button>
-                  </td>
+                  </TableActions></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       ) : subject ? (
-        <p>No students found for this subject and assigned class section.</p>
+        <p><LocalizedText>No students found for this subject and assigned class section.</LocalizedText></p>
       ) : null}
     </DashboardLayout>
   );

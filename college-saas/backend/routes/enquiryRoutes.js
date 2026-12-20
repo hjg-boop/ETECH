@@ -24,6 +24,7 @@ router.use(require("../middleware/postgresAuthMiddleware").protectPostgres, mana
 router.get("/", listEnquiries);
 router.get("/export", exportEnquiries);
 router.get("/merit-list", listMerit);
+router.post("/:id/enroll", require("../middleware/authMiddleware").authorize("admin"), require("../controllers/enquiryController").enrollApplication);
 router.patch("/:id", updateEnquiry);
 router.delete("/:id", deleteEnquiry);
 

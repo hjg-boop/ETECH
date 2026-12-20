@@ -1,3 +1,4 @@
+process.env.NODE_ENV="test";
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { toE164, sendEmailRaw, sendPhoneRaw } = require("../services/providers");
@@ -43,7 +44,7 @@ test("email: Resend request is shaped correctly and failures are reported, not t
 });
 
 test("SMS/WhatsApp: Twilio request shape (basic auth, form body, whatsapp: prefix)", async () => {
-  await withEnv({ SMS_PROVIDER: "twilio", TWILIO_ACCOUNT_SID: "AC123", TWILIO_AUTH_TOKEN: "tok", TWILIO_SMS_FROM: "+15550001111", TWILIO_WHATSAPP_FROM: "+14155238886" }, async () => {
+  await withEnv({ NODE_ENV: "test", SMS_PROVIDER: "twilio", TWILIO_ACCOUNT_SID: "AC123", TWILIO_AUTH_TOKEN: "tok", TWILIO_SMS_FROM: "+15550001111", TWILIO_WHATSAPP_FROM: "+14155238886" }, async () => {
     let seen;
     const f = async (url, opts) => { seen = { url, opts }; return { ok: true }; };
     assert.equal((await withFetch(f, () => sendPhoneRaw("sms", "98765 43210", "Hello"))).status, "sent");

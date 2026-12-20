@@ -10,7 +10,13 @@ const record = (req, action) =>
 audit(req, String(req.tenant._id), { action, module: "settings" });
 
 const getOrCreate = async (req) => {
-  return (await readCollegeSettings()) || writePostgresSettings(String(req.tenant._id), {});
+  const settings = await readCollegeSettings();
+  if (settings) return settings;
+  // Concurrent initial page requests must not race to create a settings row.
+  const prisma = require("../services/db/prisma");
+  const tenantId = String(req.tenant._id);
+  await prisma.collegeSettings.createMany({data:[{tenantId}],skipDuplicates:true});
+  return prisma.collegeSettings.findUniqueOrThrow({where:{tenantId}});
 };
 
 const getSettings = asyncHandler(async (req, res) => {

@@ -26,10 +26,10 @@ function quantity(value, field, minimum = 0) {
   return number;
 }
 
-async function serializable(work) {
+async function serializable(work, options = {}) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      return await prisma.$transaction(work, { isolationLevel: "Serializable" });
+      return await prisma.$transaction(work, { isolationLevel: "Serializable", ...options });
     } catch (error) {
       if (error.code !== "P2034") throw error;
     }

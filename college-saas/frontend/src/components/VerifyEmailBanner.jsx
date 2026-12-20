@@ -15,7 +15,6 @@ const VerifyEmailBanner = () => {
     try {
       const r = await api.post("/auth/resend-verification");
       showToast(r.data.message, "success");
-      if (r.data.data?.devVerifyUrl) console.info("Dev verify link:", r.data.data.devVerifyUrl);
     } catch (e) { showToast(apiErrorMessage(e), "error"); } finally { setBusy(false); }
   };
   const check = async () => {

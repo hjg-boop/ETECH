@@ -1,3 +1,4 @@
+const {accountFunding,headAllocation,installmentAllocation,paise,rupees}=require("../../services/fees/scholarshipAllocation");
 const asyncHandler = require("express-async-handler");
 const bcrypt = require("bcryptjs");
 const prisma = require("../../services/db/prisma");
@@ -8,13 +9,15 @@ const { attendanceFor } = require("../../services/postgres/attendanceSummary");
 const { audit } = require("../../services/postgres/audit");
 const { available, buildMemo } = require("./midResultController");
 const { busStatusForStudent } = require("./transportController");
+const { hostelInfo } = require("./hostelController");
+const { allocationCount, eligibility } = require("../../services/postgres/studentEligibility");
 const { normalizePhone } = require("../../utils/phone");
 const { randomPassword } = require("../../utils/passwords");
 const { hasFeature } = require("../../config/plans");
 const { tenantUrl } = require("../../utils/tenantUrl");
 const { sendPhoneMessage } = require("../../services/messaging");
 
-const studentInclude = { user: { select: { name: true, photo: true } }, branch: { select: { name: true, code: true } } };
+const studentInclude = { _count:allocationCount, user: { select: { name: true, photo: true } }, branch: { select: { name: true, code: true } } };
 const basics = (student) => ({
   _id: student.id, name: student.user.name, photo: student.user.photo?.url || null,
   rollNumber: student.rollNumber, branch: student.branch.name, branchCode: student.branch.code,
@@ -40,13 +43,13 @@ const overview = asyncHandler(async (req, res) => {
   const tenantId = student.tenantId;
   const [attendance, totals, midExams, promotion, scholarshipReceipts] = await Promise.all([
     attendanceFor(tenantId, student.id),
-    prisma.studentFeeAccount.aggregate({ where: { tenantId, studentId: student.id }, _sum: { totalAmount: true, paidAmount: true } }),
+    prisma.studentFeeAccount.findMany({ where: { tenantId, studentId: student.id }, select: { totalAmount:true,paidAmount:true,scholarships:{select:{receivedAmount:true}} } }),
     available(tenantId, student.id),
     latestPromotion(tenantId, student.id, student),
     prisma.scholarshipAward.aggregate({ where: { tenantId, account: { studentId: student.id } }, _sum: { receivedAmount: true, awardedAmount: true } }),
   ]);
-  const feeDue = Math.max(0, Number(totals._sum.totalAmount || 0) - Number(totals._sum.paidAmount || 0) - Number(scholarshipReceipts._sum.receivedAmount || 0));
-  reply(res, "Overview", { student: basics(student), attendance: attendance.overall, feeDue, scholarshipPending: Math.max(0, Number(scholarshipReceipts._sum.awardedAmount || 0) - Number(scholarshipReceipts._sum.receivedAmount || 0)), midExams, promotion, busEnabled: hasFeature(req.tenant, "transport") });
+  const feeDue = rupees(totals.reduce((sum,a)=>sum+paise(accountFunding(a).balance),0));
+  reply(res, "Overview", { student: basics(student), attendance: attendance.overall, feeDue, scholarshipPending: Math.max(0, Number(scholarshipReceipts._sum.awardedAmount || 0) - Number(scholarshipReceipts._sum.receivedAmount || 0)), midExams, promotion, busEnabled: hasFeature(req.tenant, "transport") && eligibility(student).transport, hostelEnabled:hasFeature(req.tenant,"hostel") && eligibility(student).hostel });
 });
 
 const childAttendance = asyncHandler(async (req, res) => {
@@ -57,7 +60,7 @@ const childAttendance = asyncHandler(async (req, res) => {
 const childMemo = asyncHandler(async (req, res) => {
   const { examType } = req.query;
   const semester = Number(req.query.semester);
-  if (!Number.isInteger(semester) || semester < 1 || semester > 10 || !["Mid 1", "Mid 2"].includes(examType)) throw fail(400, "Choose a semester and exam");
+  if (!Number.isInteger(semester) || semester < 1 || semester > 24 || !["Mid 1", "Mid 2"].includes(examType)) throw fail(400, "Choose a semester and exam");
   const student = await myChild(req);
   reply(res, "Memo", await buildMemo(student.tenantId, student.id, semester, examType));
 });
@@ -66,17 +69,18 @@ const childFees = asyncHandler(async (req, res) => {
   const student = await myChild(req);
   const where = { tenantId: student.tenantId, studentId: student.id };
   const [accounts, payments] = await prisma.$transaction([
-    prisma.studentFeeAccount.findMany({ where, include: { heads: true, scholarships: true, concessions: { where: { status: { in: ["approved", "pending"] } } } } }),
+    prisma.studentFeeAccount.findMany({ where, include: { heads: true, installments:true, scholarships: true, concessions: { where: { status: { in: ["approved", "pending"] } } } } }),
     prisma.payment.findMany({ where, take: 20, orderBy: { createdAt: "desc" },
       select: { id: true, receiptNumber: true, amount: true, paymentMode: true, createdAt: true } }),
   ]);
   reply(res, "Fees", {
-    accounts: accounts.map((row) => ({ ...shape(row), totalAmount: Number(row.totalAmount), paidAmount: Number(row.paidAmount),
+    accounts: accounts.map((row) => ({ ...shape(row), ...accountFunding(row), totalAmount: Number(row.totalAmount), paidAmount: Number(row.paidAmount),
+      installments: installmentAllocation(row,row.installments).map(i=>({...shape(i),amount:Number(i.amount),paidAmount:Number(i.paidAmount),fineAccrued:Number(i.fineAccrued)})),
       scholarships: row.scholarships.map((award) => ({ ...shape(award), awardedAmount: Number(award.awardedAmount), receivedAmount: Number(award.receivedAmount), pendingAmount: Math.max(0, Number(award.awardedAmount) - Number(award.receivedAmount)) })),
       concessions: row.concessions.map((item) => ({ ...shape(item), amount: Number(item.amount) })),
-      heads: row.heads.map((head) => ({ ...shape(head), amount: Number(head.amount), paid: Number(head.paid) })) })),
+      heads: headAllocation(row).map((head) => ({ ...shape(head), amount: Number(head.amount), paid: Number(head.paid) })) })),
     payments: payments.map((row) => ({ ...shape(row), amount: Number(row.amount) })),
-    due: accounts.reduce((sum, row) => sum + Number(row.totalAmount) - Number(row.paidAmount) - row.scholarships.reduce((received, award) => received + Number(award.receivedAmount), 0), 0),
+    due: rupees(accounts.reduce((sum,row)=>sum+paise(accountFunding(row).balance),0)),
     scholarshipPending: accounts.reduce((sum, row) => sum + row.scholarships.reduce((pending, award) => pending + Math.max(0, Number(award.awardedAmount) - Number(award.receivedAmount)), 0), 0),
   });
 });
@@ -84,7 +88,14 @@ const childFees = asyncHandler(async (req, res) => {
 const childBus = asyncHandler(async (req, res) => {
   const student = await myChild(req);
   if (!hasFeature(req.tenant, "transport")) throw fail(402, "Transport tracking is not included in this college's plan.");
+  if (!eligibility(student).transport) throw fail(403,"Transport is available only to students using the college bus.");
   reply(res, "Bus", await busStatusForStudent(student.tenantId, student.id));
+});
+const childHostel = asyncHandler(async (req,res) => {
+  const student = await myChild(req);
+  if (!hasFeature(req.tenant,"hostel")) throw fail(402,"Hostel is not included in this college's plan.");
+  if (!eligibility(student).hostel) throw fail(403,"Hostel is available only to students staying in the hostel.");
+  reply(res,"Hostel",await hostelInfo(student.tenantId,student.id));
 });
 
 const listParents = asyncHandler(async (req, res) => {
@@ -190,4 +201,4 @@ const deleteParent = asyncHandler(async (req, res) => {
   reply(res, "Parent account removed", {});
 });
 
-module.exports = { myChildren, overview, childAttendance, childMemo, childFees, childBus, listParents, generateAccounts, resetParentPassword, deleteParent };
+module.exports = { myChildren, overview, childAttendance, childMemo, childFees, childBus, childHostel, listParents, generateAccounts, resetParentPassword, deleteParent };

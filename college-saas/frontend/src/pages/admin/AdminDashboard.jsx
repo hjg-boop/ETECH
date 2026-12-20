@@ -69,7 +69,7 @@ export default function AdminDashboard() {
     <div className="campus-overview-grid">
       <section className="card campus-panel">
         <h3>Attendance Trend</h3>
-        <p>Share of recorded student marks present · Last 6 weeks</p>
+        <p>Share of recorded student marks present · Last 6 weeks. Opening balances count only in a week that contains their entire dated range.</p>{stats?.openingAttendance?.held>0&&<p>Historical opening balance (all terms): {stats.openingAttendance.attended} / {stats.openingAttendance.held} attended.</p>}
         {attendance.some((row) => row.percentage !== null) ? <>
           <div className="campus-chart">
             <ResponsiveContainer width="100%" height="100%">

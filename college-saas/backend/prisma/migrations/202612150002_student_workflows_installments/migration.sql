@@ -9,7 +9,7 @@ CREATE TABLE "fee_installments" (
   CONSTRAINT "fee_installments_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "tenants"("id") ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT "fee_installments_tenantId_accountId_fkey" FOREIGN KEY ("tenantId","accountId") REFERENCES "student_fee_accounts"("tenantId","id") ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT "fee_installments_tenantId_studentId_fkey" FOREIGN KEY ("tenantId","studentId") REFERENCES "students"("tenantId","id") ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT "fee_installments_amounts_check" CHECK ("amount">0 AND "paidAmount">=0 AND "paidAmount"<="amount" AND "lateFinePerDay">>=0 AND "fineCap">>=0)
+  CONSTRAINT "fee_installments_amounts_check" CHECK ("amount">0 AND "paidAmount">=0 AND "paidAmount"<="amount" AND "lateFinePerDay">=0 AND "fineCap">=0)
 );
 CREATE UNIQUE INDEX "fee_installments_tenantId_id_key" ON "fee_installments"("tenantId","id");
 CREATE UNIQUE INDEX "fee_installments_tenantId_accountId_sequence_key" ON "fee_installments"("tenantId","accountId","sequence");

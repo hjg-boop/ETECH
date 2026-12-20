@@ -21,8 +21,9 @@ export const TenantProvider = ({ children }) => {
       if (theme && tenant.site?.primaryColor) theme.setAttribute("content", tenant.site.primaryColor);
       setState({ loading: false, tenant, error: null });
     } catch (err) {
-      const notFound = err.response?.status === 404;
-      setState({ loading: false, tenant: null, error: notFound ? "notfound" : "unreachable" });
+      const missingRoute=err.response?.data?.code==="ROUTE_NOT_FOUND" || err.response?.data?.message?.startsWith("This feature is unavailable");
+      const notFound = err.response?.status === 404 && !missingRoute;
+      setState({ loading: false, tenant: null, error: missingRoute ? "api-mismatch" : notFound ? "notfound" : "unreachable" });
     }
   }, []);
 
@@ -35,9 +36,9 @@ export const TenantProvider = ({ children }) => {
   if (state.error) {
     return (
       <div className="loading-state" style={{ flexDirection: "column", gap: 8, textAlign: "center", padding: 24 }}>
-        <h2 style={{ margin: 0 }}>{state.error === "notfound" ? "College not found" : "Can't reach the server"}</h2>
+        <h2 style={{ margin: 0 }}>{state.error === "notfound" ? "College not found" : state.error === "api-mismatch" ? "Portal update required" : "Can't reach the server"}</h2>
         <p style={{ margin: 0, color: "var(--muted, #667)" }}>
-          {state.error === "notfound" ? "Check the address you were given by your college." : "Please check your connection and try again."}
+          {state.error === "notfound" ? "Check the address you were given by your college." : state.error === "api-mismatch" ? "The college API is unavailable. Ask the administrator to deploy the matching backend and frontend." : "Please check your connection and try again."}
         </p>
         {state.error === "notfound" && !rootDomain && (
           <div style={{ marginTop: 12 }}>

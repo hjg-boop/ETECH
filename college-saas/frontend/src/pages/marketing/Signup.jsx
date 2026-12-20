@@ -8,7 +8,7 @@ import "./marketing.css";
 const slugify = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30);
 
 const Signup = () => {
-  const [form, setForm] = useState({ collegeName: "", slug: "", adminName: "", email: "", password: "", acceptTerms: false });
+  const [form, setForm] = useState({ collegeName: "", slug: "", adminName: "", email: "", password: "", partnerCode:"", acceptTerms: false });
   const [slugTouched, setSlugTouched] = useState(false);
   const [slugState, setSlugState] = useState({ checking: false, available: null, reason: "" });
   const [submitting, setSubmitting] = useState(false);
@@ -76,8 +76,9 @@ const Signup = () => {
             </div>
             <div className="mk-field"><label>Your name (administrator)</label><input value={form.adminName} onChange={set("adminName")} required /></div>
             <div className="mk-field"><label>Work email</label><input type="email" value={form.email} onChange={set("email")} required /></div>
-            <div className="mk-field"><label>Password (8+ characters)</label><input type="password" value={form.password} onChange={set("password")} required minLength={8} autoComplete="new-password" /></div>
+            <div className="mk-field"><label>Password ({form.partnerCode ? "12+" : "8+"} characters)</label><input type="password" value={form.password} onChange={set("password")} required minLength={form.partnerCode ? 12 : 8} autoComplete="new-password" /></div>
 
+            <div className="mk-field"><label>Partner invitation code (optional)</label><input autoComplete="off" value={form.partnerCode} onChange={set("partnerCode")}/></div>
             <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 14, margin: "4px 0 14px" }}>
               <input type="checkbox" checked={form.acceptTerms} onChange={(e) => setForm({ ...form, acceptTerms: e.target.checked })} required style={{ marginTop: 3 }} />
               <span>I agree to the <Link to="/terms" target="_blank">Terms of Service</Link> and <Link to="/privacy" target="_blank">Privacy Policy</Link>.</span>

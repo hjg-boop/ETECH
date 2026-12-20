@@ -1,3 +1,4 @@
+import TableActions from "../../components/TableActions";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import api, { apiErrorMessage } from "../../services/api";
@@ -27,7 +28,7 @@ const AdminYearsSemesters = () => {
   const save = async (branch) => {
     setSavingId(branch._id);
     try {
-      await api.put(`/branches/${branch._id}`, { totalYears: branch.totalYears });
+      await api.put(`/branches/${branch._id}`, { totalYears: Number(branch.totalYears), termsPerYear: Number(branch.termsPerYear || 2) });
       showToast(`Updated ${branch.code}`, "success");
     } catch (err) { showToast(apiErrorMessage(err), "error"); } finally { setSavingId(null); }
   };
@@ -36,20 +37,22 @@ const AdminYearsSemesters = () => {
 
   return (
     <DashboardLayout title="Years & Semesters">
-      <div className="page-header"><div><h2>Years & Semesters</h2><p>How many years each branch's programme runs for (2 semesters per year).</p></div></div>
-      <table className="data-table">
-        <thead><tr><th>Branch</th><th>Total Years</th><th>Total Semesters</th><th></th></tr></thead>
+      <div className="page-header"><div><h2>Program terms</h2><p>Set the program duration and yearly term pattern for each branch.</p></div></div>
+      <div className="table-wrap"><table className="data-table">
+        <thead><tr><th>Branch</th><th>Program</th><th>Total Years</th><th>Terms per year</th><th>Total terms</th><th></th></tr></thead>
         <tbody>
           {branches.map((b) => (
             <tr key={b._id}>
               <td>{b.name} ({b.code})</td>
+              <td>{b.programType || "BTech"}</td>
               <td><input type="number" min={1} max={5} style={{ width: 70 }} value={b.totalYears} onChange={(e) => updateTotalYears(b._id, e.target.value)} /></td>
-              <td>{(b.totalYears || 0) * 2}</td>
-              <td><button className="btn btn-secondary btn-sm" disabled={savingId === b._id} onClick={() => save(b)}>Save</button></td>
+              <td><select value={b.termsPerYear || 2} onChange={(e) => setBranches(branches.map((row) => row._id === b._id ? { ...row, termsPerYear: Number(e.target.value) } : row))}><option value={1}>Annual (1)</option><option value={2}>Semester (2)</option><option value={3}>Trimester (3)</option></select></td>
+              <td>{(b.totalYears || 0) * (b.termsPerYear || 2)}</td>
+              <td><TableActions><button className="btn btn-secondary btn-sm" disabled={savingId === b._id} onClick={() => save(b)}>Save</button></TableActions></td>
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </DashboardLayout>
   );
 };

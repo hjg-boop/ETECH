@@ -12,6 +12,6 @@ async function audit(req, tenantId, entry, client = prisma) {
       entityType: entry.entityType || null, entityId: entry.entityId || null, meta: entry.meta || undefined,
       ip: req && req.ip ? String(req.ip) : null,
     } });
-  } catch (err) { console.error('Audit log failed:', err.message); }
+  } catch (err) { console.error(JSON.stringify({event:'audit_write_failed'})); }
 }
 module.exports = { audit };

@@ -1,11 +1,13 @@
+import { lazy as lazyPage } from "react";
 import { EmploymentReview } from "./EmploymentTerms";
 import { Link } from "react-router-dom";
-import { SettlementReview } from "./EmploymentExits";
+const SettlementReview = lazyPage(() => import("./EmploymentExits").then(m => ({ default: m.SettlementReview })));
 import PayrollBreakdown from "../shared/PayrollBreakdown";
-import { GovernancePanel } from "./AdvancedCampus";
+const GovernancePanel = lazyPage(() => import("./AdvancedCampus").then(m => ({ default: m.GovernancePanel })));
 import { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
-import { LeadershipRequests, LeadershipResultReview } from "./CampusOperations";
+const LeadershipRequests = lazyPage(() => import("./CampusOperations").then(m => ({ default: m.LeadershipRequests })));
+const LeadershipResultReview = lazyPage(() => import("./CampusOperations").then(m => ({ default: m.LeadershipResultReview })));
 import api, { apiErrorMessage } from "../../services/api";
 import "../../styles/campus-facilities.css";
 
@@ -140,10 +142,10 @@ export default function LeadershipWorkspace({ title, workspace }) {
       </section>}
       {attendance && <section>
         <h3>Student attendance</h3>
-        <p>{formatDate(attendance.since)} to {formatDate(attendance.through)}. Counts include one record per student per marked class.</p>
-        <ReportTable headers={["Department", "Marked classes", "Present", "Absent", "Attendance"]}
-          rows={attendance.departments.map(({ id, name, sessions, present, absent }) =>
-            [id, name, sessions, present, absent, percent(present + absent ? present * 100 / (present + absent) : null)])} />
+        <p>{formatDate(attendance.since)} to {formatDate(attendance.through)}. Counts include recorded periods plus opening balances wholly inside this date range. Undated or partially overlapping balances are listed separately.</p>
+        <ReportTable headers={["Department", "Marked classes", "Present", "Absent", "Attendance","Opening held included","Opening held outside/unknown range"]}
+          rows={attendance.departments.map(({ id, name, sessions, present, absent,openingHeld,excludedOpeningHeld }) =>
+            [id, name, sessions, present, absent, percent(present + absent ? present * 100 / (present + absent) : null),openingHeld||0,excludedOpeningHeld||0])} />
       </section>}
       {workload && <section>
         <h3>Faculty workload</h3>

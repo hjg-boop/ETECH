@@ -24,11 +24,11 @@ const call = async (method, path, body) => {
 };
 
 // Same API, but with a COLLEGE's own keys (fees go straight to the college's Razorpay account, never through ours).
-const callWith = async (creds, method, path, body) => {
+const callWith = async (creds, method, path, body, extraHeaders = {}) => {
   const auth = Buffer.from(`${creds.keyId}:${creds.keySecret}`).toString("base64");
   const res = await fetch(`https://api.razorpay.com/v1${path}`, {
     method,
-    headers: { Authorization: `Basic ${auth}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Basic ${auth}`, "Content-Type": "application/json", ...extraHeaders },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(15000),
   });

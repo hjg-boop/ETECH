@@ -7,7 +7,7 @@ const { accessLevel } = require("../utils/subscription");
 const { hasFeature, getPlan } = require("../config/plans");
 
 // Routes that work with no tenant (marketing signup, platform back-office, webhooks).
-const EXEMPT = [/^\/health/, /^\/platform/, /^\/demo-requests/, /^\/billing\/webhook/, /^\/online-fees\/webhook\//, /^\/messaging\/whatsapp\/inbound$/, /^\/campus-modules\/devices\/ingest$/, /^\/tenants\/(signup|slug-available|plans)/];
+const EXEMPT = [/^\/canteen-webhooks\//, /^\/health/, /^\/platform/, /^\/demo-requests/, /^\/billing\/webhook/, /^\/online-fees\/webhook\//, /^\/messaging\/whatsapp\/inbound$/, /^\/campus-modules\/devices\/ingest$/, /^\/tenants\/(signup|slug-available|plans)/];
 // While a tenant is read-only these still work (so they can log in and pay).
 const READONLY_ALLOWED = [/^\/auth\//, /^\/billing\//, /^\/enquiries\/?$/, /^\/transport\/driver\//];
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -42,10 +42,10 @@ const tenantContext = asyncHandler(async (req, res, next) => {
   if (EXEMPT.some((rx) => rx.test(req.path))) return next();
 
   let tid = null;
-  const auth = req.headers.authorization;
-  if (auth?.startsWith("Bearer ")) {
+  const credential = require("./browserSession").token(req);
+  if (credential) {
     try {
-      const decoded = jwt.verify(auth.split(" ")[1], process.env.JWT_SECRET);
+      const decoded = jwt.verify(credential, process.env.JWT_SECRET);
       if (decoded.tid && decoded.scope !== "platform") tid = decoded.tid;
     } catch {
 

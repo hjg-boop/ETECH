@@ -9,7 +9,7 @@ const badge = (bg, color) => ({ display: "inline-block", padding: "3px 11px", bo
  */
 const StudentFeeCard = ({ student, account }) => {
   if (!student) return null;
-  const hosteller = student.residence ? student.residence === "hosteller" : Boolean(account?.hostelOpted);
+  const hosteller = student.residence === "hosteller" || Number(student._count?.hostelOccupancies || 0)>0;
   const bus = student.usesCollegeBus ?? Boolean(account?.transportOpted);
   const heads = account?.heads || [];
   const has = (cat) => heads.some((h) => h.category === cat);
@@ -34,6 +34,7 @@ const StudentFeeCard = ({ student, account }) => {
         <div><span style={{ opacity: 0.65 }}>Parent phone</span><div>{student.parentPhone ? <a href={`tel:${student.parentPhone}`}>{student.parentPhone}</a> : "-"}</div></div>
       </div>
 
+      {student.serviceWarnings?.length > 0 && <div className="form-error" role="status"><strong>Service record needs review</strong><ul>{student.serviceWarnings.map(message=><li key={message}>{message}</li>)}</ul></div>}
       {account && (
         <div style={{ marginTop: 12, fontSize: 13.5 }}>
           <span style={{ opacity: 0.65 }}>Fees on this account: </span>

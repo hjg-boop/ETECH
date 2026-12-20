@@ -55,7 +55,7 @@ router.post("/publish-semester", manage, asyncHandler(async (req, res) => {
   const key = { tenantId: req.user.tenantId, ...resultKey({ ...req.body, examType: "Semester" }) };
   const changed = await serializable(async (tx) => {
     const review = await publicationGate(tx, key, true);
-    const { count } = await tx.mark.updateMany({ where: draftWhere(key), data: { status: "published" } });
+    const count = await require("../services/postgres/academicProgress").publish(tx,draftWhere(key));
     if (!count) throw fail(409, "No draft marks are available to publish");
     await tx.resultReview.update({ where: { id: review.id }, data: { state: "published" } });
     await record(tx, req, "ResultReview", review.id, "Published approved semester results");

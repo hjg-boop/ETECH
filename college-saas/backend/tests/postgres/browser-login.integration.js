@@ -1,0 +1,58 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const crypto=require('node:crypto');
+test('browser login, revocation, CSRF, isolation, lockout, unlock and reset enumeration',async t=>{
+  assert.equal(process.env.CONFIRM_DISPOSABLE_POSTGRES,'YES');
+  process.env.NODE_ENV='test';
+  process.env.JWT_SECRET=crypto.randomBytes(32).toString('hex');
+  process.env.AUTH_FAILURE_LIMIT='2';
+  const origin='https://portal.example.test';
+  process.env.CLIENT_URL=origin;
+  const db=require('../../services/db/prisma');
+  const app=require('../../server');
+  const server=app.listen(0,'127.0.0.1');
+  await new Promise(r=>server.once('listening',r));
+  t.after(async()=>{await new Promise(r=>server.close(r));await db.$disconnect();});
+  const newId=()=>crypto.randomBytes(12).toString('hex');
+  const pass=crypto.randomBytes(20).toString('hex'), password=await require('bcryptjs').hash(pass,10);
+  const id=newId(),slug='browser-'+id;
+  for(const tenant of [id,newId()]) await db.tenant.create({data:{id:tenant,name:'Fixture',slug:tenant===id?slug:slug+'-b',status:'active'}});
+  for(const email of ['staff@example.test','admin@example.test']) await db.user.create({data:{tenantId:id,id:newId(),email,password,name:'Test',role:'admin'}});
+  const jar=new Map();let csrf;
+  async function call(path,body,opts={}) {
+    const headers={Origin:origin,'X-ETECH-Browser':'1','X-Tenant':opts.slug||slug,'Content-Type':'application/json',Cookie:[...jar.values()].join('; ')};
+    if (csrf && !opts.noCsrf) headers['X-CSRF-Token']=csrf;
+    const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/'+path,{headers,method:body?'POST':'GET',body:body?JSON.stringify(body):undefined});
+    for(const cookie of response.headers.getSetCookie()) jar.set(cookie.split('=')[0],cookie.split(';')[0]);
+    return {status:response.status, data:await response.json(), headers:response.headers};
+  }
+  csrf=(await call('session/csrf')).data.csrf;
+  const login={identifier:'admin@example.test',password:pass};
+  assert.equal((await call('auth/login',login,{noCsrf:true})).status,403);
+  const signed=await call('auth/login',login);
+  assert.equal(signed.status,200);assert.equal(signed.data.data.token,undefined);
+  assert.match(signed.headers.get('set-cookie'),/HttpOnly/);
+  assert.equal(signed.headers.get('access-control-allow-credentials'),'true');
+  assert.equal((await call('auth/me')).status,200);
+  assert.equal((await call('auth/me',undefined,{slug:slug+'-b'})).status,401);
+  const bad={identifier:'staff@example.test',password:'incorrect'};
+  const missing={identifier:'missing@example.test',password:'incorrect'};
+  assert.deepEqual((await call('auth/login',bad)).data,(await call('auth/login',missing)).data);
+  assert.equal((await call('auth/login',login)).status,429);
+  const ip='127.0.0.1';
+  assert.equal((await call('auth/unlock',{email:'staff@example.test',ip})).status,200);
+  for(let i=0;i<2;i++) assert.equal((await call('auth/login',bad)).status,401);
+  assert.equal((await call('auth/login',{...bad,password:pass})).status,429);
+  assert.ok(await db.auditLog.count({where:{tenantId:id,action:'Temporary authentication lockout'}}));
+  assert.equal((await call('auth/unlock',{email:'staff@example.test',ip})).status,200);
+  assert.equal((await call('auth/login',{...bad,password:pass})).status,200);
+  assert.deepEqual((await call('auth/forgot-password',{email:'staff@example.test'})).data,(await call('auth/forgot-password',{email:'missing@example.test'})).data);
+  assert.equal((await call('auth/refresh',{})).status,200);
+  assert.equal((await call('auth/logout-everywhere',{})).status,200);
+  assert.equal((await call('auth/me')).status,401);
+  await db.tenant.update({where:{id},data:{adminMfaRequired:true,adminMfaEnforceAt:new Date(Date.now()+86400000)}});
+  assert.equal((await call('auth/login',{...bad,password:pass})).data.data.mfaRequired,undefined,'grace permits existing password sign-in');
+  await db.tenant.update({where:{id},data:{adminMfaEnforceAt:new Date(Date.now()-1000)}});
+  assert.equal((await call('auth/login',{...bad,password:pass})).data.data.mfaRequired,true,'expired grace requires MFA enrollment');
+
+});

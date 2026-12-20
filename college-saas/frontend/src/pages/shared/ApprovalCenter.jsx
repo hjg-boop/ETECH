@@ -1,3 +1,4 @@
+import UiText, { useLanguage as useUiLocale, translate as uiTranslate, translateMessage as uiMessage } from "../../components/LocalizedText";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import api, { apiErrorMessage } from "../../services/api";
@@ -6,6 +7,7 @@ const date = (value) => value ? new Date(value).toLocaleString("en-IN", { dateSt
 const titleCase = (value) => String(value || "").replaceAll("_", " ").replace(/^\w/, (char) => char.toUpperCase());
 
 export default function ApprovalCenter() {
+  useUiLocale();
   const [workflows, setWorkflows] = useState([]);
   const [mine, setMine] = useState([]);
   const [inbox, setInbox] = useState([]);
@@ -41,36 +43,36 @@ export default function ApprovalCenter() {
     finally { setBusy(false); }
   }
 
-  return <DashboardLayout title="Requests and Approvals">
-    <header className="page-header"><div><h2>Requests &amp; approvals</h2><p>Submit a college request, review requests assigned to your role, and follow each decision.</p></div></header>
+  return <DashboardLayout title={uiTranslate("Requests and Approvals")}>
+    <header className="page-header"><div><h2><UiText>Requests &amp; approvals</UiText></h2><p><UiText>Submit a college request, review requests assigned to your role, and follow each decision.</UiText></p></div></header>
     {error && <p className="form-error" role="alert">{error}</p>}{message && <p role="status">{message}</p>}
-    <section className="card card-pad"><h3>Submit a request</h3>
-      {!workflows.length ? <p>There are no active request workflows. Ask your college administrator to configure one.</p> : <form onSubmit={submit} className="form-grid">
-        <label>Request type<select required value={form.workflowId} onChange={(e) => setForm({ ...form, workflowId: e.target.value })}>
-          <option value="">Choose a workflow</option>{workflows.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-        <label>Short title<input required maxLength={160} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
-        <label className="form-grid-full">Details<textarea required maxLength={4000} rows={4} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
-        <button className="btn btn-primary" disabled={busy || !form.workflowId}>Submit for approval</button>
+    <section className="card card-pad"><h3><UiText>Submit a request</UiText></h3>
+      {!workflows.length ? <p><UiText>There are no active request workflows. Ask your college administrator to configure one.</UiText></p> : <form onSubmit={submit} className="form-grid">
+        <label><UiText>Request type</UiText><select required value={form.workflowId} onChange={(e) => setForm({ ...form, workflowId: e.target.value })}>
+          <option value="">{uiTranslate("Choose a workflow")}</option>{workflows.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        <label><UiText>Short title</UiText><input required maxLength={160} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
+        <label className="form-grid-full"><UiText>Details</UiText><textarea required maxLength={4000} rows={4} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
+        <button className="btn btn-primary" disabled={busy || !form.workflowId}><UiText>Submit for approval</UiText></button>
       </form>}
     </section>
-    <section className="card card-pad"><h3>Assigned to me ({inbox.length})</h3>
-      {!inbox.length && <p>No requests are waiting for your role.</p>}
+    <section className="card card-pad"><h3><UiText>Assigned to me (</UiText>{inbox.length})</h3>
+      {!inbox.length && <p><UiText>No requests are waiting for your role.</UiText></p>}
       {inbox.map((item) => <article className="campus-row" key={item.id}>
-        <strong>{item.title}</strong> · {item.workflow.name}<p>Requested by {item.requester.name} · {date(item.submittedAt)}</p>
-        <p>{item.description}</p><p>Step {item.currentStep + 1}: {item.currentApprovalStep.title}</p>
-        <label>Decision note<textarea maxLength={1000} rows={2} value={notes[item.id] || ""} onChange={(e) => setNotes({ ...notes, [item.id]: e.target.value })} placeholder="Required for decline or changes requested" /></label>
-        <div className="campus-actions"><button className="btn btn-primary" disabled={busy} onClick={() => decide(item.id, "approve")}>Approve</button>
-          <button className="btn btn-secondary" disabled={busy || !notes[item.id]?.trim()} onClick={() => decide(item.id, "request_changes")}>Request changes</button>
-          <button className="btn btn-secondary" disabled={busy || !notes[item.id]?.trim()} onClick={() => decide(item.id, "reject")}>Decline</button></div>
-        {item.decisions.map((decision) => <small key={decision.id}>{decision.stepIndex + 1}. {titleCase(decision.action)} by {decision.reviewer.name} · {date(decision.createdAt)}{decision.note && ` · ${decision.note}`}</small>)}
+        <strong>{item.title}</strong> · {item.workflow.name}<p><UiText>Requested by</UiText>{" "}{item.requester.name} · {date(item.submittedAt)}</p>
+        <p>{item.description}</p><p><UiText>Step</UiText>{" "}{item.currentStep + 1}: {item.currentApprovalStep.title}</p>
+        <label><UiText>Decision note</UiText><textarea maxLength={1000} rows={2} value={notes[item.id] || ""} onChange={(e) => setNotes({ ...notes, [item.id]: e.target.value })} placeholder={uiTranslate("Required for decline or changes requested")} /></label>
+        <div className="campus-actions"><button className="btn btn-primary" disabled={busy} onClick={() => decide(item.id, "approve")}><UiText>Approve</UiText></button>
+          <button className="btn btn-secondary" disabled={busy || !notes[item.id]?.trim()} onClick={() => decide(item.id, "request_changes")}><UiText>Request changes</UiText></button>
+          <button className="btn btn-secondary" disabled={busy || !notes[item.id]?.trim()} onClick={() => decide(item.id, "reject")}><UiText>Decline</UiText></button></div>
+        {item.decisions.map((decision) => <small key={decision.id}>{decision.stepIndex + 1}. {titleCase(decision.action)}{" "}<UiText>by</UiText>{" "}{decision.reviewer.name} · {date(decision.createdAt)}{decision.note && ` · ${decision.note}`}</small>)}
       </article>)}
     </section>
-    <section className="card card-pad"><h3>My requests ({mine.length})</h3>
-      {!mine.length && <p>You have not submitted any requests.</p>}
+    <section className="card card-pad"><h3><UiText>My requests (</UiText>{mine.length})</h3>
+      {!mine.length && <p><UiText>You have not submitted any requests.</UiText></p>}
       {mine.map((item) => <article className="campus-row" key={item.id}>
         <strong>{item.title}</strong> · {item.workflow.name} · <span>{titleCase(item.status)}</span>
-        <p>{item.description}</p><small>Submitted {date(item.submittedAt)}{item.completedAt ? ` · Updated ${date(item.completedAt)}` : ""}</small>
-        {item.decisions.map((decision) => <p key={decision.id}>{decision.stepIndex + 1}. {titleCase(decision.action)} by {decision.reviewer.name}{decision.note && ` — ${decision.note}`}</p>)}
+        <p>{item.description}</p><small><UiText>Submitted</UiText>{" "}{date(item.submittedAt)}{item.completedAt ? " "+uiMessage("· Updated {0}",[date(item.completedAt)]) : ""}</small>
+        {item.decisions.map((decision) => <p key={decision.id}>{decision.stepIndex + 1}. {titleCase(decision.action)}{" "}<UiText>by</UiText>{" "}{decision.reviewer.name}{decision.note && ` — ${decision.note}`}</p>)}
       </article>)}
     </section>
   </DashboardLayout>;

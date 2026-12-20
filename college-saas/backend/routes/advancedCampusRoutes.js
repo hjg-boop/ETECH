@@ -5,7 +5,7 @@ const asyncHandler = require("express-async-handler");
 const prisma = require("../services/db/prisma");
 const { newId } = require("../services/db/id");
 const { protect, authorize } = require("../middleware/authMiddleware");
-const { staffAccess } = require("../middleware/staffAccess");
+const { staffAccess, staffRoles } = require("../middleware/staffAccess");
 const { fail, reply, serializable } = require("../services/postgres/operations");
 const { day, today, instant, field, page, pageData, record } = require("../services/postgres/campusWorkflow");
 const { gradeFor } = require("../utils/teachingRules");
@@ -15,7 +15,7 @@ const placement = staffAccess("placement_officer");
 const maintenance = staffAccess("maintenance_support");
 const hr = staffAccess("hr_manager");
 const student = authorize("student");
-const staff = authorize("staff");
+const staff = authorize(...staffRoles);
 const handle = (fn) => asyncHandler(async (req, res) => fn(req, res, req.user.tenantId));
 const activeStudent = (db, req, tenantId) => db.student.findFirst({
   where: { tenantId, userId: req.user.id, studentStatus: "active" },
@@ -357,8 +357,8 @@ router.put("/shifts", hr, handle(async (req, res, tenantId) => {
   const key = { tenantId, userId, day: day(date, "shift date") };
   if (key.day < today()) throw fail(400, "Choose today or a future date");
   const row = await serializable(async (tx) => {
-    if (typeof userId !== "string" || !await tx.user.findFirst({ where: { tenantId, id: userId, role: "staff", status: "active" }, select: { id: true } })) {
-      throw fail(404, "Active non-teaching employee not found");
+    if (typeof userId !== "string" || !await tx.user.findFirst({ where: { tenantId, id: userId, role: {in:staffRoles}, status: "active" }, select: { id: true } })) {
+      throw fail(404, "Active employee not found");
     }
     const times = { startTime, endTime };
     const shift = await tx.staffShift.upsert({ where: { tenantId_userId_day: key },

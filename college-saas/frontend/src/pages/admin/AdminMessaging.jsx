@@ -1,3 +1,4 @@
+import TableActions from "../../components/TableActions";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import api, { apiErrorMessage } from "../../services/api";
@@ -68,9 +69,11 @@ const AdminMessaging = () => {
         <h3 style={{ marginTop: 0 }}>Parent alerts (SMS / WhatsApp)</h3>
         {!d.available && <p style={{ color: "#b45309" }}>Parent alerts are available on the Growth plan and above. <a href="/admin/billing">View plans</a></p>}
         <div style={{ display: "grid", gap: 10, opacity: d.available ? 1 : 0.55 }}>
-          <label><input type="checkbox" disabled={!d.available} checked={a.parentAbsenceAlerts} onChange={set("parentAbsenceAlerts")} /> Notify parents of absences when today’s attendance is first saved</label>
+          <label><input type="checkbox" disabled={!d.available} checked={a.parentAbsenceAlerts} onChange={set("parentAbsenceAlerts")} /> Send one daily absence alert after the cutoff (with corrections if attendance changes)</label>
           <label><input type="checkbox" disabled={!d.available} checked={a.parentResultAlerts} onChange={set("parentResultAlerts")} /> Tell parents when mid results are published</label>
           <label><input type="checkbox" disabled={!d.available} checked={a.parentFeeAlerts} onChange={set("parentFeeAlerts")} /> Allow fee reminders to parents</label>
+          <label>Daily attendance cutoff (IST) <input type="time" required value={a.absenceCutoff||"17:00"} onChange={set("absenceCutoff")} /></label>
+          <label>Late arrivals <select value={a.lateArrivalPolicy||"flag"} onChange={set("lateArrivalPolicy")}><option value="flag">Keep absence and flag late arrival</option><option value="auto">Convert to late after cutoff</option><option value="approval">Earlier period teacher approves</option></select></label>
           <label>Send as&nbsp;
             <select disabled={!d.available} value={a.parentChannel} onChange={set("parentChannel")}><option value="sms">SMS</option><option value="whatsapp">WhatsApp</option></select>
           </label>
@@ -112,7 +115,7 @@ const AdminMessaging = () => {
         {Object.entries(d.providers.phone || {}).map(([channel, config]) => (
           <p key={channel}>{channel === "sms" ? "SMS" : "WhatsApp"} sender {config.senderConfigured ? "configured" : "not configured"}.
             {channel === "whatsapp" && (Object.values(config.templates).every(Boolean)
-              ? " All four templates configured."
+              ? " All alert templates configured."
               : ` Missing templates: ${Object.entries(config.templates).filter(([, ready]) => !ready).map(([event]) => event).join(", ")}.`)}
           </p>
         ))}
@@ -120,8 +123,8 @@ const AdminMessaging = () => {
         <div style={{ overflowX: "auto" }}><table className="data-table"><thead><tr><th>When</th><th>Activity</th><th>Recipient</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>{d.deliveries?.map((row) => <tr key={row.id}>
             <td>{new Date(row.createdAt).toLocaleString()}</td><td>{row.event || row.channel} · {row.channel}</td><td>{row.recipient}</td>
-            <td>{row.status === "sent" ? (row.provider === "twilio" ? "Accepted by Twilio" : "Simulated") : row.status}{row.error && <small> · {row.error}</small>}</td>
-            <td>{row.canRefresh && <button className="btn btn-secondary btn-sm" disabled={Boolean(busy)} onClick={() => refresh(row.id)}>Check status</button>}</td>
+            <td>{row.status === "sent" ? (row.provider === "twilio" ? "Accepted by Twilio" : row.provider === "msg91" ? "Accepted by MSG91" : "Simulated") : row.status}{row.error && <small> · {row.error}</small>}</td>
+            <td><TableActions>{row.canRefresh && <button className="btn btn-secondary btn-sm" disabled={Boolean(busy)} onClick={() => refresh(row.id)}>Check status</button>}</TableActions></td>
           </tr>)}</tbody></table></div>
       </section>
       <div className="card card-pad" style={{ marginTop: 16 }}>

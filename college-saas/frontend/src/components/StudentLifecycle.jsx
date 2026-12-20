@@ -39,8 +39,8 @@ export default function StudentLifecycle({ student, onClose, onChanged }) {
   }, [path, offset, revision]);
 
   const available = !lifecycle ? [] : actions[lifecycle.studentStatus].filter((item) => {
-    if (item === "advance_semester") return lifecycle.semester === lifecycle.year * 2 - 1;
-    if (item === "graduate") return lifecycle.year === lifecycle.branch.totalYears && lifecycle.semester === lifecycle.branch.totalYears * 2;
+    if (item === "advance_semester") return lifecycle.semester < lifecycle.year * (lifecycle.branch.termsPerYear || 2);
+    if (item === "graduate") return lifecycle.year === lifecycle.branch.totalYears && lifecycle.semester === lifecycle.branch.totalYears * (lifecycle.branch.termsPerYear || 2);
     return true;
   });
 

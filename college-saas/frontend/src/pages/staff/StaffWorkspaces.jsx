@@ -1,11 +1,17 @@
+import UiText, { useLanguage as useUiLocale, translate as uiTranslate, translateMessage as uiMessage } from "../../components/LocalizedText";
+import { lazy as lazyPage } from "react";
 import ConfirmDialog from "../../components/ConfirmDialog";
 import StaffBulkImport from "../../components/StaffBulkImport";
 import { useEffect, useRef, useState } from "react";
 import "../../styles/staff-access.css";
-import { Link } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import { useAuth } from "../../context/AuthContext";
-import { CreateStaffAccount, ExaminationCell, Maintenance, Placement, Receptionist } from "./CampusOperations";
+const CreateStaffAccount = lazyPage(() => import("./CampusOperations").then(m => ({ default: m.CreateStaffAccount })));
+const ExaminationCell = lazyPage(() => import("./CampusOperations").then(m => ({ default: m.ExaminationCell })));
+const Maintenance = lazyPage(() => import("./CampusOperations").then(m => ({ default: m.Maintenance })));
+const Placement = lazyPage(() => import("./CampusOperations").then(m => ({ default: m.Placement })));
+const Receptionist = lazyPage(() => import("./CampusOperations").then(m => ({ default: m.Receptionist })));
 import { useTenant } from "../../context/TenantContext";
 import api, { apiErrorMessage } from "../../services/api";
 import AdminEnquiries from "../admin/AdminEnquiries";
@@ -15,7 +21,10 @@ import LeadershipWorkspace, { leadershipPermissions } from "./LeadershipWorkspac
 import FacultyPayroll from "../shared/FacultyPayroll";
 import { AdminHostel, AdminLibrary } from "../shared/CampusFacilities";
 
+import CanteenPage from "../shared/CanteenPage";
+const CanteenWorkspace=()=> <CanteenPage mode="staff" />;
 const workspaces = {
+  canteen_staff: {title:"Canteen Staff",path:"canteen",feature:"campusTools",description:"Orders, menu and counter sales",Page:CanteenWorkspace},
   examination_cell: { title: "Examination Cell", path: "examination", description: "Exam schedule and controlled mid-result publication", Page: ExaminationCell },
   placement_officer: { title: "Placement Officer", path: "placement", description: "Companies, drives, applications and interviews", Page: Placement },
   receptionist: { title: "Receptionist", path: "reception", description: "Appointments, visitors and check-in history", Page: Receptionist },
@@ -49,11 +58,11 @@ export function MyWorkspaces() {
   const { assigned, error } = useWorkspaceAccess();
   const { hasFeature } = useTenant();
   return <DashboardLayout title={title}>
-    <div className="page-header"><h2>{title}</h2><Link className="btn btn-secondary" to="/staff/requests">My Requests</Link></div>
-    {user.role === "staff" && <section className="card card-pad"><h3>Employee profile</h3><strong>{user.name}</strong><p>{user.email}</p></section>}
+    <div className="page-header"><h2>{title}</h2><Link className="btn btn-secondary" to="/staff/requests"><UiText>My Requests</UiText></Link></div>
+    {user.role === "staff" && <section className="card card-pad"><h3><UiText>Employee profile</UiText></h3><strong>{user.name}</strong><p>{user.email}</p></section>}
     {error && <p role="alert">{error}</p>}
-    {!error && !assigned && <p role="status">Loading workspaces…</p>}
-    {assigned?.length === 0 && <p>Your college administrator has not assigned any additional workspaces.</p>}
+    {!error && !assigned && <p role="status"><UiText>Loading workspaces…</UiText></p>}
+    {assigned?.length === 0 && <p><UiText>Your college administrator has not assigned any additional workspaces.</UiText></p>}
     <div className="grid-2">
       {assigned?.map((key) => {
         const workspace = workspaces[key];
@@ -63,8 +72,8 @@ export function MyWorkspaces() {
           <h3>{workspace.title}</h3>
           <p>{workspace.description}</p>
           {available
-            ? <Link className="btn btn-primary" to={workspace.path}>Open {workspace.title}</Link>
-            : <p>Unavailable on the current subscription plan.</p>}
+            ? <Link className="btn btn-primary" to={workspace.path}><UiText>Open</UiText>{" "}{workspace.title}</Link>
+            : <p><UiText>Unavailable on the current subscription plan.</UiText></p>}
         </section>;
       })}
     </div>
@@ -72,21 +81,29 @@ export function MyWorkspaces() {
 }
 
 export function StaffWorkspace({ workspace }) {
+  useUiLocale();
   const { assigned, error } = useWorkspaceAccess();
   const { hasFeature } = useTenant();
   const { title, feature, Page } = workspaces[workspace];
   if (assigned?.includes(workspace) && (!feature || hasFeature(feature))) return <Page key={workspace} delegated title={title} workspace={workspace} />;
   return <DashboardLayout title={title}>
     <p role={error || assigned ? "alert" : "status"}>
-      {error || (assigned ? "This workspace is unavailable for your account or subscription." : "Checking workspace access…")}
+      {error || (assigned ? uiTranslate("This workspace is unavailable for your account or subscription.") : uiTranslate("Checking workspace access…"))}
     </p>
-    <Link to="/staff">My Workspaces</Link>
+    <Link to="/staff"><UiText>My Workspaces</UiText></Link>
   </DashboardLayout>;
 }
 
-export const staffWorkspacePaths = Object.entries(workspaces).map(([workspace, { path }]) => ({ workspace, path }));
+export function StaffWorkspaceByPath() {
+  useUiLocale();
+  const { workspacePath } = useParams();
+  const workspace = Object.keys(workspaces).find(key => workspaces[key].path === workspacePath);
+  if (!workspace) return <DashboardLayout title={uiTranslate("Workspaces")}><p><UiText>Workspace not found.</UiText></p><Link to="/staff"><UiText>My Workspaces</UiText></Link></DashboardLayout>;
+  return <StaffWorkspace workspace={workspace} />;
+}
 
 export function ManageStaffAccess() {
+  useUiLocale();
   const [search, setSearch] = useState("");
   const [type, setType] = useState("all");
   const [status, setStatus] = useState("all");
@@ -213,81 +230,81 @@ export function ManageStaffAccess() {
     if (employee && dialog && !dialog.open) dialog.showModal();
   }, [employee]);
 
-  return <DashboardLayout title="Staff Access">
-    <div className="page-header"><div><h2>Staff Access</h2><p>Find a staff member and choose Manage access to assign workspaces.</p></div></div>
+  return <DashboardLayout title={uiTranslate("Staff Access")}>
+    <div className="page-header"><div><h2><UiText>Staff Access</UiText></h2><p><UiText>Find a staff member and choose Manage access to assign workspaces.</UiText></p></div></div>
     <StaffBulkImport onImported={() => { setOffset(0); setRevision((value) => value + 1); }} />
-    <details className="card card-pad staff-create"><summary>Create a non-teaching staff account</summary>
+    <details className="card card-pad staff-create"><summary><UiText>Create a non-teaching staff account</UiText></summary>
       <CreateStaffAccount onCreated={() => setRevision((value) => value + 1)} />
     </details>
     <section className="card card-pad" aria-labelledby="staff-directory-heading">
-      <h3 id="staff-directory-heading">Staff directory</h3>
+      <h3 id="staff-directory-heading"><UiText>Staff directory</UiText></h3>
       <div className="staff-filters">
-        <label>Search staff<input type="search" value={search} disabled={busy} placeholder="Name, email, employee ID or department"
+        <label><UiText>Search staff</UiText><input type="search" value={search} disabled={busy} placeholder={uiTranslate("Name, email, employee ID or department")}
           onChange={(event) => { setSearch(event.target.value); setOffset(0); }} /></label>
-        <label>Staff type<select value={type} disabled={busy} onChange={(event) => { setType(event.target.value); setOffset(0); }}>
-          <option value="all">All staff</option><option value="teaching">Teaching</option><option value="non_teaching">Non-teaching</option>
+        <label><UiText>Staff type</UiText><select value={type} disabled={busy} onChange={(event) => { setType(event.target.value); setOffset(0); }}>
+          <option value="all">{uiTranslate("All staff")}</option><option value="teaching">{uiTranslate("Teaching")}</option><option value="non_teaching">{uiTranslate("Non-teaching")}</option>
         </select></label>
-        <label>Account status<select value={status} disabled={busy} onChange={(event) => { setStatus(event.target.value); setOffset(0); }}>
-          <option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>
+        <label><UiText>Account status</UiText><select value={status} disabled={busy} onChange={(event) => { setStatus(event.target.value); setOffset(0); }}>
+          <option value="all">{uiTranslate("All statuses")}</option><option value="active">{uiTranslate("Active")}</option><option value="inactive">{uiTranslate("Inactive")}</option>
         </select></label>
       </div>
       <div className="campus-actions">
-        <button type="button" className="btn btn-secondary" disabled={busy} onClick={exportDirectory}>Export filtered CSV</button>
-        <button type="button" className="btn btn-secondary" disabled={busy || !selected.length} onClick={() => setNewStatus("active")}>Activate selected</button>
-        <button type="button" className="btn btn-secondary" disabled={busy || !selected.length} onClick={() => setNewStatus("inactive")}>Deactivate selected</button>
+        <button type="button" className="btn btn-secondary" disabled={busy} onClick={exportDirectory}><UiText>Export filtered CSV</UiText></button>
+        <button type="button" className="btn btn-secondary" disabled={busy || !selected.length} onClick={() => setNewStatus("active")}><UiText>Activate selected</UiText></button>
+        <button type="button" className="btn btn-secondary" disabled={busy || !selected.length} onClick={() => setNewStatus("inactive")}><UiText>Deactivate selected</UiText></button>
       </div>
       {error && !employee && <p className="form-error" role="alert">{error}</p>}
       {message && !employee && <p role="status">{message}</p>}
-      {!result && !error && <p role="status">Loading staff…</p>}
-      {result?.staff.length === 0 && <p>No staff match these filters.</p>}
+      {!result && !error && <p role="status"><UiText>Loading staff…</UiText></p>}
+      {result?.staff.length === 0 && <p><UiText>No staff match these filters.</UiText></p>}
       {!!result?.staff.length && <ul className="staff-directory-list">
         {result.staff.map((person) => <li key={person.id}>
           <div>
-            <label><input type="checkbox" checked={selected.includes(person.id)} disabled={busy} aria-label={`Select ${person.name}`}
-              onChange={(event) => setSelected(event.target.checked ? [...selected, person.id] : selected.filter((id) => id !== person.id))} /> Select account</label>
+            <label><input type="checkbox" checked={selected.includes(person.id)} disabled={busy} aria-label={uiMessage("Select {0}",[person.name])}
+              onChange={(event) => setSelected(event.target.checked ? [...selected, person.id] : selected.filter((id) => id !== person.id))} />{" "}<UiText>Select account</UiText></label>
             <strong>{person.name}</strong><span>{person.email}</span>
             <small>{[person.faculty?.employeeId, person.faculty?.department?.name || person.department?.name,
               person.faculty?.designation, person.status === "active" ? "Active" : "Inactive"].filter(Boolean).join(" · ")}</small>
           </div>
           <div className="staff-directory-action">
-            <span>{person.workspaceGrants.length} direct {person.workspaceGrants.length === 1 ? "workspace" : "workspaces"}</span>
-            <button type="button" className="btn btn-secondary" disabled={busy} aria-label={`Manage access for ${person.name}`}
-              onClick={() => { setMessage(""); setError(""); setManagementId(person.id); }}>Manage access</button>
+            <span>{person.workspaceGrants.length}{" "}<UiText>direct</UiText>{" "}{person.workspaceGrants.length === 1 ? uiTranslate("workspace") : uiTranslate("workspaces")}</span>
+            <button type="button" className="btn btn-secondary" disabled={busy} aria-label={uiMessage("Manage access for {0}",[person.name])}
+              onClick={() => { setMessage(""); setError(""); setManagementId(person.id); }}><UiText>Manage access</UiText></button>
           </div>
         </li>)}
       </ul>}
       {result && (offset > 0 || result.hasMore) && <div className="campus-actions">
-        <button type="button" className="btn btn-secondary" disabled={busy || offset === 0} onClick={() => setOffset(offset - 25)}>Previous</button>
-        <button type="button" className="btn btn-secondary" disabled={busy || !result.hasMore} onClick={() => setOffset(offset + 25)}>Next</button>
+        <button type="button" className="btn btn-secondary" disabled={busy || offset === 0} onClick={() => setOffset(offset - 25)}><UiText>Previous</UiText></button>
+        <button type="button" className="btn btn-secondary" disabled={busy || !result.hasMore} onClick={() => setOffset(offset + 25)}><UiText>Next</UiText></button>
       </div>}
     </section>
-    {newStatus && <ConfirmDialog title={newStatus === "active" ? "Activate selected accounts?" : "Deactivate selected accounts?"}
-      message={`This changes login access for ${selected.length} selected staff accounts.`} danger={newStatus === "inactive"}
+    {newStatus && <ConfirmDialog title={newStatus === "active" ? uiTranslate("Activate selected accounts?") : uiTranslate("Deactivate selected accounts?")}
+      message={uiMessage("This changes login access for {0} selected staff accounts.",[selected.length])} danger={newStatus === "inactive"}
       confirmLabel={newStatus === "active" ? "Activate accounts" : "Deactivate accounts"} onConfirm={updateSelected}
       onCancel={() => { if (!busy) setNewStatus(""); }} />}
     {employee && <dialog ref={management} className="staff-access-dialog" aria-labelledby="manage-access-title"
       onClose={() => setManagementId("")} onCancel={(event) => { if (busy) event.preventDefault(); }}>
       <header>
-        <div><h3 id="manage-access-title">Manage access for {employee.name}</h3><p>{employee.email}</p></div>
-        <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => management.current?.close()}>Close</button>
+        <div><h3 id="manage-access-title"><UiText>Manage access for</UiText>{" "}{employee.name}</h3><p>{employee.email}</p></div>
+        <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => management.current?.close()}><UiText>Close</UiText></button>
       </header>
       {error && <p className="form-error" role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
-      <p>Changes save as you select them. Permissions from assigned custom roles are managed in <Link to="/admin/custom-roles" onClick={() => management.current?.close()}>Custom Roles</Link>.</p>
+      <p><UiText>Changes save as you select them. Permissions from assigned custom roles are managed in</UiText>{" "}<Link to="/admin/custom-roles" onClick={() => management.current?.close()}><UiText>Custom Roles</UiText></Link>.</p>
       {employee.role === "staff" && <p><button className="btn btn-secondary" disabled={busy} type="button"
         onClick={() => {
           if (employee.status !== "active" || window.confirm(`Deactivate ${employee.name}’s account?`)) setStaffStatus(employee);
-        }}>{employee.status === "active" ? "Deactivate account" : "Activate account"}</button></p>}
+        }}>{employee.status === "active" ? uiTranslate("Deactivate account") : uiTranslate("Activate account")}</button></p>}
       <div className="staff-workspace-list">
         {Object.entries(workspaces).map(([key, { title, leadership, description }]) => {
           const grant = employee.workspaceGrants.find(({ workspace }) => workspace === key);
           return <fieldset key={key}>
             <legend>{title}</legend>
             <label><input type="checkbox" checked={Boolean(grant)} disabled={busy || (!grant && employee.status !== "active")}
-              onChange={(event) => save(employee, key, event.target.checked)} /> Assign {title}</label>
+              onChange={(event) => save(employee, key, event.target.checked)} />{" "}<UiText>Assign</UiText>{" "}{title}</label>
             <small>{description}</small>
             {leadership && grant && <details>
-              <summary>{title} permissions ({grant.permissions.length} enabled)</summary>
+              <summary>{title}{" "}<UiText>permissions (</UiText>{grant.permissions.length}{" "}<UiText>enabled)</UiText></summary>
               {Object.entries(leadershipPermissions).map(([permission, label]) => {
                 const enabled = grant.permissions.includes(permission);
                 return <label key={permission}><input type="checkbox" checked={enabled}

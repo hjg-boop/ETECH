@@ -17,7 +17,7 @@ const HodResults = () => {
     <DashboardLayout title="Results">
       <div className="page-header"><div><h2>Department Results</h2><p>Average marks per subject across your department.</p></div></div>
       {loading ? <div className="loading-state"><span className="spinner" /></div> : (
-        <table className="data-table">
+        <div className="table-wrap"><table className="data-table">
           <thead><tr><th>Subject</th><th>Average Marks</th><th>Students Graded</th></tr></thead>
           <tbody>
             {summary.map((s) => (
@@ -25,7 +25,7 @@ const HodResults = () => {
             ))}
             {summary.length === 0 && <tr><td colSpan={3} style={{ textAlign: "center", padding: 20 }}>No marks entered yet.</td></tr>}
           </tbody>
-        </table>
+        </table></div>
       )}
     </DashboardLayout>
   );

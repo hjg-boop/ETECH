@@ -1,8 +1,11 @@
+import { useLanguage, translate } from "../../components/LocalizedText";
+import LocalizedText from "../../components/LocalizedText";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import api, { apiErrorMessage } from "../../services/api";
 
 const StudentNotices = () => {
+  useLanguage();
   const [notices, setNotices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -31,16 +34,16 @@ const StudentNotices = () => {
   };
 
   return (
-    <DashboardLayout title="Notices">
+    <DashboardLayout title={translate("Notices")}>
       <div className="page-header">
         <div>
-          <h2>Notices</h2>
-          <p>Announcements for the college, your department, branch, and semester.</p>
+          <h2>{<LocalizedText>Notices</LocalizedText>}</h2>
+          <p><LocalizedText>Announcements for the college, your department, branch, and semester.</LocalizedText></p>
         </div>
       </div>
 
       <div className="toolbar">
-        <input placeholder="Search notices..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ minWidth: 240 }} />
+        <input placeholder={translate("Search notices...")} value={search} onChange={(e) => setSearch(e.target.value)} style={{ minWidth: 240 }} />
       </div>
 
       {loading && (
@@ -51,8 +54,8 @@ const StudentNotices = () => {
       {error && <div className="form-error">{error}</div>}
       {!loading && !error && notices.length === 0 && (
         <div className="empty-state">
-          <h4>No notices</h4>
-          <p>Nothing has been posted for you yet.</p>
+          <h4><LocalizedText>No notices</LocalizedText></h4>
+          <p><LocalizedText>Nothing has been posted for you yet.</LocalizedText></p>
         </div>
       )}
 
@@ -64,8 +67,7 @@ const StudentNotices = () => {
               <span className={`badge ${priorityBadge(n.priority)}`}>{n.priority}</span>
             </div>
             <p style={{ fontSize: 14, margin: "0 0 10px" }}>{n.description}</p>
-            <p style={{ fontSize: 12.5, color: "var(--grey-500)", margin: 0 }}>
-              Posted by {n.createdBy?.name} &middot; {new Date(n.createdAt).toLocaleDateString()}
+            <p style={{ fontSize: 12.5, color: "var(--grey-500)", margin: 0 }}>{" "}<LocalizedText>Posted by</LocalizedText>{" "}{n.createdBy?.name} &middot; {new Date(n.createdAt).toLocaleDateString()}
             </p>
           </div>
         ))}

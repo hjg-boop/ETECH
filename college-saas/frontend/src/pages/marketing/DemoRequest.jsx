@@ -1,3 +1,4 @@
+import api from "../../services/api";
 import React, { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { PLATFORM_NAME } from "./Landing";
@@ -16,9 +17,7 @@ export default function DemoRequest() {
     const body = Object.fromEntries(new FormData(event.currentTarget));
     body.interest = interest;
     try {
-      const response = await fetch(`${API_URL}/demo-requests`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.message || "We could not send your request. Please try again.");
+      await api.post("/demo-requests",body);
       setSent(true);
     } catch (failure) { setError(failure.message || "We could not send your request. Please try again."); }
     finally { setBusy(false); }

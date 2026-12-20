@@ -1,8 +1,9 @@
 const asyncHandler = require("express-async-handler");
 const crypto = require("crypto");
+const bcrypt = require("bcryptjs");
 const { normalizePhone } = require("../utils/phone");
 const { readCollegeSettings } = require("../services/db/collegeSettings");
-const { sendEmail, getAlerts } = require("../services/messaging");
+const { sendEmail, sendPhoneMessage, getAlerts } = require("../services/messaging");
 const { simpleEmail } = require("../utils/emailTemplates");
 const { tenantUrl } = require("../utils/tenantUrl");
 
@@ -116,16 +117,15 @@ const createApplicationPaymentOrder = asyncHandler(async (req, res) => {
   const amount = Number(application.applicationFeeAmount || 0);
   if (!Number.isFinite(amount) || amount <= 0) { res.status(400); throw new Error("The college has not set an application fee for this application."); }
   const tenantId = pgScope(req).tenantId;
-  const gateway = await pg().paymentGateway.findUnique({ where: { tenantId } });
-  if (!gateway?.enabled || !gateway.keyId || !gateway.keySecretEnc) { res.status(503); throw new Error("Online payments are not configured for this college."); }
-  const { decrypt } = require("../utils/secretBox"); const rzp = require("../utils/razorpay");
-  const paise = Math.round(amount * 100);
-  if (!Number.isSafeInteger(paise) || paise < 100) { res.status(400); throw new Error("Application fee must be at least ₹1."); }
-  let order;
-  try { order = await rzp.callWith({ keyId: gateway.keyId, keySecret: decrypt(gateway.keySecretEnc) }, "POST", "/orders", { amount: paise, currency: "INR", receipt: `app_${application.id.slice(-12)}`, notes: { tenantId, applicationId: application.id, applicationNumber: application.applicationNumber } }); }
-  catch (error) { res.status(502); throw new Error(`Could not start payment: ${error.message.replace(/^Razorpay: /, "")}`); }
-  await pg().admissionPayment.create({ data: { id: newId(), tenantId, applicationId: application.id, amount, razorpayOrderId: order.id } });
-  res.status(201).json({ success: true, message: "Secure checkout created", data: { keyId: gateway.keyId, orderId: order.id, amount: paise, currency: "INR", collegeName: req.tenant.name, applicationNumber: application.applicationNumber } });
+  const adapter=require('../services/paymentGateway');
+  const creds=adapter.fromConfig(await pg().paymentGateway.findUnique({where:{tenantId}}));
+  if(!creds){res.status(503);throw new Error('Online payments are not configured for this college.');}
+  const paise=adapter.paise(application.applicationFeeAmount);
+  if(paise<100){res.status(400);throw new Error('Application fee must be at least ₹1.');}
+  const id=newId();
+  const order=await adapter.createOrder(creds,{id,amount:paise,receipt:'app_'+id,notes:{tenantId,applicationId:application.id},tenantId,kind:'admission',customer:{name:application.name,email:application.email,phone:application.phone}});
+  await pg().admissionPayment.create({data:{id,tenantId,applicationId:application.id,amount,razorpayOrderId:order.id,...adapter.orderFields(creds)}});
+  res.status(201).json({success:true,message:'Secure checkout created',data:{...adapter.publicCheckout(creds,order),amount:paise,currency:'INR',collegeName:req.tenant.name,applicationNumber:application.applicationNumber}});
 });
 
 const verifyApplicationPayment = asyncHandler(async (req, res) => {
@@ -136,19 +136,19 @@ const verifyApplicationPayment = asyncHandler(async (req, res) => {
   const payment = await pg().admissionPayment.findFirst({ where: { tenantId, applicationId: application.id, razorpayOrderId: orderId } });
   if (!payment) { res.status(404); throw new Error("Payment order was not found for this application."); }
   if (payment.status === "paid") return res.json({ success: true, message: "Application fee already recorded", data: { feeStatus: "paid" } });
-  const gateway = await pg().paymentGateway.findUnique({ where: { tenantId } });
-  if (!gateway?.keySecretEnc) { res.status(503); throw new Error("Payment verification is unavailable."); }
-  const { decrypt } = require("../utils/secretBox"); const rzp = require("../utils/razorpay");
-  const keySecret = decrypt(gateway.keySecretEnc);
-  if (!rzp.verifyPaymentSignature(orderId, paymentId, signature, keySecret)) { res.status(400); throw new Error("Payment signature could not be verified."); }
-  let providerPayment;
-  try { providerPayment = await rzp.callWith({ keyId: gateway.keyId, keySecret }, "GET", `/payments/${encodeURIComponent(paymentId)}`); }
-  catch (error) { res.status(502); throw new Error(`Could not confirm payment with Razorpay: ${error.message.replace(/^Razorpay: /, "")}`); }
-  if (providerPayment.order_id !== orderId || Number(providerPayment.amount) !== Math.round(Number(payment.amount) * 100) || providerPayment.status !== "captured") { res.status(409); throw new Error("Razorpay has not confirmed the captured application fee. Refresh payment status before retrying."); }
+  const adapter=require('../services/paymentGateway');
+  const creds=adapter.fromConfig(await pg().paymentGateway.findUnique({where:{tenantId}}),{existing:true});
+  if(!creds){res.status(503);throw new Error('Payment verification is unavailable.');}
+  adapter.assertOrder(payment,creds);
+  const verified=await adapter.verifyClient(creds,orderId,paymentId,signature);
+  const providerPayment=await adapter.fetchPayment(creds,orderId,verified.id);
+  if(providerPayment.order_id!==orderId||providerPayment.currency!=='INR'||providerPayment.amount!==adapter.paise(payment.amount)||providerPayment.status!=='captured'){res.status(409);throw new Error('The provider has not confirmed the application fee.');}
   await require("../services/postgres/operations").serializable(async (tx) => {
     const current = await tx.admissionPayment.findFirst({ where: { tenantId, id: payment.id } });
     if (current.status === "paid") return;
-    await tx.admissionPayment.update({ where: { tenantId_id: { tenantId, id: payment.id } }, data: { status: "paid", razorpayPaymentId: paymentId } });
+    const target=await tx.admissionEnquiry.findFirst({where:{tenantId,id:application.id}});
+    if(target.applicationFeeStatus==="paid")throw require("../services/postgres/operations").fail(409,"Application already paid; reconcile duplicate payment");
+    await tx.admissionPayment.update({ where: { tenantId_id: { tenantId, id: payment.id } }, data: { status: "paid", razorpayPaymentId: String(verified.id) } });
     await tx.admissionEnquiry.update({ where: { tenantId_id: { tenantId, id: application.id } }, data: { applicationFeeStatus: "paid" } });
   });
   res.json({ success: true, message: "Application fee payment verified", data: { feeStatus: "paid" } });
@@ -229,6 +229,55 @@ const updateEnquiry = asyncHandler(async (req, res) => {
   }
 });
 
+const enrollApplication = asyncHandler(async (req, res) => {
+  const tenantId = pgScope(req).tenantId;
+  const applicant = await pg().admissionEnquiry.findFirst({ where: { tenantId, id: String(req.params.id) } });
+  if (!applicant) { res.status(404); throw new Error("Application not found in this college."); }
+  if (applicant.applicationStatus !== "selected") { res.status(409); throw new Error("Only selected applicants can be enrolled. Mark the application selected first."); }
+  if (!applicant.email || !/^\S+@\S+\.\S+$/.test(applicant.email)) { res.status(400); throw new Error("Add a valid applicant email before enrollment so the student can receive a secure password setup link."); }
+  const branchId = String(req.body?.branchId || "");
+  const branch = await pg().branch.findFirst({ where: { tenantId, id: branchId } });
+  if (!branch) { res.status(400); throw new Error("Choose a valid program/branch."); }
+  const year = Number(req.body?.entryYear || 1);
+  if(!Number.isInteger(year)||year<1||year>branch.totalYears) {res.status(400);throw new Error("Choose a valid entry year.");}
+  const semester=(year-1)*branch.termsPerYear+1;
+  const section = String(req.body?.section || "A").trim().toUpperCase().slice(0, 8) || "A";
+  const admissionYear = Number(req.body?.admissionYear || new Date().getFullYear());
+  if (!Number.isInteger(admissionYear) || admissionYear < 2000 || admissionYear > 2100) { res.status(400); throw new Error("Choose a valid admission year."); }
+  if (branch.termsPerYear < 1) { res.status(400); throw new Error("The selected program term settings do not permit semester 1."); }
+  const email = applicant.email.trim().toLowerCase();
+  const duplicate = await pg().user.findFirst({ where: { tenantId, email: { equals: email, mode: "insensitive" } }, select: { tenantId: true } });
+  if (duplicate?.tenantId) { res.status(409); throw new Error(duplicate.tenantId === tenantId ? "An account already uses this email in this college." : "This email is already registered to another college. Use a different email address."); }
+  const prefix = `${String(admissionYear % 100).padStart(2, "0")}${branch.code.toUpperCase().replace(/[^A-Z0-9]/g, "")}`;
+  const existing = await pg().student.findMany({ where: { tenantId, branchId, rollNumber: { startsWith: prefix } }, select: { rollNumber: true } });
+  const re = new RegExp(`^${prefix}(\\d+)$`);
+  const max = existing.reduce((n, row) => { const m = row.rollNumber.match(re); return m ? Math.max(n, Number(m[1])) : n; }, 0);
+  const rollNumber = `${prefix}${String(max + 1).padStart(3, "0")}`;
+  const resetToken = crypto.randomBytes(32).toString("hex");
+  const resetTokenHash = applicationTokenHash(resetToken);
+  const randomPassword = crypto.randomBytes(32).toString("base64url");
+  const studentId = newId(); const userId = newId();
+  const userPassword = await bcrypt.hash(randomPassword, 12);
+  const student = await require("../services/postgres/operations").serializable(async (tx) => {
+    const current = await tx.admissionEnquiry.findFirst({ where: { tenantId, id: applicant.id } });
+    if (current.applicationStatus !== "selected") { res.status(409); throw new Error("Application status changed. Refresh and try again."); }
+    const user = await tx.user.create({ data: { id: userId, tenantId, name: applicant.name, email, password: userPassword, role: "student", phone: applicant.phone, resetTokenHash, resetTokenExpires: new Date(Date.now() + 24 * 60 * 60 * 1000) } });
+    const created = await tx.student.create({ data: { id: studentId, tenantId, userId: user.id, rollNumber, branchId, year, semester, section, admissionYear, feeCohortYear:year>1 ? admissionYear-year+1 : null, residence: "day_scholar", usesCollegeBus: false, fatherName: applicant.guardianName || null, parentPhone: applicant.parentPhone || (applicant.isParent ? applicant.phone : null) } });
+    await tx.admissionEnquiry.update({ where: { tenantId_id: { tenantId, id: applicant.id } }, data: { applicationStatus: "enrolled", status: "admitted", notes: [applicant.notes, `Enrolled as ${rollNumber} (${branch.code}), student ID ${studentId}`].filter(Boolean).join("\n").slice(0, 1000) } });
+    return created;
+  }, { isolationLevel: "Serializable" });
+  const { currentAcademicYear } = require("../services/postgres/academicYear");
+  const { ensureFeeAccount } = require("./postgres/feeController");
+  const account = await ensureFeeAccount(tenantId, student.id, await currentAcademicYear(tenantId), req.user.id);
+  const resetUrl = tenantUrl(req.tenant, `/reset-password/${resetToken}`);
+  const mail = simpleEmail({ heading: "Student account created", lines: [`Hello ${applicant.name},`, `Your student roll number is ${rollNumber}. Set your password using this secure link within 24 hours.`], button: { text: "Set student password", url: resetUrl } });
+  let emailSent = false; try { const outcome = await sendEmail({ to: email, subject: "Set up your student portal account", ...mail, event: "password-reset" }); emailSent = outcome?.status === "sent"; } catch { /* Report invitation delivery status below. */ }
+  // Never send a student's password-setting link to a parent. Parent messaging
+  // requires recorded consent for the selected channel.
+  const parentAlert = "consent_required";
+  res.status(201).json({ success: true, message: `Student enrolled as ${rollNumber}`, data: { rollNumber, branch: branch.code, studentId: student.id, feeAccountId: account.id, invitationEmail: emailSent ? "sent" : "not_sent", parentAlert } });
+});
+
 const listMerit = asyncHandler(async (req, res) => {
   const course = clean(req.query.course, 120);
   const rows = await pg().admissionEnquiry.findMany({
@@ -274,4 +323,4 @@ const exportEnquiries = asyncHandler(async (req, res) => {
   res.send(`\uFEFF${head.join(",")}\n${lines.join("\n")}`);
 });
 
-module.exports = { createEnquiry, createApplication, applicationPaymentStatus, createApplicationPaymentOrder, verifyApplicationPayment, listEnquiries, listMerit, updateEnquiry, deleteEnquiry, exportEnquiries, csvCell, normalizePhone };
+module.exports = { createEnquiry, createApplication, applicationPaymentStatus, createApplicationPaymentOrder, verifyApplicationPayment, listEnquiries, listMerit, updateEnquiry, enrollApplication, deleteEnquiry, exportEnquiries, csvCell, normalizePhone };

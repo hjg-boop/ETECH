@@ -1,9 +1,13 @@
+import UiText, { useLanguage as useUiLocale, translate as uiTranslate, translateMessage as uiMessage } from "../../components/LocalizedText";
+import { useLanguage, translate } from "../../components/LocalizedText";
+import LocalizedText from "../../components/LocalizedText";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import api, { apiErrorMessage } from "../../services/api";
 import { useToast } from "../../context/ToastContext";
 
 const FacultyProfile = () => {
+  useLanguage();
   const [data, setData] = useState(null);
   const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(true);
@@ -44,7 +48,7 @@ const FacultyProfile = () => {
 
   if (loading || !data) {
     return (
-      <DashboardLayout title="Profile">
+      <DashboardLayout title={translate("Profile")}>
         <div className="loading-state">
           <span className="spinner" />
         </div>
@@ -55,45 +59,45 @@ const FacultyProfile = () => {
   const { faculty } = data;
 
   return (
-    <DashboardLayout title="Profile">
+    <DashboardLayout title={translate("Profile")}>
       <div className="page-header">
         <div>
-          <h2>My profile</h2>
-          <p>Contact details can be updated here. Department and role are managed by admin.</p>
+          <h2><LocalizedText>My profile</LocalizedText></h2>
+          <p><LocalizedText>Contact details can be updated here. Department and role are managed by admin.</LocalizedText></p>
         </div>
       </div>
 
       <div className="card card-pad" style={{ maxWidth: 560 }}>
         <div className="form-grid">
           <div className="field">
-            <label>Name</label>
+            <label>{<LocalizedText>Name</LocalizedText>}</label>
             <input value={faculty.user?.name || ""} disabled />
           </div>
           <div className="field">
-            <label>Employee ID</label>
+            <label><LocalizedText>Employee ID</LocalizedText></label>
             <input value={faculty.employeeId} disabled />
           </div>
           <div className="field">
-            <label>Email</label>
+            <label><LocalizedText>Email</LocalizedText></label>
             <input value={faculty.user?.email || ""} disabled />
           </div>
           <div className="field">
-            <label>Department</label>
+            <label><LocalizedText>Department</LocalizedText></label>
             <input value={faculty.department?.name || ""} disabled />
           </div>
           <div className="field">
-            <label>Designation</label>
+            <label><LocalizedText>Designation</LocalizedText></label>
             <input value={faculty.designation} disabled />
           </div>
         </div>
 
         <form onSubmit={handleSave}>
           <div className="field" style={{ maxWidth: 260 }}>
-            <label>Phone number</label>
-            <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Your phone number" />
+            <label><LocalizedText>Phone number</LocalizedText></label>
+            <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={translate("Your phone number")} />
           </div>
           <button className="btn btn-primary" type="submit" disabled={saving}>
-            {saving ? "Saving..." : "Save changes"}
+            {saving ? uiTranslate("Saving...") : uiTranslate("Save changes")}
           </button>
         </form>
       </div>

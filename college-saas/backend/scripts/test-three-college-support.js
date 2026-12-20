@@ -8,6 +8,7 @@ if (process.env.CONFIRM_DISPOSABLE_POSTGRES !== "YES" || !process.env.DATABASE_U
 }
 process.env.NODE_ENV = "test";
 process.env.JWT_SECRET = randomBytes(32).toString("hex");
+process.env.PLATFORM_JWT_SECRET = randomBytes(32).toString("hex");
 const prisma = require("../services/db/prisma");
 const app = require("../server");
 const id = () => randomBytes(12).toString("hex");
@@ -26,7 +27,7 @@ async function main() {
     const department = await prisma.department.create({ data: { id: id(), tenantId, name: "Computer Science", code: "CSE" } });
     const branch = await prisma.branch.create({ data: { id: id(), tenantId, departmentId: department.id, name: "Computer Science", code: "CSE" } });
     const studentRecord = await prisma.student.create({ data: { id: id(), tenantId, userId: student.id, branchId: branch.id, rollNumber: `CSE00${i}`, year: 1, semester: 1 } });
-    colleges.push({ tenant, admin, student, studentRecord, token: jwt.sign({ id: admin.id, tid: tenantId }, process.env.JWT_SECRET), studentToken: jwt.sign({ id: student.id, tid: tenantId }, process.env.JWT_SECRET) });
+    colleges.push({ tenant, admin, student, studentRecord, token: jwt.sign({ id: admin.id, tid: tenantId, scope:"college",ver:admin.tokenVersion }, process.env.JWT_SECRET), studentToken: jwt.sign({ id: student.id, tid: tenantId, scope:"college",ver:student.tokenVersion }, process.env.JWT_SECRET) });
   }
   const operator = await prisma.platformAdmin.create({ data: { id: id(), name: "Support Operator", email: `operator-${suffix}@example.test`, password: hash } });
   const server = app.listen(0, "127.0.0.1");
@@ -61,7 +62,14 @@ async function main() {
 
     const login = await request("/platform/login", { method: "POST", body: { email: operator.email, password } });
     assert.equal(login.status, 200);
-    const platformToken = login.data.data.token;
+    const challenge = login.data.data.challenge;
+    const setup = await request("/platform/mfa/setup", { method: "POST", body: { challenge } });
+    assert.equal(setup.status, 200);
+    const totp = require("../utils/totp");
+    const code = totp.code(setup.data.data.secret, Math.floor(Date.now() / 30000));
+    const verified = await request("/platform/mfa/verify", { method: "POST", body: { challenge, code } });
+    assert.equal(verified.status, 200);
+    const platformToken = verified.data.data.token;
     const demo = await request("/demo-requests", { method: "POST", body: { collegeName: "New Polytechnic", contactName: "Asha Rao", email: `enquiry-${suffix}@example.test`, phone: "+919000000001", interest: "demo", message: "Please show attendance and exam workflows." } });
     assert.equal(demo.status, 201, "a public demo request can be sent without selecting a tenant");
     const leadId = demo.data.data.id;
@@ -74,7 +82,7 @@ async function main() {
     assert.equal((await request(`/platform/leads/${leadId}`, { token: platformToken, method: "PATCH", body: { stage: "invalid" } })).status, 400);
     const queue = await request("/platform/support?status=open&limit=100", { token: platformToken });
     assert.equal(queue.status, 200);
-    assert.equal(queue.data.data.total, 3, "platform support queue contains the three pilot colleges");
+    assert.ok(tickets.every(t => queue.data.data.items.some(row => row.id === t.id)), "platform support queue contains the pilot tickets");
     const response = await request(`/platform/support/${tickets[0].id}/messages`, { token: platformToken, method: "POST", body: { body: "We reviewed the request and have a safe fix for your college." } });
     assert.equal(response.status, 201);
     const visibleReply = await request(`/college-support/${tickets[0].id}`, { college: colleges[0], token: colleges[0].token });

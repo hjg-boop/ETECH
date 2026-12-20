@@ -1,3 +1,4 @@
+import api from "../services/api";
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -13,14 +14,16 @@ const Impersonate = () => {
     once.current = true;
     const token = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("token");
     if (!token || token.split(".").length !== 3) { setError("This support link is not valid."); return; }
-    try {
+    (async()=>{try {
       const payload = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-      localStorage.setItem("cp_token", token);
-      localStorage.removeItem("cp_user");
+      window.history.replaceState(null,"",window.location.pathname);
+      await api.post("/auth/support-session",{ticket:token});
+      localStorage.setItem("cp_user", "{}");
       localStorage.setItem("cp_support", JSON.stringify({ by: payload.imp || "support", exp: payload.exp * 1000 }));
     } catch { setError("This support link is not valid."); return; }
     window.history.replaceState(null, "", window.location.pathname); // drop the token from the address bar
     window.location.replace("/admin"); // full reload so the app starts with the new session
+    })();
   }, [navigate]);
 
   return <div className="loading-state" style={{ flexDirection: "column", gap: 8 }}>{error ? <p role="alert">{error}</p> : <><span className="spinner" /><p>Opening support session...</p></>}</div>;

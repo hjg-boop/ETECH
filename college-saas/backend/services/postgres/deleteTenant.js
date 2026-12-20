@@ -3,11 +3,11 @@ const { newId } = require("../db/id");
 
 // Children before referenced records. The root deletion cascades simple tenant-owned data.
 const order = [
-  "facultyPayslip",
+  "staffProfileChange","staffPersonalProfile","facultyPayslip",
   "onlineOrder", "payment", "feeAccountHead", "studentFeeAccount", "feeHead", "libraryIssue", "hostelComplaint",
   "hostelOccupancy", "hostelRoom", "hostel", "transportAllocation", "bus",
   "parentChild", "notification", "notice", "document", "assignmentSubmission", "assignment",
-  "onlineExamSubmission", "onlineExam", "certificate", "mark", "midResult", "exam", "attendanceSession", "timetableSlot",
+  "onlineExamSubmission", "onlineExam", "certificate", "mark", "midResult", "exam", "attendanceLateEvent", "attendanceDayNotice", "attendanceSession", "attendanceOpeningBalance","attendanceImportBatch", "timetableSlot",
   "facultyAssignment", "section", "subject", "student", "faculty", "user", "branch", "department",
 ];
 

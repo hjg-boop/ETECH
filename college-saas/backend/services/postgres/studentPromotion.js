@@ -13,16 +13,16 @@ async function scope(db, tenantId, input) {
   const { branchId, academicYearId, fromYear, fromSemester } = input;
   const year = Number(fromYear);
   const semester = Number(fromSemester);
-  if (!isId(branchId) || !isId(academicYearId) || !Number.isInteger(year) || year < 1 || year > 4 ||
-    ![year * 2 - 1, year * 2].includes(semester)) throw fail(400, "Choose a program, current year, semester, and destination academic year.");
+  if (!isId(branchId) || !isId(academicYearId) || !Number.isInteger(year) || year < 1 || year > 10 || !Number.isInteger(semester)) throw fail(400, "Choose a program, current year, semester, and destination academic year.");
   const [branch, academicYear] = await Promise.all([
-    db.branch.findFirst({ where: { tenantId, id: branchId }, select: { totalYears: true } }),
+    db.branch.findFirst({ where: { tenantId, id: branchId }, select: { totalYears: true, termsPerYear:true } }),
     db.academicYear.findFirst({ where: { tenantId, id: academicYearId }, select: { label: true } }),
   ]);
   if (!branch || !academicYear) throw fail(404, "Program or academic year was not found in this college.");
   if (year >= branch.totalYears) throw fail(400, "This program has no next year for the selected class.");
+  if(!require('../../utils/programTerms').validTerm(year,semester,branch.termsPerYear)) throw fail(400,'Term does not match the program year.');
   const toYear = year + 1;
-  const toSemester = year * 2 + 1;
+  const toSemester = year * branch.termsPerYear + 1;
   const sections = await db.section.findMany({ where: { tenantId, branchId, year: toYear, semester: toSemester },
     orderBy: { name: "asc" }, select: { name: true } });
   return { where: { tenantId, branchId, year, semester, studentStatus: "active", user: { status: "active" } },

@@ -1,0 +1,305 @@
+// Real API, synthetic database and built UI; no provider calls or customer records.
+// Run after db:migrate:deploy and npm run build. Requires an isolated PostgreSQL database.
+const assert=require("node:assert/strict"), crypto=require("node:crypto"), path=require("node:path");
+const express=require("../../backend/node_modules/express");
+const {chromium}=require("playwright-core");
+if(process.env.CONFIRM_DISPOSABLE_POSTGRES!=="YES" || !process.env.DATABASE_URL) throw Error("Disposable database required");
+process.env.NODE_ENV="test";
+process.env.JWT_SECRET=crypto.randomBytes(32).toString("hex");
+process.env.PLATFORM_JWT_SECRET=crypto.randomBytes(32).toString("hex");
+const origin=process.env.SIDEBAR_SMOKE_ORIGIN||"http://localhost:5000";
+if(!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)) throw Error("Use a local test origin");
+process.env.CLIENT_URL=origin;
+const db=require("../../backend/services/db/prisma");
+const app=require("../../backend/server");
+const session=require("../../backend/middleware/browserSession");
+const token=require("../../backend/utils/generateToken");
+const {signPlatformToken}=require("../../backend/middleware/platformAuth");
+const {newId}=require("../../backend/services/db/id");
+
+const workspaces={principal:"principal",hostel_warden:"hostel",transport_manager:"transport",librarian:"library",admission_officer:"admissions",examination_cell:"examination",placement_officer:"placement",hr_manager:"hr",vice_principal:"vice-principal",website_manager:"website",receptionist:"reception",maintenance_support:"maintenance",canteen_staff:"canteen"};
+async function fixture(){
+ const tenantId=newId(),slug="route-"+tenantId;
+ await db.tenant.create({data:{id:tenantId,slug,name:"Synthetic college",status:"active",plan:"enterprise"}});
+ await db.canteenSettings.create({data:{tenantId,walletEnabled:true,staffDeductionEnabled:true}});
+ const departmentId=newId(),branchId=newId(),subjectId=newId(),studentId=newId(),facultyId=newId();
+ await db.department.create({data:{id:departmentId,tenantId,name:"Science",code:"SCI"}});
+ if(process.env.SIDEBAR_POLISH_ONLY==="1")await db.department.create({data:{id:newId(),tenantId,name:"Disposable department",code:"TEMP"}});
+ await db.branch.create({data:{id:branchId,tenantId,name:"Engineering",code:"CSE",departmentId}});
+ await db.section.create({data:{id:newId(),tenantId,branchId,year:1,semester:1,name:"A"}});
+ const accounts=[];
+ for(const label of ["admin","hod","faculty","student","parent","accountant","staff",...Object.keys(workspaces)]){
+   const role=workspaces[label]?"staff":label,id=newId();
+   const user=await db.user.create({data:{id,tenantId,name:"Synthetic "+label,role,email:label+"@example.invalid",password:"unusable-test-hash",departmentId:["faculty","hod"].includes(role)?departmentId:undefined}});
+   accounts.push({label,role,id,version:user.tokenVersion});
+   if(role==="faculty")await db.faculty.create({data:{id:facultyId,tenantId,userId:id,departmentId,employeeId:"F001"}});
+   if(role==="student")await db.student.create({data:{id:studentId,tenantId,userId:id,branchId,year:1,semester:1,section:"A",rollNumber:"R001",residence:"hosteller",usesCollegeBus:true}});
+   if(role==="parent")await db.parentChild.create({data:{tenantId,parentId:id,studentId}});
+   if(workspaces[label])await db.staffWorkspaceGrant.create({data:{tenantId,userId:id,workspace:label,permissions:label==="principal"||label==="vice_principal"?require("../../backend/services/postgres/leadershipAccess").permissions:[]}});
+ }
+ const dayUser=await db.user.create({data:{id:newId(),tenantId,name:"Synthetic day scholar",role:"student",email:"day@example.invalid",password:"unusable-test-hash"}});
+ const day=await db.student.create({data:{id:newId(),tenantId,userId:dayUser.id,branchId,year:1,semester:1,section:"A",rollNumber:"R002",residence:"day_scholar",usesCollegeBus:false}});
+ await db.parentChild.create({data:{tenantId,parentId:accounts.find(a=>a.role==="parent").id,studentId:day.id}});
+ accounts.push({label:"day_scholar",role:"student",id:dayUser.id,version:dayUser.tokenVersion});
+ await db.subject.create({data:{id:subjectId,tenantId,subjectName:"Maths",subjectCode:"MATH",departmentId,branchId,year:1,semester:1,facultyId}});
+ await db.facultyAssignment.create({data:{id:newId(),tenantId,facultyId,departmentId,branchId,subjectId,year:1,semester:1,section:"A"}});
+ if(process.env.SIDEBAR_ATTENDANCE_ONLY==="1"){
+   const teacher=accounts.find(a=>a.role==="faculty");
+   for(const periodNumber of [1,2])await db.timetableSlot.create({data:{id:newId(),tenantId,branchId,subjectId,facultyId,year:1,semester:1,section:"A",day:"Monday",periodNumber,startTime:periodNumber===1?"08:00":"09:00",endTime:periodNumber===1?"08:50":"09:50"}});
+   const historic=new Date("2026-01-05T00:00:00Z");
+   const today=new Date(new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())+"T00:00:00Z");
+   for(const date of [historic,today])await db.attendanceSession.create({data:{id:newId(),tenantId,branchId,subjectId,year:1,semester:1,section:"A",date,periodNumber:1,markedById:teacher.id,records:[{student:studentId,status:"absent"},{student:day.id,status:"present"}]}});
+ }
+ return {tenantId,slug,accounts};
+}
+(async()=>{
+ const {SIDEBAR_LINKS}=await import("../src/utils/sidebarLinks.js");
+ const {tenantId,slug,accounts}=await fixture();
+ const operator=await db.platformAdmin.create({data:{id:newId(),name:"Synthetic operator",email:newId()+"@example.invalid",password:"unusable-test-hash",mfaEnabled:true}});
+ const server=express(),dist=path.resolve(__dirname,"../dist");
+ // The real Express application receives the original /api URL unchanged.
+ server.use((req,res,next)=>req.path.startsWith("/api/")?app(req,res):next());
+ server.use(express.static(dist));server.get("*",(_req,res)=>res.sendFile(path.join(dist,"index.html")));
+ const listener=server.listen(Number(new URL(origin).port));
+ await new Promise((resolve,reject)=>{listener.once("listening",resolve);listener.once("error",reject)});
+ let browser;
+ const issues=[],records=[],pages=[];
+ try{
+  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
+  if(process.env.SIDEBAR_RELEASE_ONLY==="1"){
+    const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"block"});
+    try{
+      const page=await context.newPage();
+      await page.goto(origin+"/college-login",{waitUntil:"domcontentloaded"});
+      await page.getByLabel("College code",{exact:true}).fill("admin");
+      await page.getByRole("button",{name:"Continue to college login"}).click();
+      await page.getByRole("alert").waitFor();
+      await page.getByLabel("College code",{exact:true}).fill(slug);
+      await page.getByRole("button",{name:"Continue to college login"}).click();
+      await page.waitForURL(url=>url.pathname==="/login"&&url.searchParams.get("tenant")===slug);
+      await page.getByText("Synthetic college",{exact:false}).first().waitFor();
+      pages.push({label:"public",page:"/college-login",calls:0});
+    }finally{await context.close();}
+  }
+  const personas=[...accounts,{label:"platform_admin",role:"platform",id:operator.id,version:operator.tokenVersion}];
+  const selected=process.env.SIDEBAR_ROLES?.split(",");
+  for(const account of personas.filter(a=>!selected||selected.includes(a.label))){
+   const {label,role,id,version}=account,platform=role==="platform";
+   const context=await browser.newContext({viewport:{width:1280,height:900},serviceWorkers:"block"});
+   try{
+    const req={headers:{origin,...(!platform?{"x-tenant":slug}:{})}};
+    const value=platform?signPlatformToken(id,version):token(id,role,tenantId,{version});
+    await context.addCookies([{name:session.name(req,platform?"platform":"college"),value,url:origin,httpOnly:true,sameSite:"Lax"}]);
+    await context.addInitScript(({slug,platform})=>{
+     if(platform){sessionStorage.setItem("platformSignedIn","1");}else{localStorage.setItem("cp_tenant",slug);localStorage.setItem("cp_user","{}");}
+    },{slug,platform});
+    await context.route("**/*",route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+    const page=await context.newPage();
+    let current="",pending=[];
+    page.on("pageerror",error=>issues.push({label,page:current,type:"pageerror",message:error.name+":"+error.message.slice(0,140)}));
+    page.on("response",response=>{
+      const url=new URL(response.url());
+      if(!url.pathname.startsWith("/api/"))return;
+      const item={label,page:current,method:response.request().method(),endpoint:url.pathname,status:response.status()};
+      records.push(item);
+      if(item.status>=400) pending.push((async()=>{
+       let body;try{body=await response.json();}catch{}
+       item.code=body?.code||null;
+       // A missing resource can legitimately be 404. The app's catch-all is not.
+       if(item.status>=500||item.status===401||item.status===403||
+          (item.status===404&&(body?.code==="ROUTE_NOT_FOUND"||body?.message==="Route not found"))){
+         issues.push({...item,type:item.status===404?"missing-route":"api-status",message:body?.message||"Non-JSON error"});
+       }
+      })());
+    });
+    let links=platform?["/platform/dashboard"]:SIDEBAR_LINKS[role].map(x=>x.to);
+    if(workspaces[label])links=["/staff","/staff/"+workspaces[label],...links.filter(x=>x!=="/staff")];
+    if(label==="examination_cell")links.push("/academic-progress");
+    if(label==="day_scholar") links=["/student","/student/hostel","/student/bus"];
+    if(label==="canteen_staff")links.push(...["menu","counter","reports","settlement"].map(tab=>"/staff/canteen?tab="+tab));
+    if(process.env.SIDEBAR_ATTENDANCE_ONLY==="1"){
+      const targets={faculty:["/faculty/attendance"],student:["/student/attendance"],parent:["/parent"],hod:["/hod/attendance"],admin:["/admin/messaging"],platform_admin:["/platform/dashboard"]};
+      links=targets[label]||[];
+    }
+    if(process.env.SIDEBAR_IMPORT_ONLY==="1")links=label==="admin"?["/admin/attendance-import"]:[];
+    if(process.env.SIDEBAR_PROFILE_ONLY==="1")links=label==="admin"?["/admin/staff-profiles"]:["student","parent","day_scholar","platform_admin"].includes(label)?[]:["/staff/profile"];
+    if(process.env.SIDEBAR_RELEASE_ONLY==="1")links=({admin:["/admin/erp-import","/admin/online-payments"],student:["/student/fees"],parent:["/parent"],faculty:["/faculty/attendance"],accountant:["/accountant/students"],platform_admin:["/platform/partners"]})[label]||[];
+    if(process.env.SIDEBAR_POLISH_ONLY==="1")links=({admin:["/admin/departments"],student:["/student","/student/fees","/student/timetable","/student/certificates","/student/mentor","/student/exam-services","/student/requests","/student/canteen"],parent:["/parent","/parent/canteen"],faculty:["/faculty/attendance","/faculty/teaching-records","/faculty/academic-duties","/faculty/mid-results","/staff/profile","/staff/requests"],accountant:["/accountant/students","/accountant/fee-structure","/staff/profile"],platform_admin:["/platform/partners"]})[label]||[];
+    for(const href of [...new Set(links)]){
+      current=href;let start=records.length;
+      await page.goto(origin+href,{waitUntil:"domcontentloaded",timeout:15000});
+      if(!platform) await page.locator(".dashboard-shell").waitFor({timeout:5000}).catch(()=>{});
+      await page.waitForLoadState("networkidle",{timeout:8000}).catch(()=>{});
+      await Promise.allSettled(pending);pending=[];
+      if(label==="day_scholar"){
+        assert.equal(await page.locator('a[href="/student/hostel"]').count(),0);
+        assert.equal(await page.locator('a[href="/student/bus"]').count(),0);
+        if(href!=="/student") await page.getByRole("heading",{name:href.endsWith("hostel")?"Hostel not available":"Transport not available"}).waitFor({timeout:5000});
+      }
+      if(label==="student"&&href==="/student"){
+        assert.ok(await page.locator('a[href="/student/hostel"]').count()>0);
+        assert.ok(await page.locator('a[href="/student/bus"]').count()>0);
+      }
+      if(process.env.SIDEBAR_ATTENDANCE_ONLY==="1"){
+        if(label==="faculty"){
+          await page.locator("#attendance-session-date").fill("2026-01-05");
+          await page.getByRole("button",{name:"P2",exact:true}).waitFor();
+          await page.getByRole("button",{name:"P2",exact:true}).click();
+          const absent=page.locator(".attendance-student-card").filter({hasText:"R001"});
+          await absent.waitFor();
+          assert.match(await absent.innerText(),/Absent · P1/);
+          assert.match(await page.locator(".attendance-student-card").filter({hasText:"R002"}).innerText(),/Present · P1/);
+          await absent.click();
+          await page.getByRole("button",{name:"Save Attendance",exact:true}).click();
+          await page.getByText("Attendance updated successfully.",{exact:true}).first().waitFor();
+          await page.getByRole("button",{name:"P1",exact:true}).click();
+          await page.locator(".attendance-student-card").filter({hasText:"R001"}).waitFor();
+          assert.match(await page.locator(".attendance-student-card").filter({hasText:"R001"}).innerText(),/Late arrival/);
+        }
+        if(label==="student")await page.getByRole("heading",{name:"Daily attendance",exact:true}).waitFor();
+        if(label==="hod")await page.getByRole("heading",{name:"Today’s recorded attendance",exact:true}).waitFor();
+        if(label==="admin"){
+          await page.getByText("Daily attendance cutoff (IST)",{exact:true}).waitFor();
+          await page.locator('input[type="time"]').fill("18:10");
+          await page.getByRole("button",{name:"Save settings",exact:true}).click();
+          await page.getByText("Alert settings saved",{exact:true}).first().waitFor();
+          const stored=await db.collegeSettings.findUnique({where:{tenantId}});
+          assert.equal(stored.alerts.absenceCutoff,"18:10");
+          assert.equal(await db.auditLog.count({where:{tenantId,module:"attendance",action:"Updated alert and late attendance settings"}}),1);
+        }
+      }
+      if(process.env.SIDEBAR_PROFILE_ONLY==="1"){
+        if(label==="admin")await page.getByRole("heading",{name:"Staff Profile Approvals",exact:true}).waitFor();
+        else {
+          await page.getByRole("heading",{name:"Synthetic "+label,exact:true}).waitFor();
+          assert.equal(await page.getByRole("button",{name:"Exit",exact:true}).count(),0);
+          if(label==="faculty"){
+            await page.getByRole("button",{name:"Personal details",exact:true}).click();
+            await page.getByLabel("Phone number",{exact:true}).fill("9876543210");
+            await page.getByRole("button",{name:"Save changes",exact:true}).click();
+            await page.getByText("Contact updated",{exact:true}).waitFor();
+            assert.equal((await db.user.findUnique({where:{id}})).phone,"9876543210");
+            await page.getByRole("button",{name:"Attendance",exact:true}).click();
+            await page.getByRole("heading",{name:"Monthly calendar",exact:true}).waitFor();
+            await page.getByRole("button",{name:"Check in",exact:true}).click();
+            await page.getByRole("button",{name:"Check out",exact:true}).waitFor();
+            await page.getByRole("button",{name:"Salary and payslips",exact:true}).click();
+            await page.getByRole("heading",{name:"Published payslips",exact:true}).waitFor();
+            await page.getByRole("button",{name:"Employment terms",exact:true}).click();
+            await page.getByRole("heading",{name:"My Employment Terms",exact:true}).waitFor();
+            await page.getByRole("button",{name:"Onboarding",exact:true}).click();
+            await page.getByRole("heading",{name:"My Onboarding",exact:true}).waitFor();
+            await page.getByRole("button",{name:"Duties",exact:true}).click();
+            await page.getByRole("heading",{name:"Invigilation duties",exact:true}).waitFor();
+            await page.getByRole("button",{name:"Documents",exact:true}).click();
+            await page.getByRole("heading",{name:"Employment documents",exact:true}).waitFor();
+            await page.goto(origin+"/faculty/profile",{waitUntil:"domcontentloaded"});
+            await page.getByRole("heading",{name:"Personal details",exact:true}).waitFor();
+            assert.equal(new URL(page.url()).searchParams.get("tab"),"personal");
+          }
+          if(["hod","principal","accountant","hr_manager"].includes(label)){
+            await page.getByRole("button",{name:"Staff summary",exact:true}).click();
+            await page.getByRole("heading",{name:"Staff summary",exact:true}).waitFor();
+          }
+          if(label==="hod")assert.equal(await page.getByRole("combobox").count(),0);
+        }
+        await page.waitForLoadState("networkidle",{timeout:8000}).catch(()=>{});
+        await Promise.allSettled(pending);pending=[];
+      }
+      if(process.env.SIDEBAR_IMPORT_ONLY==="1"&&label==="admin"){
+        page.on("dialog",dialog=>dialog.accept());
+        await page.locator('input[type="file"]').setInputFiles({name:"attendance.csv",mimeType:"text/csv",buffer:Buffer.from("RollNumber,Date,Period,SubjectCode,Status\nR001,2026-01-05,1,MATH,P")});
+        await page.getByRole("button",{name:"Preview import",exact:true}).click();
+        await page.getByRole("button",{name:"Confirm and import",exact:true}).waitFor();
+        assert.equal(await db.attendanceSession.count({where:{tenantId,source:"import"}}),0);
+        await page.getByRole("button",{name:"Confirm and import",exact:true}).click();
+        await page.getByRole("heading",{name:"Attendance import committed",exact:true}).waitFor();
+        await page.getByRole("button",{name:"Undo batch",exact:true}).waitFor();
+        assert.equal(await db.attendanceSession.count({where:{tenantId,source:"import"}}),1);
+        await page.getByRole("button",{name:"Undo batch",exact:true}).click();
+        await page.getByRole("cell",{name:"Undone",exact:true}).waitFor();
+        assert.equal(await db.attendanceSession.count({where:{tenantId,source:"import"}}),0);
+        await page.waitForLoadState("networkidle",{timeout:8000}).catch(()=>{});
+        await Promise.allSettled(pending);pending=[];
+      }
+      if(label==="parent"&&href==="/parent"){
+        await page.getByRole("button",{name:"Synthetic student",exact:true}).click();
+        await page.getByRole("tab",{name:"Hostel",exact:true}).waitFor();
+        await page.getByRole("tab",{name:"Bus",exact:true}).waitFor();
+        if(process.env.SIDEBAR_ATTENDANCE_ONLY==="1"){await page.getByRole("tab",{name:"Attendance",exact:true}).click();await page.getByRole("heading",{name:"Daily attendance",exact:true}).waitFor();}
+        await page.getByRole("tab",{name:"Hostel",exact:true}).click();
+        await page.getByText("No room has been assigned to your child yet.",{exact:true}).waitFor();
+        await page.getByRole("tab",{name:"Bus",exact:true}).click();
+        await page.getByText("No bus is assigned to your child.",{exact:true}).waitFor();
+        await page.getByRole("button",{name:"Synthetic day scholar",exact:true}).click();
+        await page.getByText("R002",{exact:false}).first().waitFor();
+        assert.equal(await page.getByRole("tab",{name:"Hostel",exact:true}).count(),0);
+        assert.equal(await page.getByRole("tab",{name:"Bus",exact:true}).count(),0);
+        await page.waitForLoadState("networkidle",{timeout:8000}).catch(()=>{});
+        await Promise.allSettled(pending);pending=[];
+      }
+      if(process.env.SIDEBAR_RELEASE_ONLY==="1" && ["student","parent","faculty","accountant"].includes(label)){
+        await page.setViewportSize({width:390,height:844});
+        if(await page.getByRole("button",{name:"Switch to Telugu"}).count())await page.getByRole("button",{name:"Switch to Telugu"}).click();
+        assert.equal(await page.locator("html").getAttribute("lang"),"te");
+        await page.waitForTimeout(250);
+        const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+        pages.push({label,page:href,language:"te",width:390,overflow});
+        await page.getByRole("button",{name:"Switch to English"}).click();
+      }
+      if(process.env.SIDEBAR_POLISH_ONLY==="1"){
+        if(label==="admin"){
+          const row=page.getByRole("row").filter({hasText:"Science"}).first();
+          await row.getByRole("button",{name:"Edit",exact:true}).click();
+          await page.getByRole("heading",{name:"Edit department",exact:true}).waitFor();
+          await page.locator(".modal-close").click();
+          await row.getByRole("button",{name:"More actions",exact:true}).click();
+          const menu=page.locator(".table-action-popup");
+          await menu.waitFor();
+          assert.equal(await menu.getByRole("button",{name:"Delete",exact:true}).count(),1);
+          assert.equal(await menu.locator(".danger-action").count(),1);
+          await menu.getByRole("button",{name:"Delete",exact:true}).click();
+          await page.getByRole("heading",{name:"Are you sure?",exact:true}).waitFor();
+          await page.getByRole("button",{name:"Cancel",exact:true}).click();
+          assert.equal(await db.department.count({where:{tenantId,name:"Science"}}),1);
+          await row.getByRole("button",{name:"More actions",exact:true}).click();
+          await page.keyboard.press("Escape");
+          await menu.waitFor({state:"hidden"});
+          // Confirm an actual delete only for an isolated empty fixture department.
+          const disposable=page.getByRole("row").filter({hasText:"Disposable department"});
+          await disposable.getByRole("button",{name:"More actions",exact:true}).click();
+          await menu.getByRole("button",{name:"Delete",exact:true}).click();
+          await page.locator(".modal-panel").getByRole("button",{name:"Delete",exact:true}).click();
+          await disposable.waitFor({state:"detached"});
+          assert.equal(await db.department.count({where:{tenantId,name:"Disposable department"}}),0);
+          assert.equal(await db.department.count({where:{tenantId,name:"Science"}}),1);
+        }
+        if(["student","parent","faculty","accountant","admin"].includes(label)){
+          await page.setViewportSize({width:390,height:844});
+          const optionValues=await page.locator("select").evaluateAll(selects=>selects.map(s=>[...s.options].map(o=>o.value)));
+          await page.getByRole("button",{name:"Switch to Telugu"}).click();
+          assert.equal(await page.locator("html").getAttribute("lang"),"te");
+          await page.waitForTimeout(150);
+          assert.deepEqual(await page.locator("select").evaluateAll(selects=>selects.map(s=>[...s.options].map(o=>o.value))),optionValues,"Language changed select values");
+          const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+          pages.push({label,page:href,language:"te",width:390,overflow});
+          await page.getByRole("button",{name:"Switch to English"}).click();
+          await page.setViewportSize({width:1280,height:900});
+        }
+      }
+      const actual=new URL(page.url());
+      if(actual.pathname!==href.split("?")[0])issues.push({label,page:href,type:"redirect",actual:actual.pathname});
+      // At least the auth and tenant calls must have completed for college screens.
+      if(!platform && !await page.locator(".dashboard-shell").count())issues.push({label,page:href,type:"no-dashboard"});
+      pages.push({label,page:href,calls:records.length-start});
+    }
+   }finally{await context.close();}
+  }
+  const report=JSON.stringify({pages,records,issues},null,2);
+  if(process.env.SIDEBAR_REPORT)require("node:fs").writeFileSync(process.env.SIDEBAR_REPORT,report);
+  console.log(report);
+  assert.equal(issues.length,0,`${issues.length} sidebar issues; inspect the JSON report`);
+ }finally{
+  await browser?.close();await new Promise(r=>listener.close(r));await db.$disconnect();
+ }
+})().catch(error=>{console.error(error.message);process.exitCode=1;});

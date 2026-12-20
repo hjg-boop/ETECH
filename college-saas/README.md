@@ -50,8 +50,9 @@ General uploads use `backend/uploads/` by default. Protect that directory with a
 
 ## API overview
 
-All responses follow `{ success, message, data }`. Protected routes require
-`Authorization: Bearer <token>` header, obtained from `POST /api/auth/login`.
+API responses generally follow `{ success, message, data }`. Browser authentication uses HttpOnly session cookies from `POST /api/auth/login` and `POST /api/platform/login`, with MFA when required. Send credentials and the CSRF nonce from `GET /api/session/csrf` on browser writes. Bearer authentication is limited to automated tests and the explicit non-production staging fallback. See [security and deployment](SECURITY-AND-DEPLOYMENT.md) for same-site and cross-origin settings.
+
+The current schema has 69 migrations; run `npm run db:migrate:deploy` with the intended database before starting the new backend. The [staff profile release report](STAFF-PROFILE-RELEASE-REPORT.md) and [progress log](PROGRESS.md) describe validated scope and remaining gaps.
 
 | Method | Route                          | Access                  |
 |--------|--------------------------------|--------------------------|
@@ -112,3 +113,27 @@ For the Render Blueprint, Vercel and live integration checklist, see [Production
 ## Master prompt status
 
 See [Master prompt implementation status](MASTER-PROMPT-STATUS.md) for the latest payroll, meetings, reporting, and release acceptance status.
+
+## Cashless canteen
+
+See [Canteen wallet setup and operations](CANTEEN-WALLET-GUIDE.md) and the Telugu setup handbook.
+
+### Route audit checkpoint
+
+See [PROGRESS.md](PROGRESS.md) for the continuation scope and verified phase boundary. API and frontend contract version 1.1.0; if `VITE_EXPECTED_API_VERSION` is explicitly configured, update it to `1.1.0`. Run `npm run audit:routes --prefix backend` for the static inventory; computed URLs require runtime checking. The repository-root GitHub Actions workflow runs the real PostgreSQL/Chromium sidebar test. Deploy the backend and migrations before the matching frontend. This local verification does not prove hosted connectivity or live integrations.
+
+### Hostel and transport eligibility
+
+Student hostel access means the residence is set to Hosteller **or** there is an existing hostel room allocation. Bus access requires the college-bus flag. The parent portal evaluates each linked child separately. The API rechecks eligibility on every service request; a stale bookmark cannot bypass it. Students' open sessions refresh service flags on focus and periodically.
+
+Allocating a student to a hostel room or bus updates the student's profile and synchronizes the current academic year's configured fees in the same serializable transaction. Edit residence or bus use in Admin → Students to release unwanted allocations. For a legacy mismatch with unchanged flags, explicitly select **Apply selected residence and bus settings to existing allocations and current fee charges**. Ordinary unrelated edits do not remove allocations. Paid, scholarship-funded, installment-linked and committed online-order charges are retained; accountants must review them instead of losing payment history. A missing fee template remains a visible warning. Earlier academic years are not changed by residence edits.
+
+Review warnings in Admin → Students, Hostel → Residence and hostel fee checks (admin/warden), and the individual student fee record. Removing a bus allocation alone leaves the bus flag enabled so a student can be reassigned. The warden cannot assign the same student to another room before the existing allocation is released. Changes are tenant-scoped and audited; no new migration is needed.
+
+## Latest continuation: payment adapters, migration tool and partners
+
+See [ETECH-Remaining-Phases-Report.md](ETECH-Remaining-Phases-Report.md) for the 69-migration release, feature boundaries and test results. Use [SECURITY-AND-DEPLOYMENT.md](SECURITY-AND-DEPLOYMENT.md) and [TELUGU-SETUP.md](TELUGU-SETUP.md) before enabling the new gateways or inviting a partner. Cashfree / PayU live use is disabled by default and has not passed live merchant verification.
+
+## Final security/UI polish checkpoint
+
+See [ETECH-Final-Verification-Report.md](ETECH-Final-Verification-Report.md). The new lockfiles are required. Prisma stays at 6.19.3; scoped transitive dependency overrides passed the full disposable DB and build gate. Both npm audit modes report zero findings for backend and frontend at verification time. The shared row actions and Telugu catalog are verified within the report's stated scope.

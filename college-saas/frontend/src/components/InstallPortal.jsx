@@ -1,3 +1,4 @@
+import LocalizedText from "./LocalizedText";
 import React, { createContext, useContext, useEffect, useState } from "react";
 import Modal from "./Modal";
 
@@ -41,7 +42,7 @@ export default function InstallPortal() {
   }
 
   return <>
-    <button type="button" className="btn btn-ghost btn-sm" onClick={open}>Install portal</button>
+    <button type="button" className="btn btn-ghost btn-sm" onClick={open}><LocalizedText>Install portal</LocalizedText></button>
     {help && <Modal title="Install Campus Cloud" onClose={() => setHelp(false)}>
       <p><strong>iPhone or iPad:</strong> Open this college portal in Safari. Tap Share, then Add to Home Screen.</p>
       <p><strong>Android:</strong> Open this college portal in Chrome. Open the browser menu, then choose Install app or Add to Home screen.</p>

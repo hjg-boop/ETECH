@@ -64,7 +64,7 @@ const AdminExams = ({ navigation, title = "Exams", delegated = false }) => {
     { key: "branch", label: "Branch", render: (r) => r.branch?.code },
     { key: "date", label: "Date", render: (r) => new Date(r.date).toLocaleDateString() },
     { key: "room", label: "Room" },
-    { key: "actions", label: "Actions", render: (r) => <button className="btn btn-danger btn-sm" onClick={() => setDeleteTarget(r)}>Delete</button> },
+    { key: "actions", label: "Actions", render: (r) => <button className="btn btn-danger btn-sm" data-confirmation-handled onClick={() => setDeleteTarget(r)}>Delete</button> },
   ];
 
   return (

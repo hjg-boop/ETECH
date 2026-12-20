@@ -7,8 +7,8 @@ const crypto = require("crypto");
  * or extended. Every JSON response is signed on the way out (see middleware/uploadAccess.js), so no controller
  * needs to know about any of this.
  */
-const TTL_SECONDS = 6 * 60 * 60;
-const key = () => crypto.createHash("sha256").update(`${process.env.JWT_SECRET}:uploads`).digest();
+const TTL_SECONDS = 15 * 60;
+const key = () => crypto.createHash("sha256").update(process.env.UPLOAD_SIGNING_KEY || (process.env.NODE_ENV !== "production" ? `${process.env.JWT_SECRET}:uploads` : (()=>{throw new Error("Upload key required")})())).digest();
 
 const sign = (relPath, exp) => crypto.createHmac("sha256", key()).update(`${relPath}|${exp}`).digest("hex");
 
@@ -26,7 +26,7 @@ const isPublicPath = (rel) => rel.split("/")[1] === "public";
 // A tenant may only get signatures for ITS OWN folder (or old pre-multi-tenant flat files, which have no folder).
 const canSign = (rel, tenantId) => {
   const first = rel.split("/")[0];
-  return !OBJECT_ID.test(first) || first === String(tenantId);
+  return OBJECT_ID.test(first) && first === String(tenantId);
 };
 
 // Matches our upload URLs inside JSON text, absolute or relative, not already signed.

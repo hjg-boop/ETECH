@@ -19,7 +19,7 @@ const placement = staffAccess("placement_officer");
 const maintenance = staffAccess("maintenance_support");
 const hr = staffAccess("hr_manager");
 const student = authorize("student");
-const staff = authorize("staff");
+const staff = authorize(...staffRoles);
 router.use(protect, (req, res, next) => {
   res.set("Cache-Control", "private, no-store");
   if (req.impersonatedBy) return next(fail(403, "This workflow is unavailable in support mode"));
@@ -88,8 +88,8 @@ router.put("/attendance/correction", hr, ops(async (req, res, tenantId) => {
     throw fail(400, "Check-in and check-out must be in order, in the past, and on the selected IST date");
   }
   const row = await serializable(async (tx) => {
-    const user = typeof userId === "string" && await tx.user.findFirst({ where: { tenantId, id: userId, role: "staff" }, select: { id: true } });
-    if (!user) throw fail(404, "Non-teaching employee not found");
+    const user = typeof userId === "string" && await tx.user.findFirst({ where: { tenantId, id: userId, role: {in:staffRoles} }, select: { id: true } });
+    if (!user) throw fail(404, "Employee not found");
     const key = { tenantId, userId, day: attendanceDay };
     const where = { tenantId_userId_day: key };
     const original = await tx.staffAttendance.findUnique({ where });
@@ -109,6 +109,10 @@ const listStaff = (roles) => ops(async (req, res, tenantId) => {
     select: { id: true, name: true, role: true }, ...page(req) });
   reply(res, "Staff options", pageData(rows));
 });
+router.get("/employee-options", hr, ops(async (req,res,tenantId)=>{
+  const rows=await prisma.user.findMany({where:{tenantId,status:"active",role:{in:staffRoles}},select:{id:true,name:true,role:true},orderBy:[{name:"asc"},{id:"asc"}]});
+  reply(res,"Staff options",rows.map(u=>({_id:u.id,user:{name:u.name,role:u.role}})));
+}));
 router.get("/asset-staff", maintenance, listStaff(staffRoles));
 router.get("/invigilator-options", exams, listStaff(["faculty", "hod", "staff"]));
 

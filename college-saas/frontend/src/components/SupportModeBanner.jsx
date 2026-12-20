@@ -1,3 +1,4 @@
+import api from "../services/api";
 import React, { useEffect, useState } from "react";
 
 // Always visible while a platform admin is inside a college as support. Ends the session on exit or expiry.
@@ -6,7 +7,8 @@ const SupportModeBanner = () => {
   const info = raw ? JSON.parse(raw) : null;
   const [left, setLeft] = useState(info ? Math.max(0, Math.round((info.exp - Date.now()) / 60000)) : 0);
 
-  const exit = () => {
+  const exit = async () => {
+    await api.post("/auth/logout");
     ["cp_token", "cp_user", "cp_support"].forEach((k) => localStorage.removeItem(k));
     window.location.href = "/login";
   };

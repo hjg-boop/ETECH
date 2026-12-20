@@ -90,11 +90,12 @@ function Pdf({ id, type }) {
   return <><button className={secondary} onClick={download}>Download {type} letter</button>{error && <p role="alert">{error}</p>}</>;
 }
 
-export default function Hiring({ personal = false }) {
+export default function Hiring({ personal = false, embedded = false } = {}) {
   const title = personal ? "My Onboarding" : "Recruitment and Onboarding";
-  return <DashboardLayout title={title}><div className="campus-facility">
+  const Layout = embedded ? EmbeddedProfileSection : DashboardLayout;
+  return <Layout title={title}><div className="campus-facility">
     <h2>{title}</h2>{personal ? <Personal /> : <HiringOffice />}
-  </div></DashboardLayout>;
+  </div></Layout>;
 }
 
 function HiringOffice() {
@@ -229,3 +230,5 @@ function Personal() {
     </>}
   </section>;
 }
+
+function EmbeddedProfileSection({children}) { return children; }

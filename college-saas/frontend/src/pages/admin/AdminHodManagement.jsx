@@ -73,7 +73,7 @@ const AdminHodManagement = () => {
       <div style={{ display: "flex", gap: 8 }}>
         <button className="btn btn-secondary btn-sm" onClick={() => openEdit(r)}>Edit</button>
         <button className="btn btn-secondary btn-sm" onClick={() => toggleStatus(r)}>{r.status === "active" ? "Deactivate" : "Activate"}</button>
-        <button className="btn btn-danger btn-sm" onClick={() => setDeleteTarget(r)}>Delete</button>
+        <button className="btn btn-danger btn-sm" data-confirmation-handled onClick={() => setDeleteTarget(r)}>Delete</button>
       </div>
     ) },
   ];
@@ -173,7 +173,7 @@ const AccountantAccounts = () => {
     { key: "actions", label: "Actions", render: (r) => (
       <div style={{ display: "flex", gap: 8 }}>
         <button className="btn btn-secondary btn-sm" onClick={() => toggleStatus(r)}>{r.status === "active" ? "Deactivate" : "Activate"}</button>
-        <button className="btn btn-danger btn-sm" onClick={() => setDeleteTarget(r)}>Delete</button>
+        <button className="btn btn-danger btn-sm" data-confirmation-handled onClick={() => setDeleteTarget(r)}>Delete</button>
       </div>
     ) },
   ];

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { PLATFORM_NAME } from "./Landing";
 import api, { apiErrorMessage } from "../../services/api";
 import "./marketing.css";
+import {checkout} from "../../services/paymentCheckout";
 
 export default function CollegeAdmissionApply() {
   const [busy, setBusy] = useState(false);
@@ -35,30 +36,14 @@ export default function CollegeAdmissionApply() {
     if (!application || busy) return;
     setBusy(true); setError("");
     try {
-      if (!window.Razorpay) {
-        await new Promise((resolve, reject) => {
-          const script = document.createElement("script"); script.src = "https://checkout.razorpay.com/v1/checkout.js";
-          script.onload = resolve; script.onerror = () => reject(new Error("Secure payment checkout could not be loaded.")); document.body.appendChild(script);
-        });
-      }
-      const orderResponse = await api.post("/enquiries/application/payment/order", application);
-      const order = orderResponse.data.data;
-      const checkout = new window.Razorpay({
-        key: order.keyId, amount: order.amount, currency: order.currency, name: order.collegeName,
-        description: `Application fee ${application.applicationNumber}`, order_id: order.orderId,
-        theme: { color: "#087f72" },
-        handler: async (payment) => {
-          try {
-            const verified = await api.post("/enquiries/application/payment/verify", { ...application, ...payment });
-            const next = { ...application, feeStatus: verified.data.data.feeStatus };
-            setApplication(next); sessionStorage.setItem("collegeAdmissionApplication", JSON.stringify(next));
-          } catch (failure) { setError(apiErrorMessage(failure)); }
-          finally { setBusy(false); }
-        },
-        modal: { ondismiss: () => setBusy(false) },
+      const order=(await api.post("/enquiries/application/payment/order",application)).data.data;
+      const result=await checkout({...order,description:`Application fee ${application.applicationNumber}`},async payment=>{
+        const verified=await api.post("/enquiries/application/payment/verify",{...application,...payment});
+        const next={...application,feeStatus:verified.data.data.feeStatus};
+        setApplication(next);sessionStorage.setItem("collegeAdmissionApplication",JSON.stringify(next));
       });
-      checkout.on("payment.failed", (failure) => { setError(failure.error?.description || "Payment did not complete. Refresh status before trying again."); setBusy(false); });
-      checkout.open();
+      if(result==="pending")setError("Complete checkout in the new tab, then refresh fee status before paying again.");
+      setBusy(false);
     } catch (failure) { setError(apiErrorMessage(failure)); setBusy(false); }
   }
   return <div className="mk"><div className="mk-wrap">

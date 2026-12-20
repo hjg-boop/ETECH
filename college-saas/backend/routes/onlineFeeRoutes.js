@@ -14,6 +14,7 @@ router.get("/options", authorize("student", "parent"), c.getOptions);
 router.post("/order", authorize("student", "parent"), payLimiter, c.createOrder);
 router.post("/verify", authorize("student", "parent"), payLimiter, c.verifyPayment);
 
+router.get("/reconciliation", authorize("admin","accountant"), c.reconciliation);
 router.get("/orders", authorize("admin", "accountant"), c.listOrders);
 router.get("/config", authorize("admin"), c.getConfig);
 router.put("/config", authorize("admin"), c.saveConfig);

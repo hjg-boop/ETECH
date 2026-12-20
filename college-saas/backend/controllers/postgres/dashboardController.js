@@ -1,3 +1,5 @@
+const {programWhere}=require("../../utils/programFilter");
+const {accountFunding,paise,rupees}=require("../../services/fees/scholarshipAllocation");
 const asyncHandler = require("express-async-handler");
 const prisma = require("../../services/db/prisma");
 const { fail, tenantOf, reply } = require("../../services/postgres/operations");
@@ -10,11 +12,11 @@ const getAdminStats = asyncHandler(async (req, res) => {
   const academicYear = await currentAcademicYear(tenantId);
   const [totalStudents, totalFaculty, totalDepartments, totalBranches, totalActiveSubjects, totalHods, totalSections, accounts, activeStudents, activeStaff, weeklyAttendance] =
     await prisma.$transaction([
-      prisma.student.count({ where }), prisma.faculty.count({ where }), prisma.department.count({ where }),
-      prisma.branch.count({ where }), prisma.subject.count({ where }), prisma.user.count({ where: { ...where, role: "hod" } }),
-      prisma.section.count({ where }),
-      prisma.studentFeeAccount.aggregate({ where: { ...where, academicYear }, _sum: { totalAmount: true, paidAmount: true } }),
-      prisma.student.count({ where: { ...where, studentStatus: "active" } }),
+      prisma.student.count({ where:programWhere(where,req) }), prisma.faculty.count({ where }), prisma.department.count({ where }),
+      prisma.branch.count({ where:programWhere(where,req,"") }), prisma.subject.count({ where:programWhere(where,req) }), prisma.user.count({ where: { ...where, role: "hod" } }),
+      prisma.section.count({ where:programWhere(where,req) }),
+      prisma.studentFeeAccount.findMany({ where:programWhere({ ...where, academicYear },req,"student.branch"), select: { totalAmount:true,paidAmount:true,scholarships:{select:{receivedAmount:true}} } }),
+      prisma.student.count({ where:programWhere({ ...where, studentStatus: "active" },req) }),
       prisma.user.count({ where: { ...where, status: "active", role: { in: ["admin", "hod", "faculty", "accountant", "staff"] } } }),
       prisma.$queryRaw`
         WITH current_week AS (
@@ -24,25 +26,30 @@ const getAdminStats = asyncHandler(async (req, res) => {
           FROM current_week
         ), counts AS (
           SELECT date_trunc('week', a.date)::date AS start_date,
-                 count(*) FILTER (WHERE rec->>'status' = 'present')::int AS present,
+                 count(*) FILTER (WHERE rec->>'status' IN ('present','late'))::int AS present,
                  count(*)::int AS total
           FROM attendance_sessions a
           CROSS JOIN current_week
           CROSS JOIN LATERAL jsonb_array_elements(a.records) AS rec
           WHERE a."tenantId" = ${tenantId} AND a.date BETWEEN monday - 35 AND monday + 6
-            AND rec->>'status' IN ('present', 'absent')
+            AND rec->>'status' IN ('present', 'late','absent')
+            AND NOT EXISTS(SELECT 1 FROM attendance_opening_balances ob WHERE ob."tenantId"=a."tenantId" AND ob."studentId"=rec->>'student' AND ob."subjectId"=a."subjectId" AND ob.year=a.year AND ob.semester=a.semester AND a.date<=ob."rangeEnd" AND (ob."rangeStart" IS NULL OR a.date>=ob."rangeStart"))
           GROUP BY 1
+        ), opening AS (
+          SELECT weeks.start_date, COALESCE(SUM(ob."classesAttended"),0)::int AS present, COALESCE(SUM(ob."classesHeld"),0)::int AS total
+          FROM weeks JOIN attendance_opening_balances ob ON ob."tenantId"=${tenantId} AND ob."rangeStart">=weeks.start_date AND ob."rangeEnd"<weeks.start_date+7 GROUP BY weeks.start_date
         )
         SELECT to_char(weeks.start_date, 'YYYY-MM-DD') AS week,
-               COALESCE(counts.present, 0) AS present, COALESCE(counts.total, 0) AS total
-        FROM weeks LEFT JOIN counts USING (start_date) ORDER BY weeks.start_date
+               COALESCE(counts.present, 0)+COALESCE(opening.present,0) AS present, COALESCE(counts.total, 0)+COALESCE(opening.total,0) AS total
+        FROM weeks LEFT JOIN counts USING (start_date) LEFT JOIN opening USING(start_date) ORDER BY weeks.start_date
       `,
     ]);
-  const totalExpected = Number(accounts._sum.totalAmount || 0);
-  const totalCollected = Number(accounts._sum.paidAmount || 0);
+  const totalExpected = rupees(accounts.reduce((sum,a)=>sum+paise(a.totalAmount),0));
+  const totalCollected = rupees(accounts.reduce((sum,a)=>sum+paise(a.paidAmount),0));
+  const openingAttendance=await prisma.attendanceOpeningBalance.aggregate({where:{tenantId},_sum:{classesHeld:true,classesAttended:true}});
   reply(res, "Stats fetched", {
-    totalStudents, totalFaculty, totalDepartments, totalBranches, totalActiveSubjects, totalHods, totalSections,
-    fees: { academicYear, totalCollected, totalPending: totalExpected - totalCollected, totalExpected },
+    openingAttendance:{held:openingAttendance._sum.classesHeld||0,attended:openingAttendance._sum.classesAttended||0},totalStudents, totalFaculty, totalDepartments, totalBranches, totalActiveSubjects, totalHods, totalSections,
+    fees: { academicYear, totalCollected, totalPending: rupees(accounts.reduce((sum,a)=>sum+paise(accountFunding(a).balance),0)), totalExpected },
     activeStudents, activeStaff, weeklyAttendance,
   });
 });
@@ -93,14 +100,14 @@ const getStudentSuccessRadar = asyncHandler(async (req, res) => {
     }),
     prisma.$queryRaw`
       SELECT s.id AS "studentId",
-        COUNT(*) FILTER (WHERE lower(COALESCE(rec->>'status', '')) = 'present')::int AS present,
-        COUNT(*) FILTER (WHERE lower(COALESCE(rec->>'status', '')) = 'absent')::int AS absent
+        COUNT(*) FILTER (WHERE lower(COALESCE(rec->>'status', '')) IN ('present','late'))::int + COALESCE((SELECT SUM(ob."classesAttended") FROM attendance_opening_balances ob WHERE ob."tenantId"=s."tenantId" AND ob."studentId"=s.id AND ob.year=s.year AND ob.semester=s.semester),0)::int AS present,
+        COUNT(*) FILTER (WHERE lower(COALESCE(rec->>'status', '')) = 'absent')::int + COALESCE((SELECT SUM(ob."classesHeld"-ob."classesAttended") FROM attendance_opening_balances ob WHERE ob."tenantId"=s."tenantId" AND ob."studentId"=s.id AND ob.year=s.year AND ob.semester=s.semester),0)::int AS absent
       FROM students s
       JOIN branches b ON b.id = s."branchId" AND b."tenantId" = s."tenantId"
       LEFT JOIN attendance_sessions a ON a."tenantId" = s."tenantId" AND a."branchId" = s."branchId"
         AND a.year = s.year AND a.semester = s.semester AND a.section = s.section
       LEFT JOIN LATERAL jsonb_array_elements(COALESCE(a.records, '[]'::jsonb)) rec
-        ON rec->>'rollNumber' = s."rollNumber"
+        ON (rec->>'student' = s.id OR rec->>'rollNumber' = s."rollNumber") AND NOT EXISTS(SELECT 1 FROM attendance_opening_balances ob WHERE ob."tenantId"=s."tenantId" AND ob."studentId"=s.id AND ob."subjectId"=a."subjectId" AND ob.year=a.year AND ob.semester=a.semester AND a.date<=ob."rangeEnd" AND (ob."rangeStart" IS NULL OR a.date>=ob."rangeStart"))
       WHERE s."tenantId" = ${tenantId} AND s."studentStatus" = 'active'
         AND (CAST(${departmentId} AS text) IS NULL OR b."departmentId" = ${departmentId})
       GROUP BY s.id
@@ -208,8 +215,8 @@ const getInsights = asyncHandler(async (req, res) => {
   const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1));
   const enquiryStart = new Date(now.getTime() - 8 * 7 * 86400000);
   const [byBranch, branches, statuses, recent, payments, due] = await prisma.$transaction([
-    prisma.student.groupBy({ by: ["branchId"], where: { tenantId, studentStatus: "active" }, _count: { _all: true } }),
-    prisma.branch.findMany({ where: { tenantId }, select: { id: true, name: true, code: true } }),
+    prisma.student.groupBy({ by: ["branchId"], where: programWhere({ tenantId, studentStatus: "active" },req), _count: { _all: true } }),
+    prisma.branch.findMany({ where:programWhere({tenantId},req,""), select: { id:true,name:true,code:true,programType:true } }),
     prisma.admissionEnquiry.groupBy({ by: ["status"], where: { tenantId }, _count: { _all: true } }),
     prisma.admissionEnquiry.findMany({ where: { tenantId, createdAt: { gte: enquiryStart } }, select: { createdAt: true }, take: 5000, orderBy: { createdAt: "desc" } }),
     prisma.$queryRaw`
@@ -218,11 +225,11 @@ const getInsights = asyncHandler(async (req, res) => {
     `,
     prisma.$queryRaw`
       SELECT COALESCE(SUM(due), 0) AS total, COUNT(*)::int AS count FROM (
-        SELECT SUM(a."totalAmount" - a."paidAmount") AS due
+        SELECT SUM(GREATEST(0, a."totalAmount" - a."paidAmount" - COALESCE((SELECT SUM(sa."receivedAmount") FROM scholarship_awards sa WHERE sa."tenantId"=a."tenantId" AND sa."accountId"=a.id), 0))) AS due
         FROM student_fee_accounts a
         JOIN students s ON s.id = a."studentId" AND s."tenantId" = a."tenantId"
         WHERE a."tenantId" = ${tenantId} AND s."studentStatus" = 'active'
-        GROUP BY a."studentId" HAVING SUM(a."totalAmount" - a."paidAmount") > 0
+        GROUP BY a."studentId" HAVING SUM(GREATEST(0, a."totalAmount" - a."paidAmount" - COALESCE((SELECT SUM(sa."receivedAmount") FROM scholarship_awards sa WHERE sa."tenantId"=a."tenantId" AND sa."accountId"=a.id), 0))) > 0
       ) outstanding
     `,
   ]);

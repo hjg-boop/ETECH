@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
-import axios from "axios";
+import api from "../../services/api";
 import { apiErrorMessage } from "../../services/api";
 import "../../styles/campus-facilities.css";
 
-const api = axios.create({ baseURL: import.meta.env.VITE_API_URL || "http://localhost:5000/api" });
 
 export default function ApplyForCollegeJob() {
   const { tenant, requisitionId } = useParams();

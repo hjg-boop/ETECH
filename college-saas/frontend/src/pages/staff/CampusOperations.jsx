@@ -1,11 +1,13 @@
+import UiText, { useLanguage as useUiLocale, translate as uiTranslate, translateMessage as uiMessage } from "../../components/LocalizedText";
+import { lazy as lazyPage } from "react";
 import WorkflowAlerts from "./WorkflowAlerts";
 import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import { useAuth } from "../../context/AuthContext";
 import api, { apiErrorMessage } from "../../services/api";
-import AdminExams from "../admin/AdminExams";
-import MidResultsManager from "../shared/MidResultsManager";
+const AdminExams = lazyPage(() => import("../admin/AdminExams").then(m => ({ default: m.default })));
+const MidResultsManager = lazyPage(() => import("../shared/MidResultsManager").then(m => ({ default: m.default })));
 import "../../styles/campus-facilities.css";
 
 const prefix = "/campus-operations";
@@ -65,13 +67,13 @@ function useList(path, invalidation) {
 
 function List({ data, render, empty = "No records found." }) {
   if (data.error) return <Status error={data.error} />;
-  if (!data.items) return <p role="status">Loading…</p>;
+  if (!data.items) return <p role="status"><UiText>Loading…</UiText></p>;
   return <>
     {data.items.length === 0 && <p>{empty}</p>}
     {data.items.map(render)}
     {(data.offset > 0 || data.hasMore) && <div className="campus-actions">
-      <button className={button} disabled={data.offset === 0} onClick={() => data.setOffset(data.offset - 25)}>Previous</button>
-      <button className={button} disabled={!data.hasMore} onClick={() => data.setOffset(data.offset + 25)}>Next</button>
+      <button className={button} disabled={data.offset === 0} onClick={() => data.setOffset(data.offset - 25)}><UiText>Previous</UiText></button>
+      <button className={button} disabled={!data.hasMore} onClick={() => data.setOffset(data.offset + 25)}><UiText>Next</UiText></button>
     </div>}
   </>;
 }
@@ -86,26 +88,30 @@ function submit(event, action) {
   action(Object.fromEntries(new FormData(form)), form);
 }
 
-function Panel({ title, children }) {
+function Panel({ title, children, embedded = false }) {
+  if(embedded) return <div className="campus-facility"><h3>{title}</h3>{children}</div>;
   return <DashboardLayout title={title}>
     <div className="campus-facility"><div className="page-header"><h2>{title}</h2></div>{children}</div>
   </DashboardLayout>;
 }
 
 export function ExaminationCell() {
+  useUiLocale();
   const [view, setView] = useState("schedule");
   const tabs = [["schedule", "Exam schedule"], ["seating", "Seating and invigilation"], ["mid", "Mid results"], ["semester", "Semester results"]];
-  const nav = <nav className="campus-actions" aria-label="Examination Cell">
-    <Link className={button} to="/staff/advanced/exam-office">Registration and revaluation</Link>
+  const nav = <nav className="campus-actions" aria-label={uiTranslate("Examination Cell")}>
+    <Link className={button} to="/staff/advanced/exam-office"><UiText>Registration and revaluation</UiText></Link>
+    <Link className={button} to="/academic-progress"><UiText>Academic progress</UiText></Link>
     {tabs.map(([key, title]) => <button key={key} className={view === key ? primary : button}
       type="button" aria-pressed={view === key} onClick={() => setView(key)}>{title}</button>)}
   </nav>;
-  if (view === "schedule") return <AdminExams delegated navigation={nav} title="Examination Cell" />;
+  if (view === "schedule") return <AdminExams delegated navigation={nav} title={uiTranslate("Examination Cell")} />;
   if (view === "mid") return <MidResultsManager delegated navigation={nav} />;
-  return <Panel title="Examination Cell">{nav}{view === "semester" ? <SemesterReview /> : <ExamSeating />}</Panel>;
+  return <Panel title={uiTranslate("Examination Cell")}>{nav}{view === "semester" ? <SemesterReview /> : <ExamSeating />}</Panel>;
 }
 
-export function StaffRequests() {
+export function StaffRequests({embedded = false} = {}) {
+  useUiLocale();
   const { user } = useAuth();
   const [kind, setKind] = useState(user.role === "student" ? "grievance" : "leave");
   const requests = useList(`${prefix}/requests/mine`);
@@ -124,100 +130,102 @@ export function StaffRequests() {
       .catch((err) => { if (!controller.signal.aborted) setPolicyError(apiErrorMessage(err)); });
     return () => controller.abort();
   }, [user.role, kind, year, revision]);
-  return <Panel title="My Requests">
-    <section><h3>Submit a request</h3>
+  return <Panel embedded={embedded} title={uiTranslate("My Requests")}>
+    <section><h3><UiText>Submit a request</UiText></h3>
       <form onSubmit={(event) => submit(event, (fields, form) => action.run(() => api.post(`${prefix}/requests`, { ...fields, kind, halfDay: fields.halfDay === "on" }), form))}>
-        <label>Type<select value={kind} onChange={(event) => setKind(event.target.value)}>
-          {user.role !== "student" && <option value="leave">Leave</option>}
-          <option value="grievance">Grievance</option><option value="maintenance">IT or maintenance support</option>
+        <label><UiText>Type</UiText><select value={kind} onChange={(event) => setKind(event.target.value)}>
+          {user.role !== "student" && <option value="leave">{uiTranslate("Leave")}</option>}
+          <option value="grievance">{uiTranslate("Grievance")}</option><option value="maintenance">{uiTranslate("IT or maintenance support")}</option>
         </select></label>
         {kind === "leave" && <>
-          <label>From<input name="startDate" type="date" value={from} onChange={(event) => setFrom(event.target.value)} required /></label>
-          <Input title="Through" name="endDate" type="date" />
+          <label><UiText>From</UiText><input name="startDate" type="date" value={from} onChange={(event) => setFrom(event.target.value)} required /></label>
+          <Input title={uiTranslate("Through")} name="endDate" type="date" />
           {!!policies?.length && <>
-            <label>Leave policy<select key={year} name="leavePolicyId" required><option value="">Select policy</option>
-              {policies.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.paid ? "Paid" : "Unpaid"} · {item.available === null ? "Unlimited" : `${item.available / 2} days available`}</option>)}
+            <label><UiText>Leave policy</UiText><select key={year} name="leavePolicyId" required><option value="">{uiTranslate("Select policy")}</option>
+              {policies.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.paid ? uiTranslate("Paid") : uiTranslate("Unpaid")} · {item.available === null ? uiTranslate("Unlimited") : uiMessage("{0} days available",[item.available / 2])}</option>)}
             </select></label>
-            <label><span><input name="halfDay" type="checkbox" /> Half-day request</span></label>
+            <label><span><input name="halfDay" type="checkbox" />{" "}<UiText>Half-day request</UiText></span></label>
           </>}
         </>}
-        <Input title="Subject" name="title" maxLength={120} />
-        <label>Details<textarea name="details" rows={3} maxLength={2000} required /></label>
-        <button className={primary} disabled={action.busy || (kind === "leave" && !policies)}>Submit request</button>
+        <Input title={uiTranslate("Subject")} name="title" maxLength={120} />
+        <label><UiText>Details</UiText><textarea name="details" rows={3} maxLength={2000} required /></label>
+        <button className={primary} disabled={action.busy || (kind === "leave" && !policies)}><UiText>Submit request</UiText></button>
       </form>
       <Status {...action} />
-      {kind === "leave" && <WorkflowAlerts type="leave" title="Leave updates" />}
+      {kind === "leave" && <WorkflowAlerts type="leave" title={uiTranslate("Leave updates")} />}
       {kind === "leave" && <Status error={policyError} />}
       {kind === "leave" && !!policies?.length && <ul>{policies.map((item) => <li key={item.id}>
-        {item.name} · {item.available === null ? "Unlimited" : `${item.available / 2} days available`} · {item.carried / 2} carried forward · {item.reserved / 2} pending
-      </li>)}</ul>}
+        {item.name} · {item.available === null ? uiTranslate("Unlimited") : uiMessage("{0} days available",[item.available / 2])} · {item.carried / 2}{" "}<UiText>carried forward ·</UiText>{" "}{item.reserved / 2}{" "}<UiText>pending</UiText>{" "}</li>)}</ul>}
     </section>
-    <section><h3>Request history</h3>
+    <section><h3><UiText>Request history</UiText></h3>
       <List data={requests} render={(row) => <article key={row.id} className="campus-row">
         <strong>{row.title}</strong> · {label(row.kind)} · {label(row.state)}
-        {row.startDate && <p>{date(row.startDate)} to {date(row.endDate)}{row.leaveEndorsedAt && " · Endorsed by department head"}</p>}
-        {row.leavePolicy && <p>{row.leavePolicy.name} · {row.leaveUnits / 2} days</p>}
-        <p>{row.details}</p>{row.response && <p>Response: {row.response}</p>}
+        {row.startDate && <p>{date(row.startDate)}{" "}<UiText>to</UiText>{" "}{date(row.endDate)}{row.leaveEndorsedAt && uiTranslate(" · Endorsed by department head")}</p>}
+        {row.leavePolicy && <p>{row.leavePolicy.name} · {row.leaveUnits / 2}{" "}<UiText>days</UiText></p>}
+        <p>{row.details}</p>{row.response && <p><UiText>Response:</UiText>{" "}{row.response}</p>}
         {row.kind === "leave" && ["open", "approved"].includes(row.state) &&
           (row.state === "open" || row.startDate?.slice(0, 10) > new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeZone: "Asia/Kolkata" }).format(new Date())) &&
-          <button className={button} disabled={action.busy} onClick={() => action.run(() => api.post(`${prefix}/requests/${row.id}/withdraw`))}>Withdraw leave</button>}
+          <button className={button} disabled={action.busy} onClick={() => action.run(() => api.post(`${prefix}/requests/${row.id}/withdraw`))}><UiText>Withdraw leave</UiText></button>}
       </article>} />
     </section>
   </Panel>;
 }
 
 export function LeaveCalendar({ workspace, revision }) {
+  useUiLocale();
   const [month, setMonth] = useState(() => new Intl.DateTimeFormat("sv-SE", {
     year: "numeric", month: "2-digit", timeZone: "Asia/Kolkata",
   }).format(new Date()));
   const path = workspace ? `${prefix}/leadership/${workspace}/leave/calendar` : `${prefix}/leave-calendar`;
   const rows = useList(`${path}?month=${month}`, revision);
   return <section>
-    <h3>Approved leave calendar</h3>
-    <label>Month<input type="month" value={month} onChange={(event) => {
+    <h3><UiText>Approved leave calendar</UiText></h3>
+    <label><UiText>Month</UiText><input type="month" value={month} onChange={(event) => {
       if (event.target.value) {
         setMonth(event.target.value);
         rows.setOffset(0);
       }
     }} /></label>
     <List data={rows} empty="No approved leave overlaps this month." render={(entry) =>
-      <p key={entry.id}>{date(entry.startDate)} to {date(entry.endDate)} · {entry.requester.name}
-        {entry.leaveUnits != null && ` · ${entry.leaveUnits / 2} days total`}</p>} />
+      <p key={entry.id}>{date(entry.startDate)}{" "}<UiText>to</UiText>{" "}{date(entry.endDate)} · {entry.requester.name}
+        {entry.leaveUnits != null && " "+uiMessage("· {0} days total",[entry.leaveUnits / 2])}</p>} />
   </section>;
 }
 
 export function LeadershipRequests({ workspace, kind }) {
+  useUiLocale();
   const path = `${prefix}/leadership/${workspace}/${kind}`;
   const rows = useList(path);
   const [revision, setRevision] = useState(0);
   const action = useAction(() => { rows.refresh(); setRevision((value) => value + 1); });
   return <section>
     {kind === "leave" && !["hr", "hod"].includes(workspace) && <LeaveCalendar workspace={workspace} revision={revision} />}
-    <h3>{kind === "leave" ? "Leave applications" : "Grievances"}</h3>
+    <h3>{kind === "leave" ? uiTranslate("Leave applications") : uiTranslate("Grievances")}</h3>
     <Status {...action} />
     <List data={rows} render={(row) => <article className="campus-row" key={row.id}>
       <strong>{row.title}</strong> · {row.requester.name} · {label(row.state)}
-      {row.startDate && <p>{date(row.startDate)} to {date(row.endDate)}{row.leaveEndorsedAt && " · Endorsed by department head"}</p>}
-      {row.leavePolicy && <p>{row.leavePolicy.name} · {row.leaveUnits / 2} days · {row.leavePolicy.paid ? "Paid" : "Unpaid"}</p>}
+      {row.startDate && <p>{date(row.startDate)}{" "}<UiText>to</UiText>{" "}{date(row.endDate)}{row.leaveEndorsedAt && uiTranslate(" · Endorsed by department head")}</p>}
+      {row.leavePolicy && <p>{row.leavePolicy.name} · {row.leaveUnits / 2}{" "}<UiText>days ·</UiText>{" "}{row.leavePolicy.paid ? uiTranslate("Paid") : uiTranslate("Unpaid")}</p>}
       <p>{row.details}</p>
-      {row.response && <p>Response: {row.response}</p>}
+      {row.response && <p><UiText>Response:</UiText>{" "}{row.response}</p>}
       {row.state === "open" && <form onSubmit={(event) => {
         const state = event.nativeEvent.submitter?.value;
         if (state) submit(event, ({ response }) => action.run(() => api.patch(`${path}/${row.id}`, { state, response })));
         else event.preventDefault();
       }}>
-        <label>Decision note<textarea name="response" maxLength={1000} rows={2} /></label>
+        <label><UiText>Decision note</UiText><textarea name="response" maxLength={1000} rows={2} /></label>
         {kind === "leave" ? <>
           <button className={primary} value={workspace === "hod" ? "endorsed" : "approved"} disabled={action.busy}>
-            {workspace === "hod" ? "Endorse for Principal review" : "Approve leave"}</button>
-          <button className={button} value="declined" disabled={action.busy}>Decline leave</button>
-        </> : <button className={primary} value="resolved" disabled={action.busy}>Resolve grievance</button>}
+            {workspace === "hod" ? uiTranslate("Endorse for Principal review") : uiTranslate("Approve leave")}</button>
+          <button className={button} value="declined" disabled={action.busy}><UiText>Decline leave</UiText></button>
+        </> : <button className={primary} value="resolved" disabled={action.busy}><UiText>Resolve grievance</UiText></button>}
       </form>}
     </article>} />
   </section>;
 }
 
 export function LeadershipResultReview({ workspace }) {
+  useUiLocale();
   const path = `/result-reviews/${workspace}`;
   const rows = useList(path);
   const [selected, setSelected] = useState(null);
@@ -234,17 +242,17 @@ export function LeadershipResultReview({ workspace }) {
     });
   }
 
-  return <section><h3>Exam result approvals</h3>
+  return <section><h3><UiText>Exam result approvals</UiText></h3>
     <Status {...action} />
     <List data={rows} render={(row) => <article className="campus-row" key={row.id}>
-      <strong>{row.branch.code} · Year {row.year} · Sem {row.semester} · Section {row.section} · {row.examType}</strong>{" "}
-      <button className={button} disabled={action.busy} onClick={() => open(row.id)}>Review marks</button>
+      <strong>{row.branch.code}{" "}<UiText>· Year</UiText>{" "}{row.year}{" "}<UiText>· Sem</UiText>{" "}{row.semester}{" "}<UiText>· Section</UiText>{" "}{row.section} · {row.examType}</strong>{" "}
+      <button className={button} disabled={action.busy} onClick={() => open(row.id)}><UiText>Review marks</UiText></button>
       {row.id === selected && sheet && <>
         <div className="table-wrap" style={{ maxHeight: 350 }}>
-          <table className="table"><thead><tr><th scope="col">Roll number</th><th scope="col">Subject</th>{row.examType === "Semester" && <th scope="col">Internal / Assignment / Lab / Exam</th>}<th scope="col">Score</th><th scope="col">Grade</th></tr></thead>
+          <table className="table"><thead><tr><th scope="col"><UiText>Roll number</UiText></th><th scope="col"><UiText>Subject</UiText></th>{row.examType === "Semester" && <th scope="col"><UiText>Internal / Assignment / Lab / Exam</UiText></th>}<th scope="col"><UiText>Score</UiText></th><th scope="col"><UiText>Grade</UiText></th></tr></thead>
             <tbody>{sheet.marks.map((mark) => <tr key={mark.id}>
               <td>{mark.rollNumber}</td><td>{mark.subject}</td>{row.examType === "Semester" &&
-                <td>{mark.internal} / {mark.assignment} / {mark.lab} / {mark.examMarks}</td>}<td>{mark.absent ? "Absent" : `${mark.marks} / ${mark.maxMarks}`}</td><td>{mark.grade || "—"}</td>
+                <td>{mark.internal} / {mark.assignment} / {mark.lab} / {mark.examMarks}</td>}<td>{mark.absent ? uiTranslate("Absent") : `${mark.marks} / ${mark.maxMarks}`}</td><td>{mark.grade || "—"}</td>
             </tr>)}</tbody></table>
         </div>
         <form onSubmit={(event) => {
@@ -256,9 +264,9 @@ export function LeadershipResultReview({ workspace }) {
             return response;
           }));
         }}>
-          <label>Review note<textarea name="note" rows={2} maxLength={500} /></label>
-          <button className={primary} value="approved" disabled={action.busy}>Approve marks</button>
-          <button className={button} value="changes_requested" disabled={action.busy}>Request changes</button>
+          <label><UiText>Review note</UiText><textarea name="note" rows={2} maxLength={500} /></label>
+          <button className={primary} value="approved" disabled={action.busy}><UiText>Approve marks</UiText></button>
+          <button className={button} value="changes_requested" disabled={action.busy}><UiText>Request changes</UiText></button>
         </form>
       </>}
     </article>} />
@@ -266,24 +274,26 @@ export function LeadershipResultReview({ workspace }) {
 }
 
 function ReceptionLookup() {
+  useUiLocale();
   const [matches, setMatches] = useState(null);
   const action = useAction();
-  return <section><h3>Find a student</h3>
+  return <section><h3><UiText>Find a student</UiText></h3>
     <form onSubmit={(event) => submit(event, ({ search }) => action.run(async () => {
       const response = await api.get(`${prefix}/visitor-students`, { params: { search } });
       setMatches(response.data.data);
       return response;
     }))}>
-      <Input title="Student name or roll number" name="search" maxLength={120} />
-      <button className={button} disabled={action.busy}>Find student</button>
+      <Input title={uiTranslate("Student name or roll number")} name="search" maxLength={120} />
+      <button className={button} disabled={action.busy}><UiText>Find student</UiText></button>
     </form>
     <Status error={action.error} />
-    {matches?.length === 0 && <p>No matching students.</p>}
+    {matches?.length === 0 && <p><UiText>No matching students.</UiText></p>}
     {!!matches?.length && <ul>{matches.map((student) => <li key={student._id}>{student.rollNumber} · {student.user.name}</li>)}</ul>}
   </section>;
 }
 
-export function StaffNotices() {
+export function StaffNotices({embedded = false} = {}) {
+  useUiLocale();
   const [rows, setRows] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -292,10 +302,10 @@ export function StaffNotices() {
       .catch((failure) => { if (!controller.signal.aborted) setError(apiErrorMessage(failure)); });
     return () => controller.abort();
   }, []);
-  return <Panel title="College Announcements"><section>
+  return <Panel embedded={embedded} title={uiTranslate("College Announcements")}><section>
     <Status error={error} />
-    {!rows && !error && <p role="status">Loading announcements…</p>}
-    {rows?.length === 0 && <p>No active announcements.</p>}
+    {!rows && !error && <p role="status"><UiText>Loading announcements…</UiText></p>}
+    {rows?.length === 0 && <p><UiText>No active announcements.</UiText></p>}
     {rows?.map((row) => <article className="campus-row" key={row._id}>
       <strong>{row.title}</strong> · {date(row.publishDate)}<p>{row.description}</p>
     </article>)}
@@ -303,8 +313,9 @@ export function StaffNotices() {
 }
 
 export function Receptionist() {
+  useUiLocale();
   const [search, setSearch] = useState("");
-  return <Panel title="Receptionist"><label>Find visitor <input type="search" value={search} maxLength={120}
+  return <Panel title={uiTranslate("Receptionist")}><label><UiText>Find visitor</UiText>{" "}<input type="search" value={search} maxLength={120}
     onChange={(event) => setSearch(event.target.value)} /></label>
     <VisitorDesk key={search} search={search} />
     <ReceptionLookup />
@@ -312,39 +323,40 @@ export function Receptionist() {
 }
 
 function VisitorDesk({ search }) {
+  useUiLocale();
   const path = `${prefix}/visitors`;
   const rows = useList(`${path}?search=${encodeURIComponent(search)}`);
   const action = useAction(rows.refresh);
   return <>
-    <section><h3>Register a visitor</h3>
+    <section><h3><UiText>Register a visitor</UiText></h3>
       <form onSubmit={(event) => submit(event, (fields, form) => action.run(() => api.post(path,
         { ...fields, appointmentAt: asIndiaTime(fields.appointmentAt) }), form))}>
-        <Input title="Visitor name" name="name" maxLength={120} />
-        <Input title="Phone" name="phone" type="tel" maxLength={30} required={false} />
-        <Input title="Host or office" name="host" maxLength={120} />
-        <Input title="Purpose" name="purpose" maxLength={240} />
-        <Input title="Appointment time (IST, optional)" name="appointmentAt" type="datetime-local" required={false} />
-        <button className={primary} disabled={action.busy}>Register visitor</button>
+        <Input title={uiTranslate("Visitor name")} name="name" maxLength={120} />
+        <Input title={uiTranslate("Phone")} name="phone" type="tel" maxLength={30} required={false} />
+        <Input title={uiTranslate("Host or office")} name="host" maxLength={120} />
+        <Input title={uiTranslate("Purpose")} name="purpose" maxLength={240} />
+        <Input title={uiTranslate("Appointment time (IST, optional)")} name="appointmentAt" type="datetime-local" required={false} />
+        <button className={primary} disabled={action.busy}><UiText>Register visitor</UiText></button>
       </form>
       <Status {...action} />
     </section>
-    <section><h3>Visitor history</h3>
+    <section><h3><UiText>Visitor history</UiText></h3>
       <List data={rows} render={(row) => {
         const state = row.cancelledAt ? "Cancelled" : row.checkedOutAt ? "Checked out" : row.checkedInAt ? "On campus" : "Expected";
         const change = (operation) => action.run(() => api.patch(`${path}/${row.id}`, { action: operation }));
         return <article className="campus-row" key={row.id}>
-          <strong>{row.name}</strong> · {state} · Pass {row.id}
-          <p>{row.purpose} · Host {row.host}{row.phone && ` · ${row.phone}`}</p>
-          {row.appointmentAt && <p>Appointment {time(row.appointmentAt)}</p>}
-          {row.checkedInAt && <p>Arrived {time(row.checkedInAt)} · Left {time(row.checkedOutAt)}</p>}
+          <strong>{row.name}</strong> · {state}{" "}<UiText>· Pass</UiText>{" "}{row.id}
+          <p>{row.purpose}{" "}<UiText>· Host</UiText>{" "}{row.host}{row.phone && ` · ${row.phone}`}</p>
+          {row.appointmentAt && <p><UiText>Appointment</UiText>{" "}{time(row.appointmentAt)}</p>}
+          {row.checkedInAt && <p><UiText>Arrived</UiText>{" "}{time(row.checkedInAt)}{" "}<UiText>· Left</UiText>{" "}{time(row.checkedOutAt)}</p>}
           <div className="campus-actions">
             {state === "Expected" && <>
-              <button className={primary} disabled={action.busy} onClick={() => change("check_in")}>Check in</button>
-              <button className={button} disabled={action.busy} onClick={() => change("cancel")}>Cancel visit</button>
+              <button className={primary} disabled={action.busy} onClick={() => change("check_in")}><UiText>Check in</UiText></button>
+              <button className={button} disabled={action.busy} onClick={() => change("cancel")}><UiText>Cancel visit</UiText></button>
             </>}
             {["Expected", "On campus"].includes(state) && <button className={button} disabled={action.busy}
-              onClick={() => action.run(() => download(`${extended}/visitors/${row.id}/pass`, `visitor-pass-${row.id}.pdf`))}>Download printable pass</button>}
-            {state === "On campus" && <button className={primary} disabled={action.busy} onClick={() => change("check_out")}>Check out</button>}
+              onClick={() => action.run(() => download(`${extended}/visitors/${row.id}/pass`, `visitor-pass-${row.id}.pdf`))}><UiText>Download printable pass</UiText></button>}
+            {state === "On campus" && <button className={primary} disabled={action.busy} onClick={() => change("check_out")}><UiText>Check out</UiText></button>}
           </div>
         </article>;
       }} />
@@ -353,45 +365,47 @@ function VisitorDesk({ search }) {
 }
 
 export function Maintenance() {
+  useUiLocale();
   const [active, setActive] = useState(true);
   const [assets, setAssets] = useState(false);
-  return <Panel title="IT and Maintenance Support">
-    <nav className="campus-actions" aria-label="Maintenance workspace">
-      <Link className={button} to="/staff/advanced/maintenance">Maintenance schedule</Link>
-      <button className={assets ? button : primary} aria-pressed={!assets} onClick={() => setAssets(false)}>Support tickets</button>
-      <button className={assets ? primary : button} aria-pressed={assets} onClick={() => setAssets(true)}>Asset register</button>
+  return <Panel title={uiTranslate("IT and Maintenance Support")}>
+    <nav className="campus-actions" aria-label={uiTranslate("Maintenance workspace")}>
+      <Link className={button} to="/staff/advanced/maintenance"><UiText>Maintenance schedule</UiText></Link>
+      <button className={assets ? button : primary} aria-pressed={!assets} onClick={() => setAssets(false)}><UiText>Support tickets</UiText></button>
+      <button className={assets ? primary : button} aria-pressed={assets} onClick={() => setAssets(true)}><UiText>Asset register</UiText></button>
     </nav>
     {assets ? <AssetRegister /> : <><label><input type="checkbox" checked={active}
-    onChange={(event) => setActive(event.target.checked)} /> Active tickets only</label>
+    onChange={(event) => setActive(event.target.checked)} />{" "}<UiText>Active tickets only</UiText></label>
     <MaintenanceQueue key={String(active)} active={active} /></>}
   </Panel>;
 }
 
 function MaintenanceQueue({ active }) {
+  useUiLocale();
   const { user } = useAuth();
   const path = `${prefix}/maintenance`;
   const rows = useList(`${path}?state=${active ? "active" : "all"}`);
   const action = useAction(rows.refresh);
-  return <section><h3>Support tickets</h3>
+  return <section><h3><UiText>Support tickets</UiText></h3>
     <Status {...action} />
     <List data={rows} render={(row) => {
       const change = (operation, fields) => action.run(() => api.patch(`${path}/${row.id}`, { action: operation, ...fields }));
       return <article className="campus-row" key={row.id}>
         <strong>{row.title}</strong> · {label(row.state)} · {row.requester.name}
         <p>{row.details}</p>
-        {row.assignee && <p>Assigned to {row.assignee.name}</p>}
-        {row.response && <p>Resolution: {row.response}</p>}
+        {row.assignee && <p><UiText>Assigned to</UiText>{" "}{row.assignee.name}</p>}
+        {row.response && <p><UiText>Resolution:</UiText>{" "}{row.response}</p>}
         {row.state !== "resolved" && <div className="campus-actions">
-          <label>Priority<select value={row.priority} disabled={action.busy}
+          <label><UiText>Priority</UiText><select value={row.priority} disabled={action.busy}
             onChange={(event) => change("prioritize", { priority: event.target.value })}>
-            <option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option>
+            <option value="normal">{uiTranslate("Normal")}</option><option value="high">{uiTranslate("High")}</option><option value="urgent">{uiTranslate("Urgent")}</option>
           </select></label>
-          {row.state === "open" && <button className={primary} disabled={action.busy} onClick={() => change("claim")}>Assign to me</button>}
+          {row.state === "open" && <button className={primary} disabled={action.busy} onClick={() => change("claim")}><UiText>Assign to me</UiText></button>}
         </div>}
         {row.state === "in_progress" && (row.assigneeId === user.id || user.role === "admin") &&
           <form onSubmit={(event) => submit(event, (fields) => change("resolve", fields))}>
-            <label>Resolution<textarea name="response" required rows={2} maxLength={1000} /></label>
-            <button className={primary} disabled={action.busy}>Resolve ticket</button>
+            <label><UiText>Resolution</UiText><textarea name="response" required rows={2} maxLength={1000} /></label>
+            <button className={primary} disabled={action.busy}><UiText>Resolve ticket</UiText></button>
           </form>}
       </article>;
     }} />
@@ -399,37 +413,38 @@ function MaintenanceQueue({ active }) {
 }
 
 export function Placement() {
+  useUiLocale();
   const companies = useList(`${prefix}/companies`);
   const drives = useList(`${prefix}/drives`);
   const companyAction = useAction(companies.refresh);
   const driveAction = useAction(drives.refresh);
   const [selected, setSelected] = useState(null);
-  return <Panel title="Placement Officer">
-    <Link className={button} to="/staff/advanced/placement-office">Training and analytics</Link>
-    <section><h3>Companies</h3>
+  return <Panel title={uiTranslate("Placement Officer")}>
+    <Link className={button} to="/staff/advanced/placement-office"><UiText>Training and analytics</UiText></Link>
+    <section><h3><UiText>Companies</UiText></h3>
       <form onSubmit={(event) => submit(event, (fields, form) => companyAction.run(() => api.post(`${prefix}/companies`, fields), form))}>
-        <Input title="Company name" name="name" maxLength={120} />
-        <Input title="Recruiter email" name="contactEmail" type="email" required={false} />
-        <button className={primary} disabled={companyAction.busy}>Register company</button>
+        <Input title={uiTranslate("Company name")} name="name" maxLength={120} />
+        <Input title={uiTranslate("Recruiter email")} name="contactEmail" type="email" required={false} />
+        <button className={primary} disabled={companyAction.busy}><UiText>Register company</UiText></button>
       </form>
       <Status {...companyAction} />
       <List data={companies} render={(row) => <article className="campus-row" key={row.id}>
         <strong>{row.name}</strong>{row.contactEmail && ` · ${row.contactEmail}`}{" "}
-        <button className={button} onClick={() => setSelected(row)}>Create drive</button>
+        <button className={button} onClick={() => setSelected(row)}><UiText>Create drive</UiText></button>
       </article>} />
     </section>
-    {selected && <section><h3>New drive · {selected.name}</h3>
+    {selected && <section><h3><UiText>New drive ·</UiText>{" "}{selected.name}</h3>
       <form onSubmit={(event) => submit(event, (fields, form) => driveAction.run(() => api.post(`${prefix}/drives`,
         { ...fields, companyId: selected.id, minYear: Number(fields.minYear) }), form))}>
-        <Input title="Role or drive title" name="title" maxLength={120} />
-        <label>Type<select name="kind"><option value="job">Job</option><option value="internship">Internship</option></select></label>
-        <label>Minimum study year<input name="minYear" type="number" min={1} max={5} defaultValue={1} required /></label>
-        <Input title="Application deadline" name="deadline" type="date" />
-        <label>Details<textarea name="details" required rows={3} maxLength={2000} /></label>
-        <button className={primary} disabled={driveAction.busy}>List drive</button>
+        <Input title={uiTranslate("Role or drive title")} name="title" maxLength={120} />
+        <label><UiText>Type</UiText><select name="kind"><option value="job">{uiTranslate("Job")}</option><option value="internship">{uiTranslate("Internship")}</option></select></label>
+        <label><UiText>Minimum study year</UiText><input name="minYear" type="number" min={1} max={5} defaultValue={1} required /></label>
+        <Input title={uiTranslate("Application deadline")} name="deadline" type="date" />
+        <label><UiText>Details</UiText><textarea name="details" required rows={3} maxLength={2000} /></label>
+        <button className={primary} disabled={driveAction.busy}><UiText>List drive</UiText></button>
       </form>
     </section>}
-    <section><h3>Placement drives</h3>
+    <section><h3><UiText>Placement drives</UiText></h3>
       <Status {...driveAction} />
       <List data={drives} render={(row) => <Drive key={row.id} row={row} action={driveAction} />} />
     </section>
@@ -437,29 +452,30 @@ export function Placement() {
 }
 
 function Drive({ row, action }) {
+  useUiLocale();
   const [open, setOpen] = useState(false);
   const path = `${prefix}/drives/${row.id}`;
   return <article className="campus-row">
-    <strong>{row.title}</strong> · {row.company.name} · {label(row.kind)} · {row._count.applications} applications
-    <p>Deadline {date(row.deadline)} · Year {row.minYear}+ {row.closedAt && " · Closed"}</p>
+    <strong>{row.title}</strong> · {row.company.name} · {label(row.kind)} · {row._count.applications}{" "}<UiText>applications</UiText>{" "}<p><UiText>Deadline</UiText>{" "}{date(row.deadline)}{" "}<UiText>· Year</UiText>{" "}{row.minYear}+ {row.closedAt && uiTranslate(" · Closed")}</p>
     <div className="campus-actions">
-      <button className={button} onClick={() => setOpen((value) => !value)} aria-expanded={open}>{open ? "Hide applicants" : "View applicants"}</button>
+      <button className={button} onClick={() => setOpen((value) => !value)} aria-expanded={open}>{open ? uiTranslate("Hide applicants") : uiTranslate("View applicants")}</button>
       {!row.closedAt && <button className={button} disabled={action.busy} onClick={() => {
-        if (window.confirm("Close this drive to new applications?")) action.run(() => api.patch(`${path}/close`));
-      }}>Close applications</button>}
+        if (window.confirm(uiTranslate("Close this drive to new applications?"))) action.run(() => api.patch(`${path}/close`));
+      }}><UiText>Close applications</UiText></button>}
     </div>
     {open && <Applicants path={`${path}/applications`} job={row.kind === "job"} />}
   </article>;
 }
 
 function Applicants({ path, job }) {
+  useUiLocale();
   const rows = useList(path);
   const action = useAction(rows.refresh);
   return <>
     <Status {...action} />
     <List data={rows} render={(row) => <article className="campus-row" key={row.id}>
       <strong>{row.applicant.name}</strong> · {row.applicant.student?.rollNumber} · {row.applicant.student?.branch.code} · {label(row.state)}
-      {row.interviewAt && <p>Interview {time(row.interviewAt)}</p>}
+      {row.interviewAt && <p><UiText>Interview</UiText>{" "}{time(row.interviewAt)}</p>}
       <PlacementFiles application={row} action={action} job={job} />
       {["applied", "interview"].includes(row.state) && <form onSubmit={(event) => {
         const decision = event.nativeEvent.submitter?.value;
@@ -467,43 +483,45 @@ function Applicants({ path, job }) {
         submit(event, ({ interviewAt }) => action.run(() => api.patch(`${prefix}/applications/${row.id}`,
           { action: decision, interviewAt: asIndiaTime(interviewAt) })));
       }}>
-        <Input title="Interview time (IST)" name="interviewAt" type="datetime-local" required={false} />
-        <button className={button} value="interview" disabled={action.busy}>Schedule interview</button>
-        <button className={primary} value="select" disabled={action.busy}>Select applicant</button>
-        <button className={button} value="reject" disabled={action.busy}>Reject applicant</button>
+        <Input title={uiTranslate("Interview time (IST)")} name="interviewAt" type="datetime-local" required={false} />
+        <button className={button} value="interview" disabled={action.busy}><UiText>Schedule interview</UiText></button>
+        <button className={primary} value="select" disabled={action.busy}><UiText>Select applicant</UiText></button>
+        <button className={button} value="reject" disabled={action.busy}><UiText>Reject applicant</UiText></button>
       </form>}
     </article>} />
   </>;
 }
 
 export function StudentPlacement() {
+  useUiLocale();
   const path = `${prefix}/opportunities`;
   const rows = useList(path);
   const action = useAction(rows.refresh);
-  return <Panel title="Placements and Internships"><Link className={button} to="/student/placement-training">Placement training</Link><section>
+  return <Panel title={uiTranslate("Placements and Internships")}><Link className={button} to="/student/placement-training"><UiText>Placement training</UiText></Link><section>
     <Status {...action} />
     <List data={rows} render={(row) => <article className="campus-row" key={row.id}>
       <strong>{row.title}</strong> · {row.company.name} · {label(row.kind)}<p>{row.details}</p>
-      <p>Apply by {date(row.deadline)}</p>
+      <p><UiText>Apply by</UiText>{" "}{date(row.deadline)}</p>
       {row.applications[0] ? <>
-        <p>My application: {label(row.applications[0].state)}</p>
-        {row.applications[0].interviewAt && <p>Interview {time(row.applications[0].interviewAt)}</p>}
+        <p><UiText>My application:</UiText>{" "}{label(row.applications[0].state)}</p>
+        {row.applications[0].interviewAt && <p><UiText>Interview</UiText>{" "}{time(row.applications[0].interviewAt)}</p>}
         <PlacementFiles studentView application={row.applications[0]} action={action} />
       </> : <button className={primary} disabled={action.busy}
-        onClick={() => action.run(() => api.post(`${path}/${row.id}/apply`))}>Apply</button>}
+        onClick={() => action.run(() => api.post(`${path}/${row.id}/apply`))}><UiText>Apply</UiText></button>}
     </article>} />
   </section></Panel>;
 }
 
 export function CreateStaffAccount({ onCreated }) {
+  useUiLocale();
   const action = useAction(onCreated);
   return <section className="campus-facility">
-    <h3>Create a non-teaching staff account</h3>
+    <h3><UiText>Create a non-teaching staff account</UiText></h3>
     <form onSubmit={(event) => submit(event, (fields, form) => action.run(() => api.post("/users/staff", fields), form))}>
-      <Input title="Full name" name="name" maxLength={120} />
-      <Input title="Work email" name="email" type="email" maxLength={200} />
-      <label>Temporary password<input name="password" type="password" minLength={8} maxLength={72} required autoComplete="new-password" /></label>
-      <button className={primary} disabled={action.busy}>Create staff account</button>
+      <Input title={uiTranslate("Full name")} name="name" maxLength={120} />
+      <Input title={uiTranslate("Work email")} name="email" type="email" maxLength={200} />
+      <label><UiText>Temporary password</UiText><input name="password" type="password" minLength={8} maxLength={72} required autoComplete="new-password" /></label>
+      <button className={primary} disabled={action.busy}><UiText>Create staff account</UiText></button>
     </form>
     <Status {...action} />
   </section>;
@@ -521,6 +539,7 @@ async function download(path, filename) {
 }
 
 function PlacementFiles({ application, action, studentView = false, job = false }) {
+  useUiLocale();
   const path = `${extended}/applications/${application.id}`;
   const canUpload = studentView ? ["applied", "interview"].includes(application.state)
     : application.state === "selected" && !application.offerDecision;
@@ -528,31 +547,29 @@ function PlacementFiles({ application, action, studentView = false, job = false 
   return <>
     <div className="campus-actions">
       {application.resumeUploadedAt && <button className={button} disabled={action.busy}
-        onClick={() => action.run(() => download(`${path}/resume`, "resume.pdf"))}>Download résumé</button>}
+        onClick={() => action.run(() => download(`${path}/resume`, "resume.pdf"))}><UiText>Download résumé</UiText></button>}
       {application.offerUploadedAt && <button className={button} disabled={action.busy}
-        onClick={() => action.run(() => download(`${path}/offer`, "offer-letter.pdf"))}>Download offer letter</button>}
-      {application.annualPackage && <p>Annual job package ₹{Number(application.annualPackage).toLocaleString("en-IN")}</p>}
-      {application.offerDecision && <p>Offer {application.offerDecision}{application.offerRespondedAt && ` · ${time(application.offerRespondedAt)}`}</p>}
+        onClick={() => action.run(() => download(`${path}/offer`, "offer-letter.pdf"))}><UiText>Download offer letter</UiText></button>}
+      {application.annualPackage && <p><UiText>Annual job package ₹</UiText>{Number(application.annualPackage).toLocaleString("en-IN")}</p>}
+      {application.offerDecision && <p><UiText>Offer</UiText>{" "}{application.offerDecision}{application.offerRespondedAt && ` · ${time(application.offerRespondedAt)}`}</p>}
       {studentView && application.offerUploadedAt && !application.offerDecision &&
         ["accepted", "declined"].map((decision) => <button key={decision} className={button} disabled={action.busy}
           onClick={() => {
             if (window.confirm(decision === "accepted" ? "Accept this offer?" : "Decline this offer?")) {
               action.run(() => api.patch(`${path}/offer`, { decision, version: application.offerUploadedAt }));
             }
-          }}>{decision === "accepted" ? "Accept offer" : "Decline offer"}</button>)}
+          }}>{decision === "accepted" ? uiTranslate("Accept offer") : uiTranslate("Decline offer")}</button>)}
     </div>
     {canUpload && <form onSubmit={(event) => {
       event.preventDefault();
       const form = event.currentTarget;
       action.run(() => api.put(`${path}/${file}`, new FormData(form)), form);
     }}>
-      <label>{studentView ? "Résumé" : "Offer letter"} (PDF, up to 2 MB)
-        <input name="file" type="file" accept="application/pdf,.pdf" required />
+      <label>{studentView ? uiTranslate("Résumé") : uiTranslate("Offer letter")}{" "}<UiText>(PDF, up to 2 MB)</UiText>{" "}<input name="file" type="file" accept="application/pdf,.pdf" required />
       </label>
-      {!studentView && job && <label>Annual job package in INR (optional)
-        <input name="annualPackage" type="number" min="0.01" step="0.01" defaultValue={application.annualPackage || ""} />
+      {!studentView && job && <label><UiText>Annual job package in INR (optional)</UiText>{" "}<input name="annualPackage" type="number" min="0.01" step="0.01" defaultValue={application.annualPackage || ""} />
       </label>}
-      <button className={button} disabled={action.busy}>Upload {studentView ? "résumé" : "offer letter"}</button>
+      <button className={button} disabled={action.busy}><UiText>Upload</UiText>{" "}{studentView ? uiTranslate("résumé") : uiTranslate("offer letter")}</button>
     </form>}
   </>;
 }
@@ -570,16 +587,17 @@ function useOptions(path) {
 }
 
 function SemesterReview() {
+  useUiLocale();
   const classes = useOptions("/exam-cell-results/classes");
   const [selected, setSelected] = useState("");
   const item = classes.rows[Number(selected)];
-  return <section><h3>Semester result publication</h3>
-    <p>Faculty enter semester marks in Faculty Marks. Submit a class for leadership approval before publishing its draft entries.</p>
+  return <section><h3><UiText>Semester result publication</UiText></h3>
+    <p><UiText>Faculty enter semester marks in Faculty Marks. Submit a class for leadership approval before publishing its draft entries.</UiText></p>
     <Status error={classes.error} />
-    <label>Class<select value={selected} onChange={(event) => setSelected(event.target.value)}>
-      <option value="">Select a class</option>
+    <label><UiText>Class</UiText><select value={selected} onChange={(event) => setSelected(event.target.value)}>
+      <option value="">{uiTranslate("Select a class")}</option>
       {classes.rows.map((row, index) => <option key={`${row.branch._id}/${row.year}/${row.semester}/${row.section}`} value={index}>
-        {row.branch.code} · Year {row.year} · Semester {row.semester} · Section {row.section}
+        {row.branch.code}{uiTranslate("· Year")}{row.year}{uiTranslate("· Semester")}{row.semester}{uiTranslate("· Section")}{row.section}
       </option>)}
     </select></label>
     {selected && item && <SemesterRelease key={selected} item={item} />}
@@ -587,6 +605,7 @@ function SemesterReview() {
 }
 
 function SemesterRelease({ item }) {
+  useUiLocale();
   const [revision, refresh] = useState(0);
   const [review, setReview] = useState(null);
   const params = { branch: item.branch._id, year: item.year, semester: item.semester, section: item.section, examType: "Semester" };
@@ -601,24 +620,25 @@ function SemesterRelease({ item }) {
   return <div className="campus-row">
     <Status {...action} /><Status error={review?.error} />
     {!!review && !review.error && <>
-      <p>{review.value ? (review.value.current ? label(review.value.state) : "Draft changed. Submit it again.") : "No review submitted"}</p>
-      {review.value?.note && <p>Review note: {review.value.note}</p>}
+      <p>{review.value ? (review.value.current ? label(review.value.state) : uiTranslate("Draft changed. Submit it again.")) : uiTranslate("No review submitted")}</p>
+      {review.value?.note && <p><UiText>Review note:</UiText>{" "}{review.value.note}</p>}
     </>}
     <div className="campus-actions">
-      <button className={button} disabled={action.busy} onClick={() => action.run(() => api.post("/result-reviews/submit", params))}>Submit draft for approval</button>
+      <button className={button} disabled={action.busy} onClick={() => action.run(() => api.post("/result-reviews/submit", params))}><UiText>Submit draft for approval</UiText></button>
       <button className={primary} disabled={action.busy || review?.value?.state !== "approved" || !review.value.current}
-        onClick={() => action.run(() => api.post("/result-reviews/publish-semester", params))}>Publish approved results</button>
-      <button className={button} disabled={action.busy} onClick={() => refresh((value) => value + 1)}>Refresh status</button>
+        onClick={() => action.run(() => api.post("/result-reviews/publish-semester", params))}><UiText>Publish approved results</UiText></button>
+      <button className={button} disabled={action.busy} onClick={() => refresh((value) => value + 1)}><UiText>Refresh status</UiText></button>
     </div>
   </div>;
 }
 
 function ExamSeating() {
+  useUiLocale();
   const exams = useOptions("/exam-cell-exams");
   const [exam, setExam] = useState("");
-  return <section><h3>Exam seating and invigilation</h3><Status error={exams.error} />
-    <label>Exam<select value={exam} onChange={(event) => setExam(event.target.value)}>
-      <option value="">Select an exam</option>
+  return <section><h3><UiText>Exam seating and invigilation</UiText></h3><Status error={exams.error} />
+    <label><UiText>Exam</UiText><select value={exam} onChange={(event) => setExam(event.target.value)}>
+      <option value="">{uiTranslate("Select an exam")}</option>
       {exams.rows.map((row) => <option key={row._id} value={row._id}>{row.name} · {row.branch?.code} · {date(row.date)}</option>)}
     </select></label>
     {exam && <ExamAssignments key={exam} examId={exam} />}
@@ -626,6 +646,7 @@ function ExamSeating() {
 }
 
 function ExamAssignments({ examId }) {
+  useUiLocale();
   const [studentSearch, setStudentSearch] = useState("");
   const [staffSearch, setStaffSearch] = useState("");
   const path = `${extended}/exam/${examId}`;
@@ -646,164 +667,171 @@ function ExamAssignments({ examId }) {
   return <>
     <Status {...action} /><Status error={error || staff.error} />
     <div className="campus-row">
-      <h4>Seat allocation</h4>
-      <label>Find student by name or roll number<input type="search" value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} /></label>
+      <h4><UiText>Seat allocation</UiText></h4>
+      <label><UiText>Find student by name or roll number</UiText><input type="search" value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} /></label>
       <form onSubmit={(event) => submit(event, (fields, form) => put("seats", { ...fields, seat: Number(fields.seat) }, form))}>
-        <label>Student<select name="studentId" required><option value="">Select student</option>
+        <label><UiText>Student</UiText><select name="studentId" required><option value="">{uiTranslate("Select student")}</option>
           {result?.items.map((row) => <option key={row.id} value={row.id}>{row.rollNumber} · {row.user.name}</option>)}
         </select></label>
-        <Input title="Room" name="room" maxLength={60} />
-        <label>Seat number<input name="seat" type="number" min={1} max={10000} required /></label>
-        <button className={primary} disabled={action.busy}>Allocate seat</button>
+        <Input title={uiTranslate("Room")} name="room" maxLength={60} />
+        <label><UiText>Seat number</UiText><input name="seat" type="number" min={1} max={10000} required /></label>
+        <button className={primary} disabled={action.busy}><UiText>Allocate seat</UiText></button>
       </form>
-      <ul>{result?.seats.map((row) => <li key={row.id}>{row.room} · Seat {row.seat} · {row.student.rollNumber} · {row.student.user.name}{" "}
-        <button className={button} disabled={action.busy} onClick={() => remove("seats", row.id)}>Remove seat</button></li>)}</ul>
+      <ul>{result?.seats.map((row) => <li key={row.id}>{row.room}{" "}<UiText>· Seat</UiText>{" "}{row.seat} · {row.student.rollNumber} · {row.student.user.name}{" "}
+        <button className={button} disabled={action.busy} onClick={() => remove("seats", row.id)}><UiText>Remove seat</UiText></button></li>)}</ul>
     </div>
     <div className="campus-row">
-      <h4>Invigilation</h4>
-      <label>Find employee by name<input type="search" value={staffSearch} onChange={(event) => setStaffSearch(event.target.value)} /></label>
+      <h4><UiText>Invigilation</UiText></h4>
+      <label><UiText>Find employee by name</UiText><input type="search" value={staffSearch} onChange={(event) => setStaffSearch(event.target.value)} /></label>
       <form onSubmit={(event) => submit(event, (fields, form) => put("invigilators", fields, form))}>
-        <label>Invigilator<select name="userId" required><option value="">Select employee</option>
+        <label><UiText>Invigilator</UiText><select name="userId" required><option value="">{uiTranslate("Select employee")}</option>
           {staff.rows.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
         </select></label>
-        <Input title="Room" name="room" maxLength={60} />
-        <button className={primary} disabled={action.busy}>Assign invigilator</button>
+        <Input title={uiTranslate("Room")} name="room" maxLength={60} />
+        <button className={primary} disabled={action.busy}><UiText>Assign invigilator</UiText></button>
       </form>
       <ul>{result?.invigilators.map((row) => <li key={row.id}>{row.room} · {row.user.name}{" "}
-        <button className={button} disabled={action.busy} onClick={() => remove("invigilators", row.id)}>Remove duty</button></li>)}</ul>
+        <button className={button} disabled={action.busy} onClick={() => remove("invigilators", row.id)}><UiText>Remove duty</UiText></button></li>)}</ul>
     </div>
   </>;
 }
 
-export function MyExamAssignments() {
+export function MyExamAssignments({embedded = false} = {}) {
+  useUiLocale();
   const { user } = useAuth();
   const data = useList(`${extended}/my-exams`);
-  return <Panel title={user.role === "student" ? "My Exam Seats" : "My Invigilation Duties"}><section>
+  return <Panel embedded={embedded} title={user.role === "student" ? uiTranslate("My Exam Seats") : uiTranslate("My Invigilation Duties")}><section>
     <List data={data} render={(row) => <article className="campus-row" key={row.id}>
-      <strong>{row.exam.name}</strong> · {date(row.exam.date)} · {row.exam.time || "Time to be announced"}
-      <p>Room {row.room}{row.seat && ` · Seat ${row.seat}`}</p>
+      <strong>{row.exam.name}</strong> · {date(row.exam.date)} · {row.exam.time || uiTranslate("Time to be announced")}
+      <p><UiText>Room</UiText>{" "}{row.room}{row.seat && " "+uiMessage("· Seat {0}",[row.seat])}</p>
     </article>} />
   </section></Panel>;
 }
 
-export function MyStaffAttendance() {
+export function MyStaffAttendance({embedded = false, onChange} = {}) {
+  useUiLocale();
   const path = `${extended}/attendance/mine`;
   const rows = useList(path);
-  const action = useAction(rows.refresh);
+  const action = useAction(() => { rows.refresh(); onChange?.(); });
   const todayKey = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata", dateStyle: "short" }).format(new Date());
   const existing = rows.items?.find((row) => row.day.slice(0, 10) === todayKey);
-  return <Panel title="My Staff Attendance"><section>
+  return <Panel embedded={embedded} title={uiTranslate("My Staff Attendance")}><section>
     <Status {...action} />
     {rows.items && rows.offset === 0 && !existing?.checkedOutAt && <button className={primary} disabled={action.busy}
       onClick={() => action.run(() => api.post(path, { action: existing ? "check_out" : "check_in" }))}>
-      {existing ? "Check out" : "Check in"}
+      {existing ? uiTranslate("Check out") : uiTranslate("Check in")}
     </button>}
     <List data={rows} render={(row) => <article className="campus-row" key={row.id}>
-      <strong>{date(row.day)}</strong><p>In {time(row.checkedInAt)} · Out {time(row.checkedOutAt)}</p>
+      <strong>{date(row.day)}</strong><p><UiText>In</UiText>{" "}{time(row.checkedInAt)}{" "}<UiText>· Out</UiText>{" "}{time(row.checkedOutAt)}</p>
     </article>} />
   </section></Panel>;
 }
 
 export function StaffAttendanceRegister() {
   const [day, setDay] = useState("");
-  return <section><h3>Non-teaching staff attendance</h3>
-    <label>Date (defaults to today)<input type="date" value={day} onChange={(event) => setDay(event.target.value)} /></label>
+  return <section><h3><UiText>Staff attendance register</UiText></h3>
+    <label><UiText>Date (defaults to today)</UiText><input type="date" value={day} onChange={(event) => setDay(event.target.value)} /></label>
     <AttendanceDay key={day} day={day} />
   </section>;
 }
 
 function AttendanceDay({ day }) {
+  useUiLocale();
   const rows = useList(`${extended}/attendance${day ? `?day=${day}` : ""}`);
   const action = useAction(rows.refresh);
-  const staff = useOptions("/payroll/staff-options");
+  const staff = useOptions("/extended-operations/employee-options");
   const dateField = day || new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata", dateStyle: "short" }).format(new Date());
   return <>
     <Status error={staff.error} /><Status {...action} />
-    <details><summary>Correct an attendance punch</summary>
+    <details><summary><UiText>Correct an attendance punch</UiText></summary>
       <form onSubmit={(event) => submit(event, (values, form) => action.run(() => api.put(`${extended}/attendance/correction`, {
         ...values, date: dateField, checkedInAt: asIndiaTime(`${dateField}T${values.checkIn}`),
         checkedOutAt: asIndiaTime(`${dateField}T${values.checkOut}`),
       }), form))}>
-        <label>Employee<select name="userId" required><option value="">Choose employee</option>
+        <label><UiText>Employee</UiText><select name="userId" required><option value="">{uiTranslate("Choose employee")}</option>
           {staff.rows.map((person) => <option key={person._id} value={person._id}>{person.user.name}</option>)}
         </select></label>
-        <Input name="checkIn" title="Check-in (IST)" type="time" />
-        <Input name="checkOut" title="Check-out (IST)" type="time" />
-        <Input name="reason" title="Correction reason" maxLength={240} />
-        <button className={primary} disabled={action.busy}>Save correction for {dateField}</button>
+        <Input name="checkIn" title={uiTranslate("Check-in (IST)")} type="time" />
+        <Input name="checkOut" title={uiTranslate("Check-out (IST)")} type="time" />
+        <Input name="reason" title={uiTranslate("Correction reason")} maxLength={240} />
+        <button className={primary} disabled={action.busy}><UiText>Save correction for</UiText>{" "}{dateField}</button>
       </form>
     </details>
     <List data={rows} render={(row) => <article className="campus-row" key={row.id}>
-      <strong>{row.user.name}</strong><p>In {time(row.checkedInAt)} · Out {time(row.checkedOutAt)}</p>
+      <strong>{row.user.name}</strong><p><UiText>In</UiText>{" "}{time(row.checkedInAt)}{" "}<UiText>· Out</UiText>{" "}{time(row.checkedOutAt)}</p>
     </article>} />
   </>;
 }
 
 function AssetRegister() {
   const [search, setSearch] = useState("");
-  return <section><h3>Asset register</h3>
-    <label>Find asset<input type="search" value={search} maxLength={120} onChange={(event) => setSearch(event.target.value)} /></label>
+  return <section><h3><UiText>Asset register</UiText></h3>
+    <label><UiText>Find asset</UiText><input type="search" value={search} maxLength={120} onChange={(event) => setSearch(event.target.value)} /></label>
     <Assets key={search} search={search} />
   </section>;
 }
 
 function Assets({ search }) {
+  useUiLocale();
   const path = `${extended}/assets`;
   const rows = useList(`${path}?search=${encodeURIComponent(search)}`);
   const action = useAction(rows.refresh);
   return <>
     <Status {...action} />
     <form onSubmit={(event) => submit(event, (fields, form) => action.run(() => api.post(path, fields), form))}>
-      <Input title="Asset tag" name="code" maxLength={40} />
-      <Input title="Asset name" name="name" maxLength={120} />
-      <Input title="Storage location" name="location" maxLength={120} />
-      <button className={primary} disabled={action.busy}>Register asset</button>
+      <Input title={uiTranslate("Asset tag")} name="code" maxLength={40} />
+      <Input title={uiTranslate("Asset name")} name="name" maxLength={120} />
+      <Input title={uiTranslate("Storage location")} name="location" maxLength={120} />
+      <button className={primary} disabled={action.busy}><UiText>Register asset</UiText></button>
     </form>
     <List data={rows} render={(row) => <Asset key={row.id} row={row} action={action} />} />
   </>;
 }
 
 function Asset({ row, action }) {
+  useUiLocale();
   const [open, setOpen] = useState(false);
   const path = `${extended}/assets/${row.id}`;
   return <article className="campus-row">
     <strong>{row.code} · {row.name}</strong> · {label(row.condition)}
-    <p>{row.location} · {row.retiredAt ? "Retired" : row.holder?.name ? `Assigned to ${row.holder.name}` : "Available"}</p>
-    <button className={button} aria-expanded={open} onClick={() => setOpen((value) => !value)}>{open ? "Hide asset details" : "Open asset details"}</button>
+    <p>{row.location} · {row.retiredAt ? uiTranslate("Retired") : row.holder?.name ? uiMessage("Assigned to {0}",[row.holder.name]) : uiTranslate("Available")}</p>
+    <button className={button} aria-expanded={open} onClick={() => setOpen((value) => !value)}>{open ? uiTranslate("Hide asset details") : uiTranslate("Open asset details")}</button>
     {open && <AssetDetails path={path} row={row} action={action} />}
   </article>;
 }
 
 function AssetDetails({ path, row, action }) {
+  useUiLocale();
   const history = useList(`${path}/history`);
   const [search, setSearch] = useState("");
   const [operation, setOperation] = useState(row.holder ? "return" : "assign");
   const staff = useOptions(`${extended}/asset-staff?search=${encodeURIComponent(search)}`);
   return <>
     {!row.retiredAt && <form onSubmit={(event) => submit(event, (fields) => action.run(() => api.patch(path, { ...fields, action: operation })))}>
-      <label>Action<select value={operation} onChange={(event) => setOperation(event.target.value)}>
-        {row.holder ? <option value="return">Return asset</option> : <><option value="assign">Assign asset</option><option value="retire">Retire asset</option></>}
-        <option value="condition">Update condition</option>
+      <label><UiText>Action</UiText><select value={operation} onChange={(event) => setOperation(event.target.value)}>
+        {row.holder ? <option value="return">{uiTranslate("Return asset")}</option> : <><option value="assign">{uiTranslate("Assign asset")}</option><option value="retire">{uiTranslate("Retire asset")}</option></>}
+        <option value="condition">{uiTranslate("Update condition")}</option>
       </select></label>
       {operation === "assign" && <>
-        <label>Find employee<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-        <label>Employee<select name="holderId" required><option value="">Select employee</option>
+        <label><UiText>Find employee</UiText><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+        <label><UiText>Employee</UiText><select name="holderId" required><option value="">{uiTranslate("Select employee")}</option>
           {staff.rows.map((person) => <option value={person.id} key={person.id}>{person.name}</option>)}
         </select></label>
         <Status error={staff.error} />
       </>}
-      {operation === "return" && <Input name="location" title="Return location" maxLength={120} />}
-      {operation === "condition" && <label>Condition<select name="condition" defaultValue={row.condition}>
+      {operation === "return" && <Input name="location" title={uiTranslate("Return location")} maxLength={120} />}
+      {operation === "condition" && <label><UiText>Condition</UiText><select name="condition" defaultValue={row.condition}>
         {["good", "needs_repair", "under_repair", "unusable"].map((condition) => <option value={condition} key={condition}>{label(condition)}</option>)}
       </select></label>}
-      <Input name="note" title="Note" maxLength={500} required={operation === "retire"} />
-      <button className={primary} disabled={action.busy}>Save asset change</button>
+      <Input name="note" title={uiTranslate("Note")} maxLength={500} required={operation === "retire"} />
+      <button className={primary} disabled={action.busy}><UiText>Save asset change</UiText></button>
     </form>}
-    <h4>History</h4>
+    <h4><UiText>History</UiText></h4>
     <List data={history} render={(event) => <p key={event.id}>{time(event.createdAt)} · {event.actorName} · {event.details}</p>} />
   </>;
 }
 
 export function DepartmentLeaveReview() {
-  return <Panel title="Department Leave Review"><LeadershipRequests workspace="hod" kind="leave" /></Panel>;
+  useUiLocale();
+  return <Panel title={uiTranslate("Department Leave Review")}><LeadershipRequests workspace="hod" kind="leave" /></Panel>;
 }

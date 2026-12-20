@@ -185,7 +185,7 @@ const renderReceipt = (doc, d) => {
   }
 
   const totals = hasFigures
-    ? [["Fee Amount", item.feeAmount], ["Amount Paid", item.paid], ["Balance Due", item.balance]]
+    ? [["Fee Amount", item.feeAmount], ["Amount Paid", item.paid], ...(item.scholarshipApplied>0 ? [["Scholarship applied",item.scholarshipApplied]] : []), ["Balance Due", item.balance]]
     : [["Amount Paid", item.paid]];
   const totalsW = 204;
   const totalsX = MX + CW - totalsW;

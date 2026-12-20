@@ -1,6 +1,6 @@
 const asyncHandler = require("express-async-handler");
 const { getAlerts, smsUsageThisMonth, sendPhoneMessage, sendEmail, notifyParents } = require("../services/messaging");
-const { emailProvider, smsProvider, phoneSetup, phoneDeliveryStatus } = require("../services/providers");
+const { emailProvider, smsProvider, phoneSetup, phoneDeliveryStatus, msg91DeliveryStatus, platformMessagingConfig } = require("../services/providers");
 const { limitsFor, hasFeature } = require("../config/plans");
 
 const { normalizePhone } = require("../utils/phone");
@@ -25,7 +25,7 @@ const getMessaging = asyncHandler(async (req, res) => {
       alerts: await getAlerts(),
       available: hasFeature(t, "parentAlerts"),
       usage: { used: await smsUsageThisMonth(), limit: limitsFor(t).messages ?? null },
-      providers: { email: emailProvider(), sms: smsProvider(), phone: phoneSetup() },
+      providers: { email: emailProvider(), sms: smsProvider(), phone: phoneSetup(await platformMessagingConfig()) },
       deliveries: (await prisma.messageDelivery.findMany({
         where: { tenantId: String(t._id), channel: { in: ["sms", "whatsapp"] } },
         select: deliverySelect,
@@ -39,7 +39,12 @@ const getMessaging = asyncHandler(async (req, res) => {
 // @route PUT /api/messaging/alerts   (admin)
 const updateAlerts = asyncHandler(async (req, res) => {
   const b = req.body || {};
+  const current=await getAlerts();
+  if(b.lateArrivalPolicy!==undefined&&!["flag","auto","approval"].includes(b.lateArrivalPolicy)) fail(res,400,"Invalid late arrival policy");
+  if(b.absenceCutoff!==undefined&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.absenceCutoff)) fail(res,400,"Choose a valid daily attendance cutoff");
   const next = {
+    lateArrivalPolicy:b.lateArrivalPolicy??current.lateArrivalPolicy,
+    absenceCutoff:b.absenceCutoff??current.absenceCutoff,
     parentChannel: b.parentChannel === "whatsapp" ? "whatsapp" : "sms",
     parentResultAlerts: b.parentResultAlerts === true,
     parentAbsenceAlerts: b.parentAbsenceAlerts === true,
@@ -48,7 +53,11 @@ const updateAlerts = asyncHandler(async (req, res) => {
     emailOnEnquiry: b.emailOnEnquiry !== false
   };
   if ((next.parentResultAlerts || next.parentFeeAlerts || next.parentAbsenceAlerts) && !hasFeature(req.tenant, "parentAlerts")) fail(res, 402, "Parent alerts are available on the Growth plan and above.");
-  await require("../services/db/collegeSettings").writePostgresSettings(String(req.tenant._id), { alerts: next });
+  const tenantId=String(req.tenant._id);
+  await prisma.$transaction(async tx=>{
+    await tx.collegeSettings.upsert({where:{tenantId},create:{tenantId,alerts:next},update:{alerts:next}});
+    await tx.auditLog.create({data:{id:require("../services/db/id").newId(),tenantId,userId:String(req.user.id||req.user._id),action:"Updated alert and late attendance settings",module:"attendance",entityType:"CollegeSettings",meta:{lateArrivalPolicy:next.lateArrivalPolicy,absenceCutoff:next.absenceCutoff,parentAbsenceAlerts:next.parentAbsenceAlerts}}});
+  });
   res.json({ success: true, message: "Alert settings saved", data: next });
 });
 
@@ -98,12 +107,16 @@ const feeReminders = asyncHandler(async (req, res) => {
 const refreshDelivery = asyncHandler(async (req, res) => {
   const where = { id: req.params.id, tenantId: String(req.tenant._id) };
   const row = await prisma.messageDelivery.findFirst({ where, select: deliverySelect });
-  if (!row?.providerMessageId || row.provider !== "twilio") fail(res, 404, "Provider delivery record not found");
-  const status = await phoneDeliveryStatus(row.providerMessageId);
-  if (!status) fail(res, 502, "Twilio did not return a delivery status");
-  const recorded = { delivered: "delivered", undelivered: "undelivered", failed: "provider-failed", read: "read", canceled: "provider-failed" }[status];
+  if (!row?.providerMessageId || !["twilio", "msg91"].includes(row.provider)) fail(res, 404, "Provider delivery record not found");
+  const config = await platformMessagingConfig();
+  const status = row.provider === "twilio" ? await phoneDeliveryStatus(row.providerMessageId, config) : await msg91DeliveryStatus(row.providerMessageId, config);
+  if (!status) fail(res, 502, `${row.provider} did not return a delivery status`);
+  const normalized = String(status).toLowerCase();
+  const recorded = { delivered: "delivered", success: "delivered", undelivered: "undelivered", failed: "provider-failed", rejected: "provider-failed", read: "read", canceled: "provider-failed", queued: "sent", sent: "sent" }[normalized];
   if (recorded) {
-    await prisma.messageDelivery.updateMany({ where: { ...where, status: { not: "read" } }, data: { status: recorded } });
+    const rank = { queued: 0, sent: 1, "provider-failed": 2, undelivered: 2, delivered: 3, read: 4 };
+    const priorRank = rank[row.status] ?? 0;
+    if ((rank[recorded] ?? 0) > priorRank) await prisma.messageDelivery.updateMany({ where: { ...where, status: row.status }, data: { status: recorded } });
   }
   const current = await prisma.messageDelivery.findFirst({ where, select: deliverySelect });
   if (!current) fail(res, 404, "Delivery record no longer exists");

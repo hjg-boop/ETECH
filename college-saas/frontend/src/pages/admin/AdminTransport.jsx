@@ -1,3 +1,4 @@
+import TableActions from "../../components/TableActions";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import api, { apiErrorMessage } from "../../services/api";
@@ -151,12 +152,12 @@ const AdminTransport = ({ title = "Transport" } = {}) => {
                         {b.live ? <span className="admin-list-pill live">● Live</span> : b.tripActive ? <span className="admin-list-pill wait">Waiting for signal</span> : <span className="admin-list-pill off">Not running</span>}
                         {b.location && <div className="admin-list-email"><a href={`https://www.google.com/maps?q=${b.location.lat},${b.location.lng}`} target="_blank" rel="noopener noreferrer">View on map</a> · {ago(b.location.at)}</div>}
                       </td>
-                      <td style={{ whiteSpace: "nowrap" }}>
+                      <td style={{ whiteSpace: "nowrap" }}><TableActions>
                         <button className="btn btn-secondary btn-sm" onClick={() => { setSel(b); setStop(""); }}>Students</button>{" "}
                         <button className="btn btn-secondary btn-sm" onClick={() => makeLink(b)}>Driver link</button>{" "}
                         <button className="btn btn-ghost btn-sm" onClick={() => setForm({ ...b })}>Edit</button>{" "}
-                        <button className="btn btn-ghost btn-sm" onClick={() => remove(b)}>Delete</button>
-                      </td>
+                        <button className="btn btn-ghost btn-sm" data-confirmation-handled onClick={() => remove(b)}>Delete</button>
+                      </TableActions></td>
                     </tr>
                   ))}
                 </tbody>
@@ -190,7 +191,7 @@ const AdminTransport = ({ title = "Transport" } = {}) => {
               <div className="admin-list-table-scroll">
                 <table className="admin-list-table">
                   <thead><tr><th>Student</th><th>Roll no.</th><th>Stop</th><th aria-label="Actions" /></tr></thead>
-                  <tbody>{allocs.map((a) => <tr key={a._id}><td>{a.student?.user?.name || "-"}</td><td>{a.student?.rollNumber}</td><td>{a.stop || "-"}</td><td><button className="btn btn-ghost btn-sm" onClick={() => unassign(a)}>Remove</button></td></tr>)}</tbody>
+                  <tbody>{allocs.map((a) => <tr key={a._id}><td>{a.student?.user?.name || "-"}</td><td>{a.student?.rollNumber}</td><td>{a.stop || "-"}</td><td><TableActions><button className="btn btn-ghost btn-sm" onClick={() => unassign(a)}>Remove</button></TableActions></td></tr>)}</tbody>
                 </table>
               </div>
             )}

@@ -1,3 +1,7 @@
+import UiText, { useLanguage as useUiLocale, translate as uiTranslate, translateMessage as uiMessage } from "../../components/LocalizedText";
+import { useLanguage, translate } from "../../components/LocalizedText";
+import LocalizedText from "../../components/LocalizedText";
+import AttendanceCardScan from "../../components/AttendanceCardScan";
 import React, { useEffect, useRef, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import api, { apiErrorMessage } from "../../services/api";
@@ -6,17 +10,14 @@ import { useToast } from "../../context/ToastContext";
 const POLL_MS = 30000;
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-const todayDate = () => {
-  const today = new Date();
-  const local = new Date(today.getTime() - today.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 10);
-};
+const todayDate = () => new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 
 const dayForDate = (date) => DAY_NAMES[new Date(`${date}T00:00:00.000Z`).getUTCDay()];
 const fmtSlot = (slot) =>
   slot ? `${slot.subject?.subjectCode} - ${slot.branch?.code} Y${slot.year} S${slot.semester} ${slot.section}` : "";
 
 const FacultyAttendance = () => {
+  useLanguage();
   const [loading, setLoading] = useState(true);
   const [current, setCurrent] = useState(null);
   const [timetableSlots, setTimetableSlots] = useState([]);
@@ -40,9 +41,10 @@ const FacultyAttendance = () => {
       totalStudents: studentList.length,
       absentees: studentList.filter((student) => existingMap[student._id] === "absent").map((student) => student.rollNumber),
     });
+    const suggestions=Object.fromEntries((summary?.prefill||[]).map(r=>[r.studentId,r.suggestedStatus]));
     const next = {};
     studentList.forEach((student) => {
-      next[student._id] = existingMap[student._id] || "present";
+      next[student._id] = existingMap[student._id] || (summary?.canEdit===false ? "unmarked" : suggestions[student._id] || "present");
     });
     setStatusMap(next);
   };
@@ -62,7 +64,7 @@ const FacultyAttendance = () => {
             data.students.forEach((student) => {
               if (student.existingStatus) existingMap[student._id] = student.existingStatus;
             });
-            applySlotData(data.students, existingMap, data.alreadyMarked);
+            applySlotData(data.students, Object.fromEntries((data.summary?.records||[]).filter(r=>r.code).map(r=>[r.studentId,r.code])), data.alreadyMarked, data.summary);
           } else {
             setStudents([]);
             setSessionSummary(null);
@@ -118,14 +120,7 @@ const FacultyAttendance = () => {
       ]);
       const roster = rosterResponse.data.data;
       const summary = sessionResponse.data.data;
-      const byRollNumber = Object.fromEntries(
-        summary.records.map((record) => [record.rollNumber, record.status.toLowerCase()])
-      );
-      const existingMap = Object.fromEntries(
-        roster
-          .filter((student) => byRollNumber[student.rollNumber])
-          .map((student) => [student._id, byRollNumber[student.rollNumber]])
-      );
+      const existingMap=Object.fromEntries(summary.records.filter(r=>r.code).map(r=>[r.studentId,r.code]));
       setSelectedDate(date);
       applySlotData(roster, existingMap, summary.sessionExists, summary);
     } catch (err) {
@@ -169,6 +164,7 @@ const FacultyAttendance = () => {
   };
 
   const toggle = (studentId) => {
+    if(sessionSummary?.canEdit===false||["late","excused"].includes(statusMap[studentId]))return;
     setStatusMap((prev) => ({
       ...prev,
       [studentId]: prev[studentId] === "present" ? "absent" : "present",
@@ -176,7 +172,7 @@ const FacultyAttendance = () => {
   };
 
   const handleSave = async () => {
-    if (!activeSlot) return;
+    if (!activeSlot||sessionSummary?.canEdit===false) return;
     setSaving(true);
     try {
       await api.put("/attendance/update", {
@@ -187,24 +183,13 @@ const FacultyAttendance = () => {
         section: activeSlot.section,
         date: selectedDate,
         periodNumber: activeSlot.periodNumber,
+        expectedUpdatedAt: sessionSummary?.updatedAt ?? null,
         records: students.map((student) => ({
           student: student._id,
           status: statusMap[student._id] || "absent",
         })),
       });
-      const absentees = students
-        .filter((student) => statusMap[student._id] === "absent")
-        .map((student) => student.rollNumber);
-      setAlreadyMarked(true);
-      setSessionSummary({
-        sessionExists: true,
-        date: selectedDate,
-        periodNumber: activeSlot.periodNumber,
-        totalStudents: students.length,
-        presentCount: students.length - absentees.length,
-        absentCount: absentees.length,
-        absentees,
-      });
+      await viewSlot(activeSlot,selectedDate);
       showToast("Attendance updated successfully.", "success");
     } catch (err) {
       showToast(apiErrorMessage(err), "error");
@@ -213,36 +198,40 @@ const FacultyAttendance = () => {
     }
   };
 
-  if (loading) return <DashboardLayout title="Attendance"><div className="loading-state"><span className="spinner" /></div></DashboardLayout>;
+  if (loading) return <DashboardLayout title={translate("Attendance")}><div className="loading-state"><span className="spinner" /></div></DashboardLayout>;
 
-  const presentCount = students.filter((student) => statusMap[student._id] === "present").length;
+  const presentCount = students.filter((student) => ["present","late"].includes(statusMap[student._id])).length;
+  const absentCount=students.filter(s=>statusMap[s._id]==="absent").length;
+  const priorById=Object.fromEntries((sessionSummary?.prefill||[]).map(r=>[r.studentId,r]));
+  const editable=sessionSummary?.canEdit!==false;
+  const reviewLate=async(id,decision)=>{try{await api.post("/attendance/late-arrivals/"+id+"/decision",{decision});await viewSlot(activeSlot,selectedDate);}catch(err){showToast(apiErrorMessage(err),"error");}};
   const visibleStudents = students.filter((student) => `${student.rollNumber} ${student.user?.name || ""}`.toLowerCase().includes(studentSearch.trim().toLowerCase()));
 
   return (
-    <DashboardLayout title="Attendance">
+    <DashboardLayout title={translate("Attendance")}>
       <div className="page-header">
         <div>
-          <h2>Attendance</h2>
-          <p>Choose a date and period to review or update attendance.</p>
+          <h2>{<LocalizedText>Attendance</LocalizedText>}</h2>
+          <p><LocalizedText>Choose a date and period to review or update attendance.</LocalizedText></p>
         </div>
       </div>
 
       {switchAvailable && (
         <div className="card" style={{ padding: "10px 16px", marginBottom: 16, display: "flex", justifyContent: "space-between", alignItems: "center", background: "var(--grey-100)" }}>
-          <span style={{ fontSize: 13.5 }}>A new period ({fmtSlot(current.slot)}) is now live.</span>
-          <button className="btn btn-primary btn-sm" onClick={returnToLive}>Switch to it</button>
+          <span style={{ fontSize: 13.5 }}><LocalizedText>A new period (</LocalizedText>{fmtSlot(current.slot)}<LocalizedText>) is now live.</LocalizedText></span>
+          <button className="btn btn-primary btn-sm" onClick={returnToLive}><LocalizedText>Switch to it</LocalizedText></button>
         </div>
       )}
 
       <div className="attendance-session-toolbar">
-        <label htmlFor="attendance-session-date">Attendance date</label>
+        <label htmlFor="attendance-session-date"><LocalizedText>Attendance date</LocalizedText></label>
         <input id="attendance-session-date" type="date" value={selectedDate} max={todayDate()} onChange={(event) => changeDate(event.target.value)} />
-        {selectedDate === todayDate() && <span>Today’s live class is selected automatically.</span>}
+        {selectedDate === todayDate() && <span><LocalizedText>Today’s live class is selected automatically.</LocalizedText></span>}
       </div>
 
       {!activeSlot ? (
         <div className="card attendance-period-picker">
-          <p>{selectedDate === todayDate() ? "No class is active right now." : `Choose a period for ${dayForDate(selectedDate)} to review attendance.`}</p>
+          <p>{selectedDate === todayDate() ? uiTranslate("No class is active right now.") : uiMessage("Choose a period for {0} to review attendance.",[dayForDate(selectedDate)])}</p>
           {daySlots.length > 0 ? (
             <div className="attendance-period-tabs">
               {daySlots.map((slot) => (
@@ -252,22 +241,24 @@ const FacultyAttendance = () => {
               ))}
             </div>
           ) : (
-            <p className="attendance-no-periods">No timetable periods are scheduled for this date.</p>
+            <p className="attendance-no-periods"><LocalizedText>No timetable periods are scheduled for this date.</LocalizedText></p>
           )}
         </div>
       ) : (
         <>
+          {editable&&<AttendanceCardScan key={activeSlot._id} slot={activeSlot} onMark={id=>setStatusMap(prev=>["late","excused"].includes(prev[id])?prev:{...prev,[id]:"present"})}/>}
+          {!editable&&<p role="status">{translate("This session is read-only.")}{sessionSummary?.source==="import"&&<> · {translate("Imported")}</>}</p>}
+          {(sessionSummary?.lateEvents||[]).map(e=><div className="card card-pad" key={e.id}><strong>{students.find(s=>s._id===e.studentId)?.rollNumber} · {translate("Late arrival")} P{e.later.periodNumber}</strong><div className="attendance-session-actions"><button className="btn btn-primary" onClick={()=>reviewLate(e.id,"approve")}>{translate("Approve")}</button><button className="btn btn-secondary" onClick={()=>reviewLate(e.id,"reject")}>{translate("Reject")}</button></div></div>)}
           <div className="card attendance-session-card">
             <div>
               <strong>{fmtSlot(activeSlot)}</strong>
-              <div className="attendance-session-meta">
-                Period {activeSlot.periodNumber} · {activeSlot.startTime}-{activeSlot.endTime} · {selectedDate}
-                {alreadyMarked ? " · saved session — editing is available" : " · not yet saved"}
+              <div className="attendance-session-meta">{" "}<LocalizedText>Period</LocalizedText>{" "}{activeSlot.periodNumber} · {activeSlot.startTime}-{activeSlot.endTime} · {selectedDate}
+                {alreadyMarked ? uiTranslate(" · saved session — editing is available") : uiTranslate(" · not yet saved")}
               </div>
             </div>
             <div className="attendance-session-actions">
-              {selectedDate !== todayDate() && <button className="btn btn-ghost btn-sm" onClick={returnToLive}>Back to today</button>}
-              <span>{presentCount}/{students.length} present</span>
+              {selectedDate !== todayDate() && <button className="btn btn-ghost btn-sm" onClick={returnToLive}><LocalizedText>Back to today</LocalizedText></button>}
+              <span>{presentCount}/{students.length}{" "}<LocalizedText>present</LocalizedText></span>
             </div>
           </div>
 
@@ -287,45 +278,50 @@ const FacultyAttendance = () => {
 
           {sessionSummary?.sessionExists && sessionSummary.absentCount > 0 && (
             <div className="attendance-absent-summary" role="status">
-              <strong>{sessionSummary.absentCount} {sessionSummary.absentCount === 1 ? "student" : "students"} absent:</strong>
+              <strong>{sessionSummary.absentCount} {sessionSummary.absentCount === 1 ? uiTranslate("student") : uiTranslate("students")}{" "}<LocalizedText>absent:</LocalizedText></strong>
               <span>{sessionSummary.absentees.join(", ")}</span>
             </div>
           )}
-          {sessionSummary?.sessionExists && sessionSummary.absentCount === 0 && (
-            <div className="attendance-all-present-summary" role="status">All students were marked present for this session.</div>
+          {sessionSummary?.sessionExists && sessionSummary.presentCount === sessionSummary.totalStudents && (
+            <div className="attendance-all-present-summary" role="status"><LocalizedText>All students were marked present for this session.</LocalizedText></div>
           )}
 
           <div className="attendance-session-actions" style={{ margin: "16px 0", flexWrap: "wrap" }}>
             <label style={{ flex: "1 1 220px" }}>
-              <span className="sr-only">Find student by name or roll number</span>
-              <input type="search" value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} placeholder="Find student by name or roll no." aria-label="Find student by name or roll number" />
+              <span className="sr-only"><LocalizedText>Find student by name or roll number</LocalizedText></span>
+              <input type="search" value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} placeholder={translate("Find student by name or roll no.")} aria-label={translate("Find student by name or roll number")} />
             </label>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStatusMap(Object.fromEntries(students.map((student) => [student._id, "present"]))) } disabled={!students.length}>Mark all present</button>
-            <span>{students.length - presentCount} absent · {presentCount} present</span>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStatusMap(Object.fromEntries(students.map((student) => [student._id, ["late","excused"].includes(statusMap[student._id])?statusMap[student._id]:"present"]))) } disabled={!students.length||!editable}>{<LocalizedText>Mark all present</LocalizedText>}</button>
+            <span>{absentCount}{" "}<LocalizedText>absent ·</LocalizedText>{" "}{presentCount}{" "}<LocalizedText>present</LocalizedText></span>
           </div>
 
           <div className="attendance-student-grid">
             {visibleStudents.map((student) => {
-              const present = statusMap[student._id] === "present";
+              const status=statusMap[student._id];
+              const present=["present","late"].includes(status);
+              const prior=priorById[student._id];
               return (
                 <button
                   key={student._id}
-                  className={`attendance-student-card ${present ? "is-present" : "is-absent"}`}
+                  className={`attendance-student-card ${present ? "is-present" : status==="absent" ? "is-absent" : ""}`}
                   onClick={() => toggle(student._id)}
+                  disabled={!editable||["late","excused"].includes(status)}
                   title={student.user?.name}
                   aria-pressed={!present}
                 >
                   <span>{student.rollNumber}</span>
-                  <small>{present ? "Present" : "Absent"}</small>
+                  <small>{translate(({present:"Present",absent:"Absent",late:"Late arrival",excused:"Excused leave"})[status]||"Not marked")}</small>
+                  {prior?.previousPeriod&&<small>{translate(({present:"Present",absent:"Absent",late:"Late arrival",excused:"Excused leave"})[prior.previousStatus])} · P{prior.previousPeriod}</small>}
+                  {prior?.dayStatus&&<small>{translate(({present:"Present",absent:"Absent",late:"Late arrival",partial:"Partial attendance",excused:"Excused leave"})[prior.dayStatus])} · {translate("Daily attendance")}</small>}
                 </button>
               );
             })}
-            {students.length === 0 && <p>No students found for this class.</p>}
-            {students.length > 0 && visibleStudents.length === 0 && <p>No students match that search.</p>}
+            {students.length === 0 && <p><LocalizedText>No students found for this class.</LocalizedText></p>}
+            {students.length > 0 && visibleStudents.length === 0 && <p><LocalizedText>No students match that search.</LocalizedText></p>}
           </div>
 
-          <button className="btn btn-primary" onClick={handleSave} disabled={saving || students.length === 0}>
-            {saving ? "Saving..." : alreadyMarked ? "Update Attendance" : "Save Attendance"}
+          <button className="btn btn-primary" onClick={handleSave} disabled={saving || students.length === 0 || !editable}>
+            <LocalizedText>{saving ? uiTranslate("Saving...") : alreadyMarked ? uiTranslate("Update Attendance") : uiTranslate("Save Attendance")}</LocalizedText>
           </button>
         </>
       )}

@@ -1,3 +1,5 @@
+import PrivacyControls from "../../components/PrivacyControls";
+import SecuritySettings from "../../components/SecuritySettings";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import api, { apiErrorMessage } from "../../services/api";
@@ -80,6 +82,8 @@ const AdminSettings = () => {
         <p style={{ fontSize: 14 }}>Get a complete copy of everything your college has stored here (students, staff, fees, results, enquiries and more) as one file. Passwords are never included. You can do this up to 3 times an hour.</p>
         <button type="button" className="btn btn-secondary" onClick={exportAll} disabled={exporting}>{exporting ? "Preparing..." : "Download data (JSON)"}</button>
       </div>
+      <SecuritySettings/>
+      <PrivacyControls/>
     </DashboardLayout>
   );
 };

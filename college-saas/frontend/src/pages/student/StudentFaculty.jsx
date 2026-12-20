@@ -1,9 +1,12 @@
+import { useLanguage, translate } from "../../components/LocalizedText";
+import LocalizedText from "../../components/LocalizedText";
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import DataTable from "../../components/DataTable";
 import api, { apiErrorMessage } from "../../services/api";
 
 const StudentFaculty = () => {
+  useLanguage();
   const [faculty, setFaculty] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -34,15 +37,15 @@ const StudentFaculty = () => {
   ];
 
   return (
-    <DashboardLayout title="Faculty">
+    <DashboardLayout title={translate("Faculty")}>
       <div className="page-header">
         <div>
-          <h2>Faculty directory</h2>
-          <p>Find contact details for any faculty member across departments.</p>
+          <h2><LocalizedText>Faculty directory</LocalizedText></h2>
+          <p><LocalizedText>Find contact details for any faculty member across departments.</LocalizedText></p>
         </div>
       </div>
       <div className="toolbar">
-        <input placeholder="Search by name or ID..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ minWidth: 240 }} />
+        <input placeholder={translate("Search by name or ID...")} value={search} onChange={(e) => setSearch(e.target.value)} style={{ minWidth: 240 }} />
       </div>
       <DataTable columns={columns} rows={faculty} loading={loading} error={error} />
     </DashboardLayout>

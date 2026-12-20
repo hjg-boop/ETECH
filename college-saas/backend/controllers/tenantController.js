@@ -34,13 +34,14 @@ const slugAvailable = asyncHandler(async (req, res) => {
 // @desc  Self-serve onboarding: create a college (tenant) + its first admin, on a free trial.
 // @route POST /api/tenants/signup   (public, no tenant)
 const signup = asyncHandler(async (req, res) => {
-  const { collegeName, slug: rawSlug, adminName, email, password, acceptTerms } = req.body || {};
+  const { collegeName, slug: rawSlug, adminName, email, password, acceptTerms, partnerCode } = req.body || {};
   const fail = (code, msg) => {res.status(code);throw new Error(msg);};
 
   if (typeof collegeName !== 'string' || collegeName.trim().length < 3 || collegeName.length > 120) fail(400, "Enter your college's name (3-120 characters).");
   if (typeof adminName !== 'string' || adminName.trim().length < 2) fail(400, "Enter the administrator's name.");
   if (typeof email !== "string" || !/^\S+@\S+\.\S+$/.test(email)) fail(400, "Enter a valid administrator email.");
   if (typeof password !== "string" || password.length < 8 || Buffer.byteLength(password) > 72) fail(400, "Password must be at least 8 characters.");
+  if(partnerCode&& !require("../utils/passwordPolicy")(password))fail(400,"Use at least 12 characters and avoid common passwords.");
   const v = validateSlug(rawSlug);
   if (!v.ok) fail(400, v.message);
   if (acceptTerms !== true) fail(400, "Please accept the Terms of Service and Privacy Policy to continue.");
@@ -62,14 +63,22 @@ const signup = asyncHandler(async (req, res) => {
     };
     verifyToken = issueVerificationToken(admin);
     try {
-      const [createdTenant, createdAdmin] = await prisma.$transaction([
-      prisma.tenant.create({ data: tenantData }),
-      prisma.user.create({ data: admin }),
-      prisma.collegeSettings.create({ data: {
-          tenantId, collegeName: tenantData.name, email: tenantData.ownerEmail,
-          site: { ...buildSampleSite(tenantData.name), isSample: true }
-        } })]
-      );
+      const [createdTenant, createdAdmin] = await prisma.$transaction(async tx=>{
+        if(partnerCode){
+          if(typeof partnerCode!=="string"||! /^[A-Za-z0-9_-]{32}$/.test(partnerCode))fail(400,"Invalid or expired partner invitation.");
+          const codeHash=require("node:crypto").createHash("sha256").update(partnerCode).digest("hex");
+          const invite=await tx.partnerInvite.findFirst({where:{codeHash,usedAt:null,expiresAt:{gt:new Date()},partner:{isPartner:true,disabled:false}}});
+          if(!invite)fail(400,"Invalid or expired partner invitation.");
+          const used=await tx.partnerInvite.updateMany({where:{id:invite.id,partnerId:invite.partnerId,usedAt:null,expiresAt:{gt:new Date()}},data:{usedAt:new Date()}});
+          if(!used.count)fail(409,"Invitation already used.");
+          tenantData.partnerId=invite.partnerId;
+        }
+        const createdTenant=await tx.tenant.create({data:tenantData});
+        const createdAdmin=await tx.user.create({data:admin});
+        await tx.collegeSettings.create({data:{tenantId,collegeName:tenantData.name,email:tenantData.ownerEmail,site:{...buildSampleSite(tenantData.name),isSample:true}}});
+        if(tenantData.partnerId)await tx.platformAudit.create({data:{id:newId(),admin:"partner-onboarding",tenantId,tenantSlug:createdTenant.slug,tenantName:createdTenant.name,action:"partner:college-onboarded",detail:{partnerId:tenantData.partnerId}}});
+        return [createdTenant,createdAdmin];
+      },{isolationLevel:"Serializable"});
       tenant = { ...createdTenant, _id: createdTenant.id };
       verifyUser = createdAdmin;
     } catch (err) {
@@ -103,6 +112,7 @@ const signup = asyncHandler(async (req, res) => {
 const getCurrent = asyncHandler(async (req, res) => {
   const settings = await readCollegeSettings();
   const t = req.tenant;
+  const canteen = await require("../services/db/prisma").canteenSettings.findUnique({where:{tenantId:String(t._id)},select:{staffDeductionEnabled:true}});
   res.json({
     success: true,
     message: "Tenant",
@@ -114,7 +124,7 @@ const getCurrent = asyncHandler(async (req, res) => {
       email: settings?.email || "",
       phone: settings?.phone || "",
       site: settings?.site || {},
-      features: getPlan(t.plan).features.concat(t.featureOverrides || []),
+      features: getPlan(t.plan).features.concat(t.featureOverrides || [], canteen?.staffDeductionEnabled ? ["staffCanteenPurchases"] : []),
       accessLevel: req.accessLevel
     }
   });

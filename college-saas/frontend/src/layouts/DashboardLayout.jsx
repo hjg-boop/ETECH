@@ -1,3 +1,4 @@
+import ProgramFilter from "../components/ProgramFilter";
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, matchPath, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -13,9 +14,10 @@ import "../styles/dashboard-refresh.css";
 import "../styles/campus-workspace.css";
 import WorkspaceIcon, { navigationIcon } from "../components/WorkspaceIcon";
 import { tr } from "../utils/language";
+import {studentCanUse,studentServiceForPath} from "../utils/studentEligibility";
 
 // Sidebar entries that belong to a plan feature: hidden when the plan lacks it.
-const FEATURE_PATHS = { "/online-exams": "onlineExams", "/library": "library", "/transport": "transport", "/student/bus": "transport", "/hostel": "hostel", "/admin/campus-tools": "campusTools", "/admin/campus-operations-plus": "campusTools", "/student/campus": "campusTools" };
+const FEATURE_PATHS = { "/staff/canteen-purchases": "staffCanteenPurchases", "/online-exams": "onlineExams", "/library": "library", "/transport": "transport", "/student/bus": "transport", "/hostel": "hostel", "/admin/campus-tools": "campusTools", "/admin/campus-operations-plus": "campusTools", "/student/campus": "campusTools" };
 const gatedBy = (to) => Object.entries(FEATURE_PATHS).find(([frag]) => to.includes(frag))?.[1];
 
 const SetTitle = createContext(null);
@@ -52,10 +54,10 @@ function DashboardLayout({ children, title }) {
 }
 
 function DashboardShell({ children, title, storageKey = "cp_navigation/fallback" }) {
-  const { user, logout } = useAuth();
+  const { user, profile, logout } = useAuth();
   const { hasFeature } = useTenant();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [language, setLanguage] = useState(() => localStorage.getItem("cp_language") === "te" ? "te" : "en");
   const [closed, setClosed] = useState(() => readNav(storageKey).closed || {});
@@ -79,6 +81,7 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
     return () => window.removeEventListener("keydown", escape);
   }, [mobileOpen]);
 
+  useEffect(() => { document.documentElement.lang = language; }, [language]);
   if (!user) return null;
   const panelFor = (role, path) => {
     const workspacePanels = [
@@ -88,15 +91,22 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
       ["/staff/transport", "transport"], ["/staff/placement", "placement"],
       ["/staff/hr", "hr"], ["/staff/payroll-filings", "hr"],
       ["/staff/website", "website"], ["/staff/reception", "admission"],
+      ["/staff/canteen", "accountant"],
     ];
     const workspace = workspacePanels.find(([prefix]) => path === prefix || path.startsWith(`${prefix}/`));
     if (workspace) return workspace[1];
     return ({ admin: "college-admin", hod: "hod", faculty: "faculty", student: "student", parent: "parent", accountant: "accountant", examination_cell: "exam", admission_officer: "admission", librarian: "librarian", hostel_warden: "warden", transport_manager: "transport", placement_officer: "placement", hr_manager: "hr", payroll: "hr", website_manager: "website" })[role] || "college-admin";
   };
   const panel = panelFor(user.role, pathname);
-  const roleName = tr(({ admin: "College Admin", hod: "HOD", staff: "Staff" })[user.role] || user.role.replaceAll("_", " "), language);
-  const toggleLanguage = () => setLanguage((current) => { const next = current === "en" ? "te" : "en"; localStorage.setItem("cp_language", next); return next; });
-  const links = (SIDEBAR_LINKS[user.role] || []).filter((l) => !gatedBy(l.to) || hasFeature(gatedBy(l.to)));
+  const canteenWorkspace = pathname === "/staff/canteen";
+  const roleName = canteenWorkspace ? tr("Canteen Staff", language) : tr(({ admin: "College Admin", hod: "HOD", staff: "Staff" })[user.role] || user.role.replaceAll("_", " "), language);
+  const toggleLanguage = () => { const next=language==="en"?"te":"en"; localStorage.setItem("cp_language",next); setLanguage(next); document.documentElement.lang = next; window.dispatchEvent(new Event("campus-language")); };
+  const links = canteenWorkspace ? [
+    ...[["Staff board","board"],["Menu","menu"],["Counter sale","counter"],["Reports","reports"],["Settlement","settlement"]]
+      .map(([label,tab])=>({label,to:"/staff/canteen?tab="+tab})),
+    {label:"My Profile",to:"/staff/profile"},
+    {label:"My Workspaces",to:"/staff",end:true}
+  ] : (SIDEBAR_LINKS[user.role] || []).filter((l) => (!gatedBy(l.to) || hasFeature(gatedBy(l.to))) && (l.to !== "/staff/canteen-purchases" || hasFeature("campusTools")) && (user.role !== "student" || studentCanUse(profile,studentServiceForPath(l.to))));
   const groups = new Map();
   for (const link of links) {
     const key = link.group || "";
@@ -140,8 +150,8 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
     ],
   }[user.role] || [];
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     navigate("/login");
   };
 
@@ -185,7 +195,12 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
               <div id={id} hidden={Boolean(closed[group])}>
                 {entries.map((link) => <NavLink key={link.label} to={link.to} end={link.end}
                   onClick={() => setMobileOpen(false)}
-                  className={({ isActive }) => `sidebar-link${isActive ? " active" : ""}`}><WorkspaceIcon name={navigationIcon(link.label)} /><span>{tr(link.label, language)}</span></NavLink>)}
+                  className={({ isActive }) => {
+                    const active = canteenWorkspace && link.to.includes("?")
+                      ? (search || "?tab=board") === link.to.slice(link.to.indexOf("?"))
+                      : isActive;
+                    return `sidebar-link${active ? " active" : ""}`;
+                  }}><WorkspaceIcon name={navigationIcon(link.label)} /><span>{tr(link.label, language)}</span></NavLink>)}
               </div>
             </div>;
           })}
@@ -228,6 +243,7 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
           <SupportModeBanner />
           <VerifyEmailBanner />
           <SubscriptionBanner />
+          {["admin","hod","faculty","accountant"].includes(user.role) && /\/(students|subjects|sections|departments|timetable|exams|fee-records|fees|reports|academic-progress)(\/|$)/.test(location.pathname) && <ProgramFilter />}
           {children}
         </main>
       </div>

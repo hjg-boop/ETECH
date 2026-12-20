@@ -11,9 +11,16 @@ test("PostgreSQL signup, auth, billing, admissions, hostel, library, transport a
   assert.equal(process.env.CONFIRM_DISPOSABLE_POSTGRES, "YES");
   assert.ok(process.env.DATABASE_URL);
   Object.assign(process.env, {
-    NODE_ENV: "test", JWT_SECRET: randomBytes(32).toString("hex"), RAZORPAY_WEBHOOK_SECRET: randomBytes(32).toString("hex"), EMAIL_PROVIDER: "console",
+    NODE_ENV: "test", PLATFORM_JWT_SECRET: randomBytes(32).toString("hex"), JWT_SECRET: randomBytes(32).toString("hex"), RAZORPAY_WEBHOOK_SECRET: randomBytes(32).toString("hex"), EMAIL_PROVIDER: "console",
   });
   const prisma = require("../../services/db/prisma");
+  let resetUrl;
+  const messaging = require("../../services/messaging");
+  const deliver = messaging.sendEmail;
+  t.mock.method(messaging,"sendEmail",async message => {
+    if (message.event === "password-reset") resetUrl = message.text.match(/https?:\/\/[^\s]+/)[0];
+    return deliver(message);
+  });
   const app = require("../../server");
   const id = () => randomBytes(12).toString("hex");
   const server = app.listen(0, "127.0.0.1");
@@ -47,6 +54,16 @@ test("PostgreSQL signup, auth, billing, admissions, hostel, library, transport a
   async function ok(path, options, status = 200) {
     const result = await request(path, options);
     assert.equal(result.status, status, `${path}: ${JSON.stringify(result.data)}`);
+    // Complete first-login password changes for synthetic staff fixtures.
+    if (path === "/auth/login" && result.data.data?.user?.mustChangePassword) {
+      const session = result.data.data;
+      const changed = await request("/auth/change-password", { tenant: options.tenant, token: session.token, method: "PUT",
+        body: { currentPassword: options.body.password, newPassword: options.body.password } });
+      assert.equal(changed.status, 200);
+      const renewed = await request(path, options);
+      assert.equal(renewed.status, 200);
+      return renewed.data.data;
+    }
     return result.data.data;
   }
 
@@ -75,13 +92,16 @@ test("PostgreSQL signup, auth, billing, admissions, hostel, library, transport a
   assert.equal((await request("/auth/verify-email", { tenant: other, method: "POST", body: { token: verify } })).status, 400);
   await ok("/auth/verify-email", { tenant, method: "POST", body: { token: verify } });
   assert.equal((await ok("/auth/me", auth)).user.emailVerified, true);
-  const reset = linkToken((await ok("/auth/forgot-password", { tenant, method: "POST", body: { email } })).devResetUrl);
+  await ok("/auth/forgot-password", { tenant, method: "POST", body: { email } });
+  const reset = linkToken(resetUrl);
   const resetBody = { method: "POST", body: { password: "new-fixture-password" } };
   assert.equal((await request(`/auth/reset-password/${reset}`, { tenant: other, ...resetBody })).status, 400);
   const resets = await Promise.all(Array.from({ length: 2 }, () => request(`/auth/reset-password/${reset}`, { tenant, ...resetBody })));
   assert.deepEqual(resets.map((r) => r.status).sort(), [200, 400]);
-  await ok("/auth/change-password", { ...auth, method: "PUT", body: { currentPassword: "new-fixture-password", newPassword: password } });
-  await ok("/auth/login", { tenant, method: "POST", body: loginBody });
+  assert.equal((await request("/auth/me", auth)).status, 401, "reset revokes old sessions");
+  const resetAuth = { tenant, token: (await ok("/auth/login", { tenant, method: "POST", body: { identifier: email, password: "new-fixture-password" } })).token };
+  await ok("/auth/change-password", { ...resetAuth, method: "PUT", body: { currentPassword: "new-fixture-password", newPassword: password } });
+  auth.token = (await ok("/auth/login", { tenant, method: "POST", body: loginBody })).token;
   assert.equal((await ok("/settings", auth)).collegeName, signup(tenant).collegeName);
   await ok("/settings", { ...auth, method: "PUT", body: { address: "Main Campus" } });
   assert.equal((await ok("/tenants/current", { tenant })).address, "Main Campus");
@@ -105,6 +125,9 @@ test("PostgreSQL signup, auth, billing, admissions, hostel, library, transport a
     id: id(), name: "Operator", email: `ops-${id()}@example.test`, password: await bcrypt.hash(password, 10),
   } });
   const platform = await ok("/platform/login", { method: "POST", body: { email: operator.email, password } });
+  const setup = await ok("/platform/mfa/setup", { method: "POST", body: { challenge: platform.challenge } });
+  const code = require("../../utils/totp").code(setup.secret, Math.floor(Date.now() / 30000));
+  platform.token = (await ok("/platform/mfa/verify", { method: "POST", body: { challenge: platform.challenge, code } })).token;
   assert.ok((await ok("/platform/stats", { token: platform.token })).total >= 2);
   await ok(`/platform/tenants/${a.id}/payments`, { token: platform.token, method: "POST", body: { plan: "growth", months: 1, amount: 7999 } });
   assert.equal((await ok("/platform/tenants", { token: platform.token })).tenants.some((row) => row._id === a.id), true);
@@ -120,7 +143,7 @@ test("PostgreSQL signup, auth, billing, admissions, hostel, library, transport a
   const hook = { method: "POST", body, headers: { "X-Razorpay-Signature": signature, "X-Razorpay-Event-Id": eventId } };
   const hooks = await Promise.all(Array.from({ length: 2 }, () => request("/billing/webhook", hook)));
   assert.deepEqual(hooks.map((r) => r.data.message).sort(), ["Duplicate", "OK"]);
-  assert.equal(await prisma.billingEvent.count({ where: { eventId, tenantId: a.id } }), 1);
+  assert.equal(await prisma.billingEvent.count({ where: { eventId: require("node:crypto").createHash("sha256").update(JSON.stringify(body)).digest("hex"), tenantId: a.id } }), 1);
 
   async function createClass(tenantId) {
     const hash = await bcrypt.hash(password, 10);
@@ -173,8 +196,11 @@ test("PostgreSQL signup, auth, billing, admissions, hostel, library, transport a
     body: { name: "Test HOD", email: "hod@example.test", password, department: department.id },
   }, 201);
   assert.equal(hod.password, undefined);
-  const hodLogin = await ok("/auth/login", { tenant, method: "POST", body: { identifier: hod.email, password } });
-  assert.equal((await ok("/dashboard/hod-stats", { tenant, token: hodLogin.token })).totalStudents, 2);
+  const hodLogin = (await request("/auth/login", { tenant, method: "POST", body: { identifier: hod.email, password } })).data.data;
+  assert.equal((await request("/dashboard/hod-stats", { tenant, token: hodLogin.token })).status, 403);
+  await ok("/auth/change-password", { tenant, token: hodLogin.token, method: "PUT", body: { currentPassword: password, newPassword: "new-hod-fixture-password" } });
+  const activeHod = await ok("/auth/login", { tenant, method: "POST", body: { identifier: hod.email, password: "new-hod-fixture-password" } });
+  assert.equal((await ok("/dashboard/hod-stats", { tenant, token: activeHod.token })).totalStudents, 2);
   assert.ok((await ok("/activity-logs", auth)).total > 0);
   const studentToken = (await ok("/auth/login", { tenant, method: "POST", body: { identifier: student.rollNumber, password } })).token;
   const studentAuth = { tenant, token: studentToken };
@@ -205,7 +231,8 @@ test("PostgreSQL signup, auth, billing, admissions, hostel, library, transport a
   await ok("/transport/allocate", { ...auth, method: "POST", body: { bus: bus._id, student: student.id } }, 201);
   assert.equal((await ok("/transport/mine/location", studentAuth)).location.lat, 17);
   assert.equal((await ok(`/parent/children/${student.id}/bus`, parentAuth)).location.lat, 17);
-  assert.equal((await ok(`/parent/children/${student.id}/fees`, parentAuth)).due, 0);
+  // Allocating the bus now synchronizes the current fee head.
+  assert.equal((await ok(`/parent/children/${student.id}/fees`, parentAuth)).due, 50);
   assert.equal((await ok(`/parent/children/${student.id}/attendance`, parentAuth)).overall, 0);
   await ok(`/transport/buses/${bus._id}/driver-link`, { ...auth, method: "POST" });
   assert.equal((await request("/transport/driver/me", driver)).status, 401);
@@ -254,7 +281,7 @@ test("PostgreSQL signup, auth, billing, admissions, hostel, library, transport a
     assert.equal((await assignment(foreignFaculty.userId, "librarian", true)).status, 404);
     assert.equal((await assignment(student.userId, "librarian", true)).status, 404);
     assert.equal((await assignment(faculty.userId, "admin", true)).status, 400);
-    const supportToken = require("../../utils/generateToken")((await prisma.user.findFirstOrThrow({ where: { tenantId: a.id, role: "admin" } })).id, "admin", a.id, { imp: operator.email });
+    const supportToken = require("../../utils/generateToken")((await prisma.user.findFirstOrThrow({ where: { tenantId: a.id, role: "admin" } })).id, "admin", a.id, { imp: operator.email, version:(await prisma.user.findFirstOrThrow({ where: { tenantId: a.id, role: "admin" } })).tokenVersion });
     assert.equal((await assignment(faculty.userId, "librarian", true, { ...auth, token: supportToken })).status, 403);
     for (const [role, endpoint] of Object.entries(roles)) {
       assert.equal((await request(endpoint, teacherAuth)).status, 403);
@@ -609,7 +636,7 @@ test("PostgreSQL signup, auth, billing, admissions, hostel, library, transport a
     await ok("/result-reviews/publish-semester", { ...worker, ...action("POST", semester) });
     assert.equal((await ok("/marks/result/mine", studentAuth))[0].subjects[0].total, 85);
     await ok("/marks", { ...teacherAuth, ...action("POST", { ...semesterMarks, examMarks: 86 }) }, 201);
-    assert.deepEqual(await ok("/marks/result/mine", studentAuth), []);
+    assert.equal((await ok("/marks/result/mine", studentAuth))[0].subjects[0].total,85);
 
     const attendance = `${extended}/attendance/mine`;
     await ok(attendance, { ...worker, ...action("POST", { action: "check_in" }) });
@@ -664,7 +691,7 @@ test("PostgreSQL signup, auth, billing, admissions, hostel, library, transport a
     const reviewValuation = `${advanced}/revaluations/${valuation.id}`;
     assert.equal((await request(reviewValuation, { ...otherAuth, ...action("PATCH", { decision: "unchanged", note: "No change" }) })).status, 404);
     await ok(reviewValuation, { ...worker, ...action("PATCH", { decision: "revised", examMarks: 88, note: "Adjusted after checking paper" }) });
-    assert.deepEqual(await ok("/marks/result/mine", studentAuth), []);
+    assert.equal((await ok("/marks/result/mine", studentAuth))[0].subjects[0].total,86);
     assert.equal((await ok(`${advanced}/revaluations/mine`, studentAuth)).items[0].total, null);
 
     const training = await ok(`${advanced}/training`, { ...worker, ...action("POST", {
@@ -961,7 +988,7 @@ test("PostgreSQL signup, auth, billing, admissions, hostel, library, transport a
       kind: "leave", title: "Department leave", details: "Department endorsement fixture", startDate: requestDate,
       endDate: requestDate, leavePolicyId: routedPolicy.id,
     }) }, 201);
-    const hodAuth = { tenant, token: hodLogin.token };
+    const hodAuth = { tenant, token: activeHod.token };
     const hodQueue = `${base}/leadership/hod/leave`;
     assert.equal((await request(hodQueue, teacherAuth)).status, 403);
     assert.ok((await ok(hodQueue, hodAuth)).items.some(({ id }) => id === routed.id));
@@ -1121,7 +1148,7 @@ test("PostgreSQL signup, auth, billing, admissions, hostel, library, transport a
     assert.match((await request(statement, worker)).data.subarray(0, 10).toString(), /^%PDF-/);
     assert.equal((await request(statement, otherAuth)).status, 404);
     await ok(`${exits}/${exit.id}/deactivate`, { ...auth, ...action("POST", { confirmed: true }) });
-    assert.equal((await request(`${base}/maintenance`, worker)).status, 403);
+    assert.equal((await request(`${base}/maintenance`, worker)).status, 401);
   });
 
   await t.test("staff bulk import previews privately and enforces tenant and plan boundaries", async () => {
@@ -1153,7 +1180,8 @@ test("PostgreSQL signup, auth, billing, admissions, hostel, library, transport a
     assert.equal(importedFaculty.designation, "Lecturer");
     assert.equal(importedFaculty.departmentId, department.id);
     assert.notEqual(importedFaculty.user.password, "bulk-staff-password");
-    assert.equal(await bcrypt.compare("bulk-staff-password", importedFaculty.user.password), true);
+    assert.equal(await bcrypt.compare("bulk-staff-password", importedFaculty.user.password), false);
+    assert.ok(importedFaculty.user.resetTokenHash, "import creates an invitation");
     const facultyCount = await prisma.faculty.count({ where: { tenantId: a.id } });
     const current = await prisma.tenant.findUnique({ where: { id: a.id }, select: { limitOverrides: true } });
     try {
@@ -1194,7 +1222,7 @@ test("PostgreSQL signup, auth, billing, admissions, hostel, library, transport a
     const path = "/teaching-records";
     const teacherAuth = { tenant, token: (await ok("/auth/login", { tenant, method: "POST",
       body: { identifier: "teacher@example.test", password } })).token };
-    const hodAuth = { tenant, token: hodLogin.token };
+    const hodAuth = { tenant, token: activeHod.token };
     const [assignment] = await ok("/faculty-assignments/mine", teacherAuth);
     const [foreignAssignment] = await prisma.facultyAssignment.findMany({ where: { tenantId: b.id } });
     const body = { kind: "lesson_plan", assignmentId: assignment._id, title: "Sorting algorithms", details: "Compare insertion sort and merge sort.", date: "2026-01-12" };
@@ -1330,7 +1358,7 @@ test("PostgreSQL signup, auth, billing, admissions, hostel, library, transport a
     assert.equal((await request("/staff-access/staff?type=invalid", auth)).status, 400);
 
     const endpoint = "/timetable";
-    const hodSession = { tenant, token: hodLogin.token };
+    const hodSession = { tenant, token: activeHod.token };
     const lesson = { branch: classroom.branch.id, year: 1, semester: 1, section: "A", day: "Saturday",
       periodNumber: 1, startTime: "09:00", endTime: "09:50", subject: classroom.subject.id, faculty: faculty.id, room: "Lab 21" };
     const save = (values, session = auth) => request(endpoint, { ...session, method: "POST", body: { ...lesson, ...values } });
@@ -1360,7 +1388,7 @@ test("PostgreSQL signup, auth, billing, admissions, hostel, library, transport a
     const filters = new URLSearchParams({ branch: classroom.branch.id, year: 1, semester: 1, section: "A" });
     const draftUrl = `/timetable/draft?${filters}`;
     const publishUrl = `/timetable/draft/publish?${filters}`;
-    const hodAuth = { tenant, token: hodLogin.token };
+    const hodAuth = { tenant, token: activeHod.token };
     assert.equal((await request(draftUrl, studentAuth)).status, 403);
     assert.equal((await request(draftUrl, otherAuth)).status, 404);
     const foreignDept = await prisma.branch.findFirstOrThrow({ where: { tenantId: a.id, code: "TEST" } });
@@ -1431,7 +1459,7 @@ test("PostgreSQL signup, auth, billing, admissions, hostel, library, transport a
 
   await t.test("academic duties scope mentor and lab assignments to department and account", async () => {
     const path = "/academic-duties";
-    const hodAuth = { tenant, token: hodLogin.token };
+    const hodAuth = { tenant, token: activeHod.token };
     const teacherAuth = { tenant, token: (await ok("/auth/login", { tenant, method: "POST",
       body: { identifier: "teacher@example.test", password } })).token };
     const otherFaculty = await prisma.faculty.findFirstOrThrow({ where: { tenantId: a.id, employeeId: "TT-020" } });

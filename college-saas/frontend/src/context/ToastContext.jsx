@@ -1,10 +1,15 @@
 import React, { createContext, useCallback, useContext, useState } from "react";
 
+import LocalizedText, {useLanguage} from "../components/LocalizedText";
+
 const ToastContext = createContext(null);
+
+import {localizeApiError} from "../utils/language";
 
 let idCounter = 0;
 
 export const ToastProvider = ({ children }) => {
+  const language=useLanguage();
   const [toasts, setToasts] = useState([]);
 
   const removeToast = useCallback((id) => {
@@ -26,7 +31,7 @@ export const ToastProvider = ({ children }) => {
       <div className="toast-stack">
         {toasts.map((t) => (
           <div key={t.id} className={`toast toast-${t.type}`}>
-            {t.message}
+            {t.type==="error" ? localizeApiError(t.message,language) : <LocalizedText>{t.message}</LocalizedText>}
           </div>
         ))}
       </div>

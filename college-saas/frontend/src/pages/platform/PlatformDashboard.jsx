@@ -1,3 +1,4 @@
+import TableActions from "../../components/TableActions";
 import WorkspaceIcon from "../../components/WorkspaceIcon";
 import React, { useCallback, useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
@@ -43,12 +44,17 @@ const PlatformDashboard = () => {
   const [payFor, setPayFor] = useState(null); // college we are recording a payment for
   const [limFor, setLimFor] = useState(null); // college whose limits we are editing
   const [lim, setLim] = useState({ students: "", faculty: "", messages: "" });
+  const [messagingConfig, setMessagingConfig] = useState(null);
+  const [messagingDraft, setMessagingDraft] = useState(null);
+  const [messagingSaving, setMessagingSaving] = useState(false);
+  const [messagingTest, setMessagingTest] = useState({ channel: "sms", to: "" });
+  const [msg91Templates, setMsg91Templates] = useState([]);
   const [pay, setPay] = useState({ plan: "growth", months: 1, amount: "", reference: "" });
   const [activeSection, setActiveSection] = useState("platform-colleges");
-  const authed = Boolean(localStorage.getItem("cp_platform_token"));
+  const authed = Boolean(sessionStorage.getItem("platformSignedIn"));
 
   const onErr = (err) => {
-    if (err.response?.status === 401 || err.response?.status === 403) { localStorage.removeItem("cp_platform_token"); navigate("/platform"); }
+    if (err.response?.status === 401 || err.response?.status === 403) { sessionStorage.removeItem("platformSignedIn"); navigate("/platform"); }
     else setNotice({ type: "error", text: err.response?.data?.message || "Request failed" });
   };
 
@@ -69,6 +75,32 @@ const PlatformDashboard = () => {
     } catch (err) { onErr(err); }
   }, [q, status, supportFilter, leadFilter]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (authed) load(); }, [load, authed]);
+  useEffect(() => {
+    if (!authed) return;
+    platformApi.get("/platform/messaging-config").then((r) => {
+      setMessagingConfig(r.data.data);
+      setMessagingDraft({ ...r.data.data, twilioAuthToken: "", msg91AuthKey: "", templates: { sms: {}, whatsapp: {}, ...(r.data.data.templates || {}) } });
+    }).catch(onErr);
+  }, [authed]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const saveMessaging = async (e) => {
+    e.preventDefault(); setMessagingSaving(true); setNotice(null);
+    try {
+      const r = await platformApi.patch("/platform/messaging-config", messagingDraft);
+      setMessagingConfig(r.data.data);
+      setMessagingDraft({ ...r.data.data, twilioAuthToken: "", msg91AuthKey: "", templates: { sms: {}, whatsapp: {}, ...(r.data.data.templates || {}) } });
+      setNotice({ type: "ok", text: r.data.message });
+    } catch (err) { onErr(err); } finally { setMessagingSaving(false); }
+  };
+  const sendMessagingTest = async (e) => {
+    e.preventDefault(); setMessagingSaving(true); setNotice(null);
+    try { const r = await platformApi.post("/platform/messaging-test", messagingTest); setNotice({ type: "ok", text: r.data.message }); }
+    catch (err) { onErr(err); } finally { setMessagingSaving(false); }
+  };
+  const loadMsg91Templates = async () => {
+    try { const r = await platformApi.get("/platform/messaging-templates/msg91"); setMsg91Templates(r.data.data || []); setNotice({ type: "ok", text: `Loaded ${r.data.data?.length || 0} MSG91 templates.` }); }
+    catch (err) { onErr(err); }
+  };
 
   const run = async (t, fn, okText) => {
     setBusyId(t._id); setNotice(null);
@@ -168,12 +200,13 @@ const PlatformDashboard = () => {
         <nav><a className={`sidebar-link${activeSection === "platform-colleges" ? " active" : ""}`} aria-current={activeSection === "platform-colleges" ? "page" : undefined} onClick={() => setActiveSection("platform-colleges")} href="#platform-colleges"><WorkspaceIcon name="users" /> Colleges</a>
           <a className={`sidebar-link${activeSection === "platform-leads" ? " active" : ""}`} aria-current={activeSection === "platform-leads" ? "page" : undefined} onClick={() => setActiveSection("platform-leads")} href="#platform-leads"><WorkspaceIcon name="calendar" /> Demo requests</a>
           <a className={`sidebar-link${activeSection === "platform-support" ? " active" : ""}`} aria-current={activeSection === "platform-support" ? "page" : undefined} onClick={() => setActiveSection("platform-support")} href="#platform-support"><WorkspaceIcon name="message" /> Support inbox</a>
+          <a className={`sidebar-link${activeSection === "platform-messaging" ? " active" : ""}`} aria-current={activeSection === "platform-messaging" ? "page" : undefined} onClick={() => setActiveSection("platform-messaging")} href="#platform-messaging"><WorkspaceIcon name="message" /> Messaging providers</a>
           <a className={`sidebar-link${activeSection === "platform-activity" ? " active" : ""}`} aria-current={activeSection === "platform-activity" ? "page" : undefined} onClick={() => setActiveSection("platform-activity")} href="#platform-activity"><WorkspaceIcon name="history" /> Recent actions</a></nav>
       </aside>
       <div className="dashboard-main">
       <header className="dashboard-topbar">
         <div className="workspace-heading"><span className="workspace-role">SaaS Owner Workspace</span><strong className="dashboard-topbar-title">Platform console</strong></div>
-        <button className="btn btn-secondary btn-sm" onClick={() => { localStorage.removeItem("cp_platform_token"); navigate("/platform"); }}>Sign out</button>
+        <div className="header-actions"><button className="btn btn-secondary btn-sm" onClick={()=>navigate("/platform/partners")}>Reseller partners</button><button className="btn btn-secondary btn-sm" onClick={async () => { await platformApi.post("/platform/logout"); sessionStorage.removeItem("platformSignedIn"); navigate("/platform"); }}>Sign out</button></div>
       </header>
       <main className="dashboard-content">
 
@@ -258,14 +291,14 @@ const PlatformDashboard = () => {
                 <td>{t.status === "trialing" ? date(t.trialEndsAt) : t.currentPeriodEnd ? date(t.currentPeriodEnd) : "-"}</td>
                 <td>{t.usage.students}</td>
                 <td>{t.usage.faculty}</td>
-                <td style={{ whiteSpace: "nowrap" }}>
+                <td style={{ whiteSpace: "nowrap" }}><TableActions>
                   <button className="btn btn-sm" style={{ background: "#16a34a", color: "#fff" }} disabled={busyId === t._id} onClick={() => openPay(t)}>Record payment</button>{" "}
                   <button className="btn btn-secondary btn-sm" disabled={busyId === t._id} onClick={() => openLimits(t)}>Limits</button>{" "}
                   {t.status !== "suspended" && <><button className="btn btn-secondary btn-sm" disabled={busyId === t._id} onClick={() => openAsAdmin(t)}>Open as admin</button>{" "}</>}
                   {t.status === "suspended" ? (
                     <>
                       <button className="btn btn-primary btn-sm" disabled={busyId === t._id} onClick={() => resume(t)}>Continue</button>{" "}
-                      <button className="btn btn-sm" style={{ background: "#dc2626", color: "#fff" }} disabled={busyId === t._id} onClick={() => remove(t)}>Delete</button>
+                      <button className="btn btn-sm" style={{ background: "#dc2626", color: "#fff" }} disabled={busyId === t._id} data-confirmation-handled onClick={() => remove(t)}>Delete</button>
                     </>
                   ) : (
                     <>
@@ -273,7 +306,7 @@ const PlatformDashboard = () => {
                       {t.status === "trialing" && <button className="btn btn-ghost btn-sm" disabled={busyId === t._id} onClick={() => patch(t, { extendTrialDays: 14 }, `${t.name}: trial extended by 14 days`)}>+14d trial</button>}
                     </>
                   )}
-                </td>
+                </TableActions></td>
               </tr>
             ))}
           </tbody>
@@ -360,6 +393,39 @@ const PlatformDashboard = () => {
             </>}
           </div>
         </div>
+      </section>
+
+      <section id="platform-messaging" className="card" style={{ marginTop: 30, padding: 20 }}>
+        <h3 style={{ marginTop: 0 }}>Messaging provider setup</h3>
+        <p>Configure the shared SMS and WhatsApp provider. Secrets are encrypted at rest and are never shown again after saving.</p>
+        {messagingDraft && <form onSubmit={saveMessaging} style={{ display: "grid", gap: 14 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: 14 }}>
+            <label>SMS provider<select value={messagingDraft.smsProvider} onChange={(e) => setMessagingDraft({ ...messagingDraft, smsProvider: e.target.value })}><option value="console">Disabled</option><option value="twilio">Twilio SMS</option><option value="msg91">MSG91 (India SMS)</option></select></label>
+            <label>WhatsApp provider<select value={messagingDraft.whatsappProvider} onChange={(e) => setMessagingDraft({ ...messagingDraft, whatsappProvider: e.target.value })}><option value="console">Disabled</option><option value="twilio">Twilio WhatsApp</option></select></label>
+          </div>
+          <div className="card" style={{ padding: 14 }}><strong>Twilio credentials</strong><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 12, marginTop: 10 }}>
+            <label>Account SID<input value={messagingDraft.twilioAccountSid || ""} onChange={(e) => setMessagingDraft({ ...messagingDraft, twilioAccountSid: e.target.value })} placeholder="AC…" /></label>
+            <label>Auth token {messagingConfig?.twilioAuthTokenSet && <small>Saved {messagingConfig.twilioAuthTokenHint}</small>}<input type="password" autoComplete="new-password" value={messagingDraft.twilioAuthToken || ""} onChange={(e) => setMessagingDraft({ ...messagingDraft, twilioAuthToken: e.target.value })} placeholder="Leave blank to keep saved token" /></label>
+            <label>SMS sender<input value={messagingDraft.twilioSmsFrom || ""} onChange={(e) => setMessagingDraft({ ...messagingDraft, twilioSmsFrom: e.target.value })} placeholder="+1…" /></label>
+            <label>WhatsApp sender<input value={messagingDraft.twilioWhatsappFrom || ""} onChange={(e) => setMessagingDraft({ ...messagingDraft, twilioWhatsappFrom: e.target.value })} placeholder="whatsapp:+1…" /></label>
+          </div></div>
+          <div className="card" style={{ padding: 14 }}><strong>MSG91 credentials</strong><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 12, marginTop: 10 }}>
+            <label>Auth key {messagingConfig?.msg91AuthKeySet && <small>Saved {messagingConfig.msg91AuthKeyHint}</small>}<input type="password" autoComplete="new-password" value={messagingDraft.msg91AuthKey || ""} onChange={(e) => setMessagingDraft({ ...messagingDraft, msg91AuthKey: e.target.value })} placeholder="Leave blank to keep saved key" /></label>
+            <label>DLT sender ID<input value={messagingDraft.msg91Sender || ""} onChange={(e) => setMessagingDraft({ ...messagingDraft, msg91Sender: e.target.value })} placeholder="Approved sender ID" /></label>
+          </div>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={loadMsg91Templates}>Load MSG91 DLT/Flow templates</button>
+          {msg91Templates.length > 0 && <div style={{ overflowX: "auto" }}><table><thead><tr><th>Template</th><th>ID</th></tr></thead><tbody>{msg91Templates.map((t) => <tr key={t.id}><td>{t.name}</td><td>{t.id}</td></tr>)}</tbody></table></div>}</div>
+          <div className="card" style={{ padding: 14 }}><strong>Approved template IDs</strong><p>Enter an approved template ID for each event/channel. Test message uses the test template; real alerts need their own matching template.</p>
+            {["sms", "whatsapp"].map((channel) => <div key={channel} style={{ margin: "12px 0" }}><strong>{channel.toUpperCase()}</strong><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 10, marginTop: 8 }}>{[["test","Test"],["attendance-absence","Daily absence alert"],["attendance-correction","Attendance correction"],["fee-reminder","Fee reminder"],["mid-results-published","Results published"],["canteen-order-ready","Canteen order ready"],["canteen-low-balance","Canteen low balance"],["canteen-topup-received","Canteen top-up"],["canteen-limit-reached","Canteen limit reached"]].map(([event,label]) => <label key={event}>{label}<input value={messagingDraft.templates?.[channel]?.[event] || ""} onChange={(e) => setMessagingDraft({ ...messagingDraft, templates: { ...messagingDraft.templates, [channel]: { ...messagingDraft.templates?.[channel], [event]: e.target.value } } })} /></label>)}</div></div>)}
+          </div>
+          <div><button className="btn btn-primary" disabled={messagingSaving}>{messagingSaving ? "Saving…" : "Save provider settings"}</button><small style={{ marginLeft: 12 }}>Status callback URL: {messagingConfig?.publicApiUrl ? `${messagingConfig.publicApiUrl}/api/messaging/provider-status/twilio` : "Set PUBLIC_API_URL on the API server to enable Twilio delivery callbacks."}</small></div>
+        </form>}
+        <form onSubmit={sendMessagingTest} className="card" style={{ marginTop: 18, padding: 14, display: "grid", gridTemplateColumns: "minmax(150px, .5fr) minmax(220px,1fr) auto", gap: 12, alignItems: "end" }}>
+          <label>Test channel<select value={messagingTest.channel} onChange={(e) => setMessagingTest({ ...messagingTest, channel: e.target.value })}><option value="sms">SMS</option><option value="whatsapp">WhatsApp</option></select></label>
+          <label>Recipient phone<input required value={messagingTest.to} onChange={(e) => setMessagingTest({ ...messagingTest, to: e.target.value })} placeholder="+91…" /></label>
+          <button className="btn btn-primary" disabled={messagingSaving}>Send test message</button>
+        </form>
+        <small>Twilio delivery callbacks require a public HTTPS API URL. MSG91 delivery status is refreshed from its reporting API. Provider acceptance does not guarantee delivery; DLT registration, approved templates, opt-in and sender setup are required.</small>
       </section>
       </main>
       </div>

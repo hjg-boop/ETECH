@@ -30,7 +30,9 @@ const serveUploads = (req, res) => {
   res.set({
     "Cache-Control": isPublicPath(rel) ? "public, max-age=86400" : "private, max-age=300",
     "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; sandbox",
   });
+  if (/\.(html?|svg|js|xml)$/i.test(full)) return res.status(403).end();
   return res.sendFile(full, { dotfiles: "deny" });
 };
 

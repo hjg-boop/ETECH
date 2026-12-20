@@ -52,22 +52,22 @@ const AdminReports = () => {
       </div>
 
       <h3>Collection by Fee Head</h3>
-      <table className="data-table">
+      <div className="table-wrap"><table className="data-table">
         <thead><tr><th>Fee Head</th><th>Amount Collected</th></tr></thead>
         <tbody>
           {(report?.collectionByHead || []).map((row) => <tr key={row.label}><td>{row.label}</td><td>₹{row.amount}</td></tr>)}
           {(!report?.collectionByHead || report.collectionByHead.length === 0) && <tr><td colSpan={2} style={{ textAlign: "center", padding: 20 }}>No payments recorded yet.</td></tr>}
         </tbody>
-      </table>
+      </table></div>
 
       <section className="card" style={{ padding: 20, marginTop: 24 }}>
         <h3 style={{ marginTop: 0 }}>Download reports</h3>
-        <p>Export tenant-scoped CSV files for follow-up. Spreadsheet values are protected against formula execution.</p>
+        <p>Export tenant-scoped CSV files for follow-up. Date-window reports include only opening balances fully contained within the selected window; choose All recorded terms to include undated balances. Spreadsheet values are protected against formula execution.</p>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "end" }}>
           <button className="btn btn-secondary" disabled={Boolean(exporting)} onClick={() => exportCsv("fees")}>{exporting === "fees" ? "Preparing…" : "Fee defaulters CSV"}</button>
           <label>Attendance window
-            <select value={days} onChange={(event) => setDays(Number(event.target.value))}>
-              <option value={30}>Last 30 days</option><option value={90}>Last 90 days</option><option value={180}>Last 180 days</option><option value={365}>Last 365 days</option>
+            <select value={days} onChange={(event) => setDays(event.target.value==="all"?"all":Number(event.target.value))}>
+              <option value="all">All recorded terms (includes opening balances)</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option><option value={180}>Last 180 days</option><option value={365}>Last 365 days</option>
             </select>
           </label>
           <label>Shortage below

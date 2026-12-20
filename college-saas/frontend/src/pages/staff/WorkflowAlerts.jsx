@@ -1,4 +1,4 @@
-import { useExitList } from "./EmploymentExits";
+import { useExitList } from "./EmploymentShared";
 
 export default function WorkflowAlerts({ type, title }) {
   const alerts = useExitList(`/notifications?type=${type}`);

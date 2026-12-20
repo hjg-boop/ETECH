@@ -32,3 +32,15 @@
   .fee-other-form .fee-other-amount { width: auto; }
   .fee-other-form .fee-add-button { width: 100%; }
 }
+
+.row-actions{display:flex;gap:.5rem;align-items:center;white-space:nowrap}
+.row-action-menu{position:relative}
+.row-action-menu summary{list-style:none;cursor:pointer;padding:.55rem .75rem;border:1px solid #cbd5e1;border-radius:.5rem}
+.row-action-menu>div{position:absolute;right:0;z-index:10;min-width:140px;background:var(--card-bg,#fff);border:1px solid #cbd5e1;border-radius:.5rem;box-shadow:0 6px 18px #0002;padding:.25rem}
+.row-action-menu button{display:block;width:100%;border:0;text-align:left;background:transparent;padding:.55rem;cursor:pointer;color:inherit}
+.row-action-menu .danger-action{color:#dc2626}
+@media(max-width:640px){.dashboard-shell .btn,.row-action-menu summary{min-height:44px}.dashboard-shell .page-header{flex-wrap:wrap}.row-action-menu button{min-height:44px}}
+
+.api-health-banner{background:#fff1d6;color:#78350f;padding:.75rem 1rem;text-align:center;font-size:.9rem}
+.program-filter { display: flex; gap: .75rem; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; }
+.program-filter select { min-height: 44px; max-width: 100%; }

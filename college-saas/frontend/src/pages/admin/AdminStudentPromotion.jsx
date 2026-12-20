@@ -33,16 +33,17 @@ export default function AdminStudentPromotion() {
   }, [confirming]);
 
   const branch = options?.branches.find((row) => row._id === form.branchId);
-  const maxYear = Math.max(0, Math.min(4, (branch?.totalYears || 0) - 1));
-  const semester = Number(form.fromYear) * 2;
+  const maxYear = Math.max(0, ((branch?.totalYears || 0) - 1));
+  const terms = options?.branches.find(b=>b._id===form.branchId)?.termsPerYear || 2;
+  const semester = Number(form.fromYear) * terms;
   const eligible = preview?.items.filter((row) => section || !preview.sections.length || preview.sections.includes(row.section)) || [];
   const activeSelection = new Set(selected);
   const selectedRows = eligible.filter((row) => activeSelection.has(row.id));
 
   function edit(key, value) {
     const resetYear = key === "branchId";
-    setForm((old) => ({ ...old, [key]: value, ...(resetYear && { fromYear: "1", fromSemester: "2" }),
-      ...(key === "fromYear" && { fromSemester: String(Number(value) * 2) }) }));
+    setForm((old) => ({ ...old, [key]: value, ...(resetYear && { fromYear: "1", fromSemester: String(options?.branches.find(b=>b._id===value)?.termsPerYear || 2) }),
+      ...(key === "fromYear" && { fromSemester: String(Number(value) * terms) }) }));
     setPreview(null);
     setSelected([]);
     setConfirming(false);
@@ -105,8 +106,7 @@ export default function AdminStudentPromotion() {
             {Array.from({ length: maxYear }, (_, i) => <option key={i + 1} value={i + 1}>Year {i + 1}</option>)}
           </select></label>
           <label>Current semester<select disabled={!maxYear} value={form.fromSemester} onChange={(event) => edit("fromSemester", event.target.value)}>
-            <option value={semester - 1}>Semester {semester - 1}</option>
-            <option value={semester}>Semester {semester}</option>
+            {Array.from({length:terms},(_,i)=>semester-terms+i+1).map(t=><option key={t} value={t}>Term {t}</option>)}
           </select></label>
           <label>Academic year they are moving into<select required value={form.academicYearId} onChange={(event) => edit("academicYearId", event.target.value)}>
             <option value="">Choose an academic year</option>

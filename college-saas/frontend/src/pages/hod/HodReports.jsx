@@ -31,7 +31,7 @@ const HodReports = () => {
       </div>
 
       <h3>Average Marks by Subject</h3>
-      <table className="data-table">
+      <div className="table-wrap"><table className="data-table">
         <thead><tr><th>Subject</th><th>Average Marks</th><th>Students Graded</th></tr></thead>
         <tbody>
           {resultSummary.map((s) => (
@@ -39,7 +39,7 @@ const HodReports = () => {
           ))}
           {resultSummary.length === 0 && <tr><td colSpan={3} style={{ textAlign: "center", padding: 20 }}>No marks entered yet.</td></tr>}
         </tbody>
-      </table>
+      </table></div>
     </DashboardLayout>
   );
 };

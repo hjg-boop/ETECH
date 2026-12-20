@@ -1,14 +1,16 @@
 {
   "name": "college-portal-frontend",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/check-bundle.mjs",
     "preview": "vite preview",
-    "test": "node tests/siteMapping.test.mjs && node tests/memo.test.mjs && node tests/dark.test.mjs",
-    "build:dark": "node scripts/gen-dark.mjs"
+    "test": "node tests/siteMapping.test.mjs && node tests/memo.test.mjs && node tests/dark.test.mjs && node tests/contentPolicy.test.mjs && node tests/localization.test.mjs && node tests/studentEligibility.test.mjs && node tests/tableActions.test.mjs",
+    "build:dark": "node scripts/gen-dark.mjs",
+    "test:mobile": "node tests/mobile-smoke.cjs",
+    "test:sidebar": "node tests/sidebar-api-smoke.cjs"
   },
   "dependencies": {
     "axios": "^1.7.2",
@@ -18,7 +20,9 @@
     "recharts": "^2.12.7"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "^6.3.1",
-    "vite": "^8.4.3"
+    "@babel/parser": "8.1.8",
+    "@vitejs/plugin-react": "6.3.1",
+    "playwright-core": "1.62.1",
+    "vite": "8.4.3"
   }
 }

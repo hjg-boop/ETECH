@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import DashboardLayout from "../../layouts/DashboardLayout";
+import RowActions from "../../components/RowActions";
 import DataTable from "../../components/DataTable";
 import StudentLifecycle from "../../components/StudentLifecycle";
 import Modal from "../../components/Modal";
@@ -25,6 +26,7 @@ const emptyForm = {
   parentPhone: "",
   residence: "day_scholar",
   usesCollegeBus: false,
+  reconcileServices: false,
 };
 
 const AdminStudents = () => {
@@ -135,6 +137,7 @@ const AdminStudents = () => {
       parentPhone: student.parentPhone || "",
       residence: student.residence || "day_scholar",
       usesCollegeBus: Boolean(student.usesCollegeBus),
+      reconcileServices: false,
     });
     setShowForm(true);
   };
@@ -195,10 +198,8 @@ const AdminStudents = () => {
   };
 
   const downloadTemplate = () => {
-    const header = "Name,Email,Phone,Password,RollNumber,AdmissionYear,BranchCode,Year,Semester,Section,FatherName,MotherName,ParentPhone,Residence,UsesBus";
-    const example = "Priya Kumar,priya.kumar@example.com,9876543210,Passw0rd!,24CSE002,2024,CSE,1,1,A,Ramesh Kumar,Sunita Kumar,9876500000,Day Scholar,Yes";
-    // Password/RollNumber are intentionally NOT purely numeric in this
-    // example - see the warning in the import dialog below.
+    const header = "Name,Email,Phone,RollNumber,AdmissionYear,BranchCode,Year,Semester,Section,FatherName,MotherName,ParentPhone,Residence,UsesBus";
+    const example = "Priya Kumar,priya.kumar@example.com,9876543210,24CSE002,2024,CSE,1,1,A,Ramesh Kumar,Sunita Kumar,9876500000,Day Scholar,Yes";
     const csvContent = `${header}\n${example}\n`;
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -220,12 +221,13 @@ const AdminStudents = () => {
     setImporting(true);
     setImportResults(null);
     try {
-      const res = await api.post("/students/bulk-import", fd, {
+      const dryRun = e.nativeEvent.submitter?.dataset?.mode === "preview";
+      const res = await api.post(`/students/bulk-import${dryRun ? "?dryRun=true" : ""}`, fd, {
         headers: { "Content-Type": "multipart/form-data" },
       });
       setImportResults(res.data.data);
       showToast(res.data.message, "success");
-      loadStudents();
+      if (!dryRun) loadStudents();
     } catch (err) {
       showToast(apiErrorMessage(err), "error");
     } finally {
@@ -239,7 +241,7 @@ const AdminStudents = () => {
     { key: "branch", label: "Branch", render: (row) => row.branch?.code },
     { key: "year", label: "Year" },
     { key: "semester", label: "Sem" },
-    { key: "residence", label: "Stay", render: (row) => (row.residence === "hosteller" ? "Hosteller" : "Day scholar") },
+    { key: "residence", label: "Stay", render: row => <>{row.residence === "hosteller" ? "Hosteller" : "Day scholar"}{row.serviceWarnings?.length > 0 && <ul className="service-warning-list">{row.serviceWarnings.map(message=><li key={message}>{message}</li>)}</ul>}</> },
     { key: "usesCollegeBus", label: "Bus", render: (row) => (row.usesCollegeBus ? "Yes" : "No") },
     { key: "parentPhone", label: "Parent phone", render: (row) => row.parentPhone || "-" },
     {
@@ -260,18 +262,11 @@ const AdminStudents = () => {
       key: "actions",
       label: "Actions",
       render: (row) => (
-        <div style={{ display: "flex", gap: 8 }}>
-          <button className="btn btn-secondary btn-sm" onClick={() => openEdit(row)}>
-            Edit
-          </button>
-          <button className="btn btn-secondary btn-sm" onClick={() => setLifecycleTarget(row)}>Lifecycle</button>
-          <button className="btn btn-secondary btn-sm" onClick={() => setResetTarget(row)}>
-            Reset Password
-          </button>
-          <button className="btn btn-danger btn-sm" onClick={() => setDeleteTarget(row)}>
-            Delete
-          </button>
-        </div>
+        <RowActions onEdit={()=>openEdit(row)} actions={[
+          {label:"Lifecycle",run:()=>setLifecycleTarget(row)},
+          {label:"Reset password",run:()=>setResetTarget(row)},
+          {label:"Delete",danger:true,confirmationHandled:true,run:()=>setDeleteTarget(row)}
+        ]}/>
       ),
     },
   ];
@@ -410,6 +405,7 @@ const AdminStudents = () => {
                   Uses the college bus
                 </label>
               </div>
+              {editing && <div className="field"><label>Service corrections</label><label><input type="checkbox" checked={form.reconcileServices} onChange={e=>setForm({...form,reconcileServices:e.target.checked})}/> Apply selected residence and bus settings to existing allocations and current fee charges</label><small>Paid or committed charges are retained for review.</small></div>}
               <div className="field">
                 <label>Father's name</label>
                 <input value={form.fatherName} maxLength={100} onChange={(e) => setForm({ ...form, fatherName: e.target.value })} />
@@ -457,7 +453,7 @@ const AdminStudents = () => {
               overflowX: "auto",
             }}
           >
-            Name, Email, Phone, Password, RollNumber, AdmissionYear, BranchCode, Year, Semester, Section, FatherName, MotherName, ParentPhone, Residence, UsesBus
+            Name, Email, Phone, RollNumber, AdmissionYear, BranchCode, Year, Semester, Section, FatherName, MotherName, ParentPhone, Residence, UsesBus (Password optional)
           </pre>
           <p style={{ fontSize: 12.5, marginTop: -4 }}>The last five columns are optional. ParentPhone needs 10 or more digits. Residence: Hosteller or Day Scholar (empty = Day Scholar). UsesBus: Yes or No (empty = No).</p>
           <button type="button" className="btn btn-secondary btn-sm" onClick={downloadTemplate} style={{ marginBottom: 16 }}>
@@ -465,12 +461,10 @@ const AdminStudents = () => {
           </button>
 
           <div style={{ background: "var(--grey-100)", padding: "10px 12px", borderRadius: 6, fontSize: 12.5, marginBottom: 16 }}>
-            <strong>Important:</strong> before typing values into Password or RollNumber, format
+            <strong>Important:</strong> Password is not needed. Any old Password column is ignored; each student gets a random private credential and must set a password from the time-limited email link before logging in. Before typing RollNumber, format
             those columns as <strong>Text</strong> in Excel (right-click the column → Format Cells → Text).
             Otherwise Excel can silently turn a value like <code>000456</code> into the number
-            <code> 456</code> and drop the leading zeros — the import will catch and reject rows
-            like this, but it's easier to avoid it up front. Mixing letters into passwords
-            (e.g. <code>Pass0456</code>) sidesteps the issue entirely.
+            <code> 456</code> and drop leading zeros; the import preview will flag these rows.
           </div>
 
           <form onSubmit={handleImport}>
@@ -480,16 +474,15 @@ const AdminStudents = () => {
                 type="file"
                 required
                 accept=".xlsx,.xls,.csv"
-                onChange={(e) => setImportFile(e.target.files[0])}
+                onChange={(e) => { setImportFile(e.target.files[0]); setImportResults(null); }}
               />
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
               <button type="button" className="btn btn-ghost" onClick={() => setShowImport(false)}>
                 Close
               </button>
-              <button type="submit" className="btn btn-primary" disabled={importing}>
-                {importing ? "Importing..." : "Import"}
-              </button>
+              <button type="submit" data-mode="preview" className="btn btn-secondary" disabled={importing}>{importing ? "Checking..." : "Preview import"}</button>
+              <button type="submit" data-mode="import" className="btn btn-primary" disabled={importing || !importResults?.dryRun || importResults.errorCount > 0}>{importing ? "Importing..." : "Import"}</button>
             </div>
           </form>
 
@@ -502,10 +495,16 @@ const AdminStudents = () => {
           {importResults && (
             <div style={{ marginTop: 20, borderTop: "1px solid var(--paper-line)", paddingTop: 16 }}>
               <p style={{ fontSize: 14, fontWeight: 600, margin: "0 0 8px" }}>
-                {importResults.successCount} of {importResults.total} imported successfully
+                {importResults.dryRun ? `${importResults.successCount} valid, ${importResults.errorCount} rejected, ${importResults.total} total — preview only` : `${importResults.successCount} imported · ${importResults.errorCount} rejected · ${importResults.total} total`}
               </p>
+              {importResults.invitedCount > 0 && <p>{importResults.invitedCount} student password setup invitations emailed.</p>}
               {importResults.errors.length > 0 && (
                 <div style={{ maxHeight: 200, overflowY: "auto" }}>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => {
+                    const quote = (v) => `"${String(v).replaceAll('"', '""')}"`;
+                    const csv = ["Row,RollNumber,Error", ...importResults.errors.map((r) => [r.row, r.rollNumber, r.message].map(quote).join(","))].join("\n");
+                    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); const a = document.createElement("a"); a.href = url; a.download = "student-import-rejected-rows.csv"; a.click(); URL.revokeObjectURL(url);
+                  }}>Download rejected rows CSV</button>
                   {importResults.errors.map((e, idx) => (
                     <div
                       key={idx}

@@ -1,3 +1,5 @@
+import { localizeApiError } from "../utils/language";
+import {configureBrowserSession} from "./browserSession";
 import axios from "axios";
 import { getTenantRef } from "../utils/tenant";
 
@@ -7,15 +9,27 @@ const api = axios.create({
   baseURL: API_URL,
 });
 
-api.interceptors.request.use((config) => {
+configureBrowserSession(api);
+localStorage.removeItem("cp_token");
+localStorage.removeItem("cp_platform_token");
+let refreshing;
+let refreshAt=Date.now()+11*3600000;
+api.interceptors.response.use(response=>{
+  const expiresAt=response.data?.data?.expiresAt;
+  if(expiresAt) refreshAt=expiresAt-3600000;
+  return response;
+});
+api.interceptors.request.use(async (config) => {
   // Tell the API which college this is. (For logged-in calls the server trusts
   // the tenant inside the signed token and only checks this header agrees.)
+  const program = new URLSearchParams(window.location.search).get("programType");
+  if (program && config.method === "get") config.params = {...config.params, programType: program};
   const { slug, host } = getTenantRef();
   if (slug) config.headers["X-Tenant"] = slug;
   else if (host) config.headers["X-Tenant-Host"] = host;
-  const token = localStorage.getItem("cp_token");
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+  if(localStorage.getItem("cp_user") && Date.now()>refreshAt && !config.url.startsWith("/auth/")){
+    refreshing ||= api.post("/auth/refresh").catch(()=>{refreshAt=Date.now()+60000;}).finally(()=>{refreshing=null;});
+    await refreshing;
   }
   return config;
 });
@@ -41,12 +55,17 @@ api.interceptors.response.use(
 );
 
 // Helper to pull a friendly message out of an API error
-export const apiErrorMessage = (err) => {
+const rawErrorMessage = (err) => {
   if (err?.response?.data?.message) return err.response.data.message;
   if (err?.code === "ERR_NETWORK" || (err?.request && !err?.response)) {
     return "Cannot reach the ERP API. Check that your device is online and that VITE_API_URL points to your running Render API.";
   }
   return err?.message || "Something went wrong. Please try again.";
+};
+
+export const apiErrorMessage = err => {
+  const message = rawErrorMessage(err);
+  return localizeApiError(message, localStorage.getItem("cp_language") || "en", err?.response?.status);
 };
 
 // Receipts need the login header, so a plain <a href> can't open them. Fetch the
