@@ -134,15 +134,18 @@ test('Campus growth APIs: two-tenant roles, live records, approvals, idempotent 
   const dup=await req(A,'accountant',p+'/service-charges','POST',input,201);assert.equal(c.id,dup.id);
   await req(A,'student2',p+'/service-charges/'+c.id+'/pay','POST',{},404);
   await req(B,'student',p+'/service-charges/'+c.id+'/pay','POST',{},404);
-  await Promise.all([1,2].map(()=>req(A,'student',p+'/service-charges/'+c.id+'/pay','POST',{})));
+  const paid=await Promise.all([1,2].map(()=>req(A,'student',p+'/service-charges/'+c.id+'/pay','POST',{})));
+  for(const result of paid){assert.equal(result.id,c.id);assert.equal(result.status,'paid');}
+  assert.equal(await db.auditLog.count({where:{tenantId:A.tid,action:'Campus service wallet payment',entityId:c.id}}),1);
   assert.equal((await db.wallet.findUnique({where:{tenantId_id:{tenantId:A.tid,id:A.walletId}}})).balancePaise,98500);
   assert.equal(await db.walletTransaction.count({where:{tenantId:A.tid,reference:'charge:'+c.id}}),1);
   await req(A,'accountant',p+'/service-charges/'+c.id+'/cancel','PATCH',{},409);
   const book=await db.libraryBook.create({data:{id:id(),tenantId:A.tid,title:'Fixture book'}});
   const fine=await db.libraryIssue.create({data:{id:id(),tenantId:A.tid,studentId:A.users.student.studentId,bookId:book.id,dueDate:new Date(),status:'returned',finePaise:500,fineState:'pending'}});
   await req(B,'student',p+'/library-fines/'+fine.id+'/pay','POST',{},404);
-  await req(A,'student',p+'/library-fines/'+fine.id+'/pay','POST',{});
-  await req(A,'student',p+'/library-fines/'+fine.id+'/pay','POST',{});
+  const settled=await Promise.all([1,2].map(()=>req(A,'student',p+'/library-fines/'+fine.id+'/pay','POST',{})));
+  for(const result of settled){assert.equal(result.id,fine.id);assert.equal(result.paid,true);}
+  assert.equal(await db.walletTransaction.count({where:{tenantId:A.tid,reference:'fine:'+fine.id}}),1);
   assert.equal((await db.wallet.findUnique({where:{tenantId_id:{tenantId:A.tid,id:A.walletId}}})).balancePaise,98000);
  });
  await t.test('substitute, draft proposal and exam allocation',async()=>{

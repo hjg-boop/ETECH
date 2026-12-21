@@ -1,4 +1,6 @@
 const prisma = require("../db/prisma");
+const { setTimeout: sleep } = require("node:timers/promises");
+const MAX_TRANSACTION_ATTEMPTS = 6;
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const tenantOf = (req) => {
@@ -27,11 +29,18 @@ function quantity(value, field, minimum = 0) {
 }
 
 async function serializable(work, options = {}) {
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < MAX_TRANSACTION_ATTEMPTS; attempt += 1) {
     try {
       return await prisma.$transaction(work, { isolationLevel: "Serializable", ...options });
     } catch (error) {
+      // Prisma P2034 is a write conflict or deadlock: the entire transaction
+      // was aborted. Retry with a fresh snapshot, never just the debit itself.
       if (error.code !== "P2034") throw error;
+      if (attempt + 1 === MAX_TRANSACTION_ATTEMPTS) break;
+      // Immediate retries can repeatedly collide with the same competing
+      // transaction. Bounded exponential backoff with jitter lets it finish.
+      const base = Math.min(250, 20 * 2 ** attempt);
+      await sleep(base + Math.floor(Math.random() * base));
     }
   }
   throw fail(409, "Records changed during this operation. Try again.");
