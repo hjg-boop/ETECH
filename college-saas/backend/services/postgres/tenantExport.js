@@ -2,6 +2,13 @@ const prisma = require("../db/prisma");
 
 const omitUser = { password: true, verifyTokenHash: true, verifyTokenExpires: true, resetTokenHash: true, resetTokenExpires: true };
 const tables = [
+  ["CampusDevelopment","campusDevelopment"], ["CampusEvidence","campusEvidence"],
+  ["CampusClub","campusClub"],["CampusClubMember","campusClubMember"],
+  ["CampusVendor","campusVendor"],["CampusSubstitution","campusSubstitution"],
+  ["CampusServiceCharge","campusServiceCharge"],["CampusClinicVisit","campusClinicVisit"],
+  ["CampusReportSchedule","campusReportSchedule"],["CampusEvent","campusEvent"],
+  ["CampusEventRegistration","campusEventRegistration",{checkInHash:true}],
+
   ["ErpImportBatch","erpImportBatch"], ["AcademicYear", "academicYear"], ["AdmissionEnquiry", "admissionEnquiry"],
   ["Assignment", "assignment"],
   ["AssignmentSubmission", "assignmentSubmission"],

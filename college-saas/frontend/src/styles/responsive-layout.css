@@ -1,0 +1,55 @@
+/* ERP-wide layout contracts: keep content inside its column, not hidden offscreen.
+   Wide data tables retain their own horizontal scrolling rather than clipping. */
+.dashboard-refresh .dashboard-content { min-width:0; max-width:min(100%,1580px); overflow-wrap:anywhere; }
+.dashboard-refresh .dashboard-content :where(div,section,article,header,form,fieldset,label,nav,dl,dd) { min-width:0; }
+.dashboard-refresh .dashboard-content :where(.card,.card-pad,.grid-2,.grid-cards,.table-wrap,.table-scroll,.campus-facility,.portal-welcome,.page-header) { min-width:0; max-width:100%; }
+.dashboard-refresh .dashboard-content :where(.grid-2,.grid-cards,.grid-3,.form-grid) > * { min-width:0; }
+.dashboard-refresh .dashboard-content :where(.table-wrap,.table-scroll,.admin-list-table-wrap,.admin-enquiries-table-wrap) { max-width:100%; overflow-x:auto; overscroll-behavior-inline:contain; }
+.dashboard-refresh .dashboard-content :where(.page-header > *, .header-actions > *) { min-width:0; max-width:100%; }
+.dashboard-refresh .dashboard-content .page-header { align-items:center; gap:.8rem; margin-bottom:1.25rem; }
+.dashboard-refresh .dashboard-content :where(.header-actions,.campus-actions,.page-header > div:has(> .btn)) { display:flex; align-items:center; flex-wrap:wrap; gap:.65rem; }
+.dashboard-refresh .dashboard-content :where(.header-actions,.campus-actions) .btn { justify-content:center; }
+.dashboard-refresh .dashboard-content :where(label) { max-width:100%; }
+.dashboard-refresh .dashboard-content :where(input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"]),select,textarea) { min-width:0; max-width:100%; box-sizing:border-box; }
+.dashboard-refresh .dashboard-content :where(label > input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"]),label > select,label > textarea,.field > input:not([type="checkbox"],[type="radio"]),.field > select,.field > textarea) { width:100%; }
+.dashboard-refresh .dashboard-content :where(label > input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"]),label > select,.field > input:not([type="checkbox"],[type="radio"]),.field > select) { min-height:40px; }
+.dashboard-refresh .dashboard-content :where(label > textarea) { min-height:40px; resize:vertical; }
+.dashboard-refresh .dashboard-content :where(input[type="checkbox"],input[type="radio"]) { width:18px; height:18px; min-height:0; flex-shrink:0; accent-color:var(--dash-accent); vertical-align:middle; }
+.dashboard-refresh .dashboard-content :where(label:has(>input[type="checkbox"]),label:has(>input[type="radio"])) { display:flex; align-items:center; gap:.5rem; min-width:0; }
+.dashboard-refresh .dashboard-content :where(form > .btn, .header-actions > .btn) { min-height:40px; }
+.dashboard-refresh .dashboard-content :where(.btn:not(.btn-sm)) { max-width:100%; line-height:1.35; }
+.dashboard-refresh .dashboard-content :where(.page-header,.header-actions,.campus-actions,.staff-directory-action) .btn { white-space:normal; overflow-wrap:anywhere; }
+.dashboard-refresh .dashboard-content :where(h2,h3,h4,p,small,dd) { overflow-wrap:anywhere; }
+.dashboard-refresh .dashboard-content :where(img,video,canvas) { max-width:100%; }
+.erp-split-layout { display:grid; grid-template-columns:minmax(0,.85fr) minmax(0,1.4fr); gap:16px; align-items:start; }
+.erp-form-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:12px; align-items:end; }
+.erp-two-column { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.erp-split-layout > *, .erp-form-grid > *, .erp-two-column > * { min-width:0; }
+@media(max-width:1050px){.erp-split-layout {grid-template-columns:minmax(0,1fr);}}
+@media(max-width:900px){
+  .dashboard-refresh .dashboard-content .btn { min-height:44px; white-space:normal; overflow-wrap:anywhere; }
+  .dashboard-refresh .dashboard-content :where(label > input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"]),label > select,.field > input:not([type="checkbox"],[type="radio"]),.field > select) { min-height:44px; }
+  .dashboard-refresh .dashboard-content :where(label:has(>input[type="checkbox"]),label:has(>input[type="radio"])) { min-height:44px; }
+  .dashboard-refresh .dashboard-content :where(.page-header) { align-items:stretch; }
+  .dashboard-refresh .dashboard-content :where(.header-actions,.campus-actions) { gap:8px; }
+  .dashboard-refresh .dashboard-content :where(.page-header > div:has(>.btn),.header-actions) { flex-wrap:wrap; }
+  .dashboard-refresh .dashboard-content :where(.header-actions,.page-header > div:has(>.btn)) > .btn { flex:1 1 auto; }
+  .dashboard-refresh .dashboard-content :where(.card,.portal-welcome) { min-width:0; }
+  :is(.campus-entry,.campus-public) :where(.btn,.mk-btn) { min-height:44px; }
+  .campus-entry :where(.field input:not([type="checkbox"],[type="radio"]),.mk-field input:not([type="checkbox"],[type="radio"]),.mk-field select) { min-height:44px; }
+  .campus-public .site-header :where(.btn,.mobile-menu-button) { min-height:44px; }
+}
+@media(max-width:600px){
+  .erp-two-column { grid-template-columns:minmax(0,1fr); }
+  .dashboard-refresh .dashboard-content .page-header { flex-direction:column; align-items:stretch; }
+  .dashboard-refresh .dashboard-content .page-header > .btn { width:100%; }
+  .dashboard-refresh .dashboard-content :where(.campus-detail-list > div) { flex-wrap:wrap; gap:4px 10px; }
+  .dashboard-refresh .dashboard-content :where(.campus-detail-list dd) { max-width:100%; }
+  .dashboard-refresh .dashboard-topbar { flex-wrap:nowrap; align-items:center; gap:6px; min-height:60px; }
+  .dashboard-refresh .workspace-heading { flex:1; min-width:0; }
+  .dashboard-refresh .workspace-role,.dashboard-refresh .dashboard-topbar-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%; }
+  .dashboard-refresh .dashboard-user-actions { flex-wrap:nowrap; flex-shrink:0; gap:3px!important; }
+  .dashboard-refresh .dashboard-user-actions .workspace-icon-button { width:36px; height:44px; }
+  .dashboard-refresh .dashboard-user-actions .dashboard-user-name { display:none; }
+  .dashboard-refresh .dashboard-user-actions > .btn { min-height:44px; padding-inline:6px; }
+}

@@ -53,7 +53,7 @@ async function anonymise(db, req, student) {
     const refs = fileReferences(student.user.photo);
     for (const {model,where} of linkedModels(student)) {
       if (retained.has(model.name)) continue;
-      const fields=model.fields.filter(f=>freeText.has(f.name)||documents.has(f.name));
+      const fields=model.fields.filter(f=>freeText.has(f.name)||documents.has(f.name)||(model.name==="CampusDevelopment"&&["title","organization","reviewNote"].includes(f.name)));
       if (!fields.length) continue;
       const data={}, selection=Object.fromEntries(fields.map(f=>[f.name,true]));
       const rows=await tx[delegate(model)].findMany({where,select:selection,take:10001});
@@ -76,6 +76,9 @@ async function anonymise(db, req, student) {
     }
     await tx.user.updateMany({where:{tenantId,id:student.userId},data:{name:'Anonymised student',email:student.id+'@anonymous.invalid',phone:null,photo:Prisma.DbNull,status:'inactive',password:crypto.randomBytes(48).toString('hex'),resetTokenHash:null,resetTokenExpires:null,verifyTokenHash:null,verifyTokenExpires:null,mfaSecretEnc:null,mfaPendingSecretEnc:null,mfaRecoveryHashes:[]}});
     await tx.student.updateMany({where:{tenantId,id:student.id},data:{fatherName:null,motherName:null,parentPhone:null}});
+    await tx.campusEventRegistration.updateMany({where:{tenantId,userId:student.userId},data:{checkInHash:null}});
+    await tx.campusClinicVisit.deleteMany({where:{tenantId,studentId:student.id}});
+    await tx.campusClubMember.deleteMany({where:{tenantId,studentId:student.id}});
     await tx.messagingConsent.deleteMany({where:{tenantId,studentId:student.id}});
     await tx.auditLog.create({data:{id:newId(),tenantId,userId:req.user.id,module:'privacy',action:'Student anonymisation completed',entityId:student.id,meta:{models:report.updated}}});
   });

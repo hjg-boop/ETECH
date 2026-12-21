@@ -1,6 +1,6 @@
 # College ERP implementation progress
 
-This checkpoint continues the existing PostgreSQL ERP. This source now contains 69 migrations. The earlier workflow checkpoint added a SaaS Owner demo-request pipeline, audited support inbox, configurable automatic library fines, and admission-cohort fee rules. The current release adds five migration directories for login protection, scholarship receipts, published result snapshots, privacy file deletion tasks and manual payment retry protection. See ETECH-Release-Report.md for current evidence. No production database was accessed for the cohort-fee change.
+This checkpoint continues the existing PostgreSQL ERP. This source now contains 70 migrations. The 202612210001 campus growth migration is additive; see GROWTH-FEATURES.md.  The earlier workflow checkpoint added a SaaS Owner demo-request pipeline, audited support inbox, configurable automatic library fines, and admission-cohort fee rules. The earlier security release added five migration directories for login protection, scholarship receipts, published result snapshots, privacy file deletion tasks and manual payment retry protection. See ETECH-Release-Report.md for current evidence. No production database was accessed for the cohort-fee change.
 
 ## College sales and demo workflow
 

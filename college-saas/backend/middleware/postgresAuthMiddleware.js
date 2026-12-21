@@ -6,7 +6,7 @@ const { impersonationBlocked } = require('../utils/impersonation');
 
 // Operational staff accounts start with self-service and explicitly scoped routers.
 const staffRoutes = new Set([
-  '/api/auth', '/api/staff-profile', '/api/marks', '/api/approval-workflows', '/api/canteen', '/api/staff-access', '/api/campus-operations', '/api/extended-operations', '/api/advanced-campus', '/api/college-governance', '/api/employment-exits', '/api/employment-terms', '/api/hiring', '/api/leadership', '/api/result-reviews',
+  '/api/auth', '/api/campus-growth', '/api/staff-profile', '/api/marks', '/api/approval-workflows', '/api/canteen', '/api/staff-access', '/api/campus-operations', '/api/extended-operations', '/api/advanced-campus', '/api/college-governance', '/api/employment-exits', '/api/employment-terms', '/api/hiring', '/api/leadership', '/api/result-reviews',
   '/api/notices', '/api/notifications', '/api/exam-cell-exams', '/api/exam-cell-results', '/api/payroll', '/api/payroll-filings',
   '/api/hostel', '/api/library', '/api/transport', '/api/enquiries', '/api/settings',
 ]);

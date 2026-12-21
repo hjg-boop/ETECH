@@ -125,7 +125,7 @@
   .dashboard-refresh .dashboard-sidebar { width: min(290px, 84vw); }
   .dashboard-refresh .dashboard-topbar { padding-inline: 14px; }
   .dashboard-refresh .dashboard-user-actions .workspace-avatar { display: none; }
-  .campus-platform .dashboard-sidebar { display: none; }
+  .campus-platform .dashboard-sidebar.is-open { display: flex; }
 }
 @media (max-width: 680px) {
   .campus-overview-grid, .campus-kpis { grid-template-columns: 1fr; }
@@ -143,7 +143,7 @@
 .campus-detail-list dd { margin: 0; font-weight: 700; }
 .campus-progress { width: 100%; accent-color: var(--dash-accent); }
 
-.campus-platform :is(#platform-colleges, #platform-activity) { scroll-margin-top: 85px; }
+.campus-platform :is(#platform-colleges, #platform-activity, #platform-leads, #platform-support, #platform-messaging, #partner-invite) { scroll-margin-top: 85px; }
 .campus-entry .mk {
   --mk-bg: var(--dash-bg);
   --mk-fg: var(--dash-text);

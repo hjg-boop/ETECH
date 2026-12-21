@@ -65,7 +65,7 @@ export const SIDEBAR_LINKS = {
     { to: "/staff/canteen-purchases", label: "Canteen purchases" },
     { to: "/hod", label: "Dashboard", end: true },
     { to: "/staff/profile", label: "My Profile" },
-    { to: "/staff", label: "My Workspaces" },
+    { to: "/staff", label: "My Workspaces", end: true },
     { to: "/approvals", label: "Approval Center" },
     { to: "/hod/leave-review", label: "Leave Review" },
     { to: "/hod/student-leaves", label: "Student Leave Review" },
@@ -88,7 +88,7 @@ export const SIDEBAR_LINKS = {
     { to: "/staff/canteen-purchases", label: "Canteen purchases" },
     { to: "/faculty", label: "Dashboard", end: true },
     { to: "/staff/profile", label: "My Profile" },
-    { to: "/staff", label: "My Workspaces" },
+    { to: "/staff", label: "My Workspaces", end: true },
     { to: "/approvals", label: "Approval Center" },
     { to: "/faculty/classes", label: "My Classes" },
     { to: "/faculty/teaching-records", label: "Teaching Records" },
@@ -108,7 +108,7 @@ export const SIDEBAR_LINKS = {
   accountant: [
     { to: "/accountant", label: "Dashboard", end: true },
     { to: "/staff/profile", label: "My Profile" },
-    { to: "/staff", label: "My Workspaces" },
+    { to: "/staff", label: "My Workspaces", end: true },
     { to: "/approvals", label: "Approval Center" },
     { to: "/accountant/students", label: "Student Fee Records" },
     { to: "/accountant/fee-structure", label: "Fee Structure" },
@@ -155,4 +155,55 @@ export const SIDEBAR_LINKS = {
   ],
 };
 
-for (const role of ["admin","hod","faculty","student","parent"]) SIDEBAR_LINKS[role].splice(1,0,{to:"/academic-progress",label:"Academic progress"});
+// Usage priorities are based on the daily workflow of each role, not tracking user activity.
+for (const role of ["admin","hod","faculty","student","parent"]) SIDEBAR_LINKS[role].push({to:"/academic-progress",label:"Academic progress"});
+SIDEBAR_LINKS.admin.push({to:"/account/profile",label:"My Profile"});
+SIDEBAR_LINKS.parent.push({to:"/account/profile",label:"My Profile"});
+
+SIDEBAR_LINKS.admin.push({to:"/admin/growth",label:"College Command Centre",group:"Fees & reports"});
+SIDEBAR_LINKS.student.push({to:"/student/development",label:"My portfolio & requests"});
+SIDEBAR_LINKS.faculty.push({to:"/faculty/substitutions",label:"Substitute timetable"});
+SIDEBAR_LINKS.hod.push({to:"/faculty/substitutions",label:"Substitute timetable"});
+SIDEBAR_LINKS.accountant.push({to:"/accountant/campus-charges",label:"Campus charges"});
+const priority = {
+  admin: ["/admin","/admin/students","/admin/faculty","/admin/collect-fees","/admin/fees","/admin/timetable","/approvals","/admin/student-leaves","/admin/notices","/admin/reports","/admin/academic-management","/academic-progress","/admin/teaching-records","/admin/exams","/admin/mid-results","/admin/results","/admin/hall-tickets","/admin/certificates","/admin/academic-duties","/admin/parents","/admin/departments","/admin/years-semesters","/admin/sections","/admin/subjects","/admin/student-promotion","/admin/attendance-import"],
+  faculty: ["/faculty","/faculty/timetable","/faculty/attendance","/faculty/classes","/faculty/students","/faculty/subjects","/faculty/teaching-records","/faculty/materials","/faculty/assignments","/faculty/marks","/faculty/mid-results","/faculty/online-exams","/faculty/notices","/faculty/student-leaves","/faculty/academic-duties","/academic-progress","/approvals","/staff","/staff/canteen-purchases"],
+  hod: ["/hod","/hod/attendance","/hod/timetable","/hod/students","/hod/faculty","/hod/leave-review","/hod/student-leaves","/approvals","/hod/teaching-records","/hod/mid-results","/hod/results","/hod/exams","/hod/subjects","/hod/sections","/hod/reports","/hod/academic-duties","/academic-progress","/hod/student-success","/hod/hall-tickets","/staff","/staff/canteen-purchases"],
+  student: ["/student","/student/timetable","/student/attendance","/student/subjects","/student/materials","/student/assignments","/student/notices","/student/exams","/student/mid-results","/student/results","/academic-progress","/student/fees","/student/receipts","/student/life","/student/requests","/approvals","/student/canteen","/student/id-card","/student/library","/student/hostel","/student/bus","/student/exam-services","/student/exam-seats","/student/hall-ticket","/student/mentor","/student/certificates","/student/placements","/student/campus","/student/promotion-history"],
+  accountant: ["/accountant","/accountant/collect-fees","/accountant/students","/accountant/payment-history","/accountant/receipts","/accountant/fee-structure","/accountant/canteen","/approvals","/staff","/staff/canteen-purchases"],
+  parent: ["/parent","/academic-progress","/parent/canteen"],
+  staff: ["/staff","/staff/requests","/staff/advanced/shift-staff","/approvals"],
+};
+const adminDaily = new Set(priority.admin.slice(0,10));
+const adminGroups = ["","Students & studies","Fees & reports","People & staff","Campus services","College settings"];
+export const isProfileLink = ({to}) => ["/staff/profile","/student/profile","/account/profile"].includes(to);
+for (const [role, links] of Object.entries(SIDEBAR_LINKS)) {
+  const profile = links.find(isProfileLink);
+  const rank = to => { const i = priority[role].indexOf(to); return i < 0 ? Number.MAX_SAFE_INTEGER : i; };
+  const ordered = links.filter(link => !isProfileLink(link)).map(link =>
+    role === "admin" && adminDaily.has(link.to) ? {...link,group:undefined} :
+    role === "admin" && link.to === "/academic-progress" ? {...link,group:"Students & studies"} : link
+  );
+  ordered.sort((a,b) => (role === "admin" ? adminGroups.indexOf(a.group || "") - adminGroups.indexOf(b.group || "") : 0) || rank(a.to)-rank(b.to));
+  SIDEBAR_LINKS[role] = [...ordered,profile];
+}
+
+// Workspace grants are provided by the authenticated, tenant-scoped staff-access API.
+// Do not infer permission from the current URL or the user's job title.
+export const STAFF_WORKSPACE_LINKS = [
+  ["principal","principal","Principal"],["vice_principal","vice-principal","Vice Principal"],
+  ["examination_cell","examination","Examination Cell"],["admission_officer","admissions","Admission Officer"],
+  ["placement_officer","placement","Placement Officer"],["hr_manager","hr","HR Manager"],
+  ["librarian","library","Librarian","library"],["hostel_warden","hostel","Hostel Warden","hostel"],
+  ["transport_manager","transport","Transport Manager","transport"],["canteen_staff","canteen","Canteen Staff","campusTools"],
+  ["receptionist","reception","Receptionist"],["maintenance_support","maintenance","IT and Maintenance Support"],
+  ["website_manager","website","College Website Manager"],
+].map(([grant,path,label,feature])=>({grant,to:"/staff/"+path,label,feature,end:true}));
+
+export function workspaceLinks(grants, hasFeature) {
+  return STAFF_WORKSPACE_LINKS.filter(link=>grants.includes(link.grant)&&(!link.feature||hasFeature(link.feature)));
+}
+
+export const CANTEEN_LINKS = [
+  ["Staff board","board"],["Counter sale","counter"],["Menu","menu"],["Reports","reports"],["Settlement","settlement"],
+].map(([label,tab])=>({label,to:"/staff/canteen?tab="+tab}));

@@ -6,7 +6,7 @@ import React from "react";
  * columns: [{ key, label, render?(row) }]
  * rows: array of data objects
  */
-const DataTable = ({ columns, rows, loading, error, emptyMessage = "No records found." }) => {
+const DataTable = ({ columns, rows, loading, error, emptyMessage = "No records found.", rowClassName }) => {
   if (loading) {
     return (
       <div className="loading-state">
@@ -39,13 +39,13 @@ const DataTable = ({ columns, rows, loading, error, emptyMessage = "No records f
         <thead>
           <tr>
             {columns.map((col) => (
-              <th key={col.key}><LocalizedText>{col.label}</LocalizedText></th>
+              <th key={col.key} scope="col"><LocalizedText>{col.label}</LocalizedText></th>
             ))}
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row._id || row.id}>
+            <tr key={row._id || row.id} className={rowClassName?.(row)}>
               {columns.map((col) => (
                 <td key={col.key}>{["actions","action","Actions"].includes(col.key) ? <TableActions>{col.render ? col.render(row) : null}</TableActions> : col.render ? col.render(row) : row[col.key]}</td>
               ))}

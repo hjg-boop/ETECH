@@ -52,7 +52,7 @@ General uploads use `backend/uploads/` by default. Protect that directory with a
 
 API responses generally follow `{ success, message, data }`. Browser authentication uses HttpOnly session cookies from `POST /api/auth/login` and `POST /api/platform/login`, with MFA when required. Send credentials and the CSRF nonce from `GET /api/session/csrf` on browser writes. Bearer authentication is limited to automated tests and the explicit non-production staging fallback. See [security and deployment](SECURITY-AND-DEPLOYMENT.md) for same-site and cross-origin settings.
 
-The current schema has 69 migrations; run `npm run db:migrate:deploy` with the intended database before starting the new backend. The [staff profile release report](STAFF-PROFILE-RELEASE-REPORT.md) and [progress log](PROGRESS.md) describe validated scope and remaining gaps.
+The current schema has 70 migrations; run `npm run db:migrate:deploy` with the intended database before starting the new backend. The [staff profile release report](STAFF-PROFILE-RELEASE-REPORT.md) and [progress log](PROGRESS.md) describe validated scope and remaining gaps.
 
 | Method | Route                          | Access                  |
 |--------|--------------------------------|--------------------------|
@@ -137,3 +137,6 @@ See [ETECH-Remaining-Phases-Report.md](ETECH-Remaining-Phases-Report.md) for the
 ## Final security/UI polish checkpoint
 
 See [ETECH-Final-Verification-Report.md](ETECH-Final-Verification-Report.md). The new lockfiles are required. Prisma stays at 6.19.3; scoped transitive dependency overrides passed the full disposable DB and build gate. Both npm audit modes report zero findings for backend and frontend at verification time. The shared row actions and Telugu catalog are verified within the report's stated scope.
+
+## Campus growth workflows
+See [GROWTH-FEATURES.md](GROWTH-FEATURES.md) for the 70-migration release, new panels, verification and limitations. The backend and the frontend compatibility contract must be deployed together (backend first).

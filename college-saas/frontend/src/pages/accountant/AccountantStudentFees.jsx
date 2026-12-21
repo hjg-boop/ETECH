@@ -109,7 +109,7 @@ const AccountantStudentFees = () => {
 
       <StudentFeeCard student={student} account={account} />
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 14, marginBottom: 24 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 160px), 1fr))", gap: 14, marginBottom: 24 }}>
         <div className="card" style={{ padding: 16 }}><div style={{ fontSize: 22, fontWeight: 700 }}>{money(account.totalAmount)}</div><div style={{ fontSize: 13, color: "var(--grey-700)" }}>{<LocalizedText>Total fees</LocalizedText>}</div></div>
         <div className="card" style={{ padding: 16 }}><div style={{ fontSize: 22, fontWeight: 700 }}>{money(account.paidAmount)}</div><div style={{ fontSize: 13, color: "var(--grey-700)" }}>{<LocalizedText>Paid</LocalizedText>}</div></div>
         <div className="card" style={{ padding: 16 }}><div style={{ fontSize: 22, fontWeight: 700, color: balance > 0 ? "#b42318" : "#15803d" }}>{money(balance)}</div><div style={{ fontSize: 13, color: "var(--grey-700)" }}>{<LocalizedText>Balance</LocalizedText>}</div><div className={`fee-balance-status ${balance > 0 ? "is-due" : "is-clear"}`}>{balance > 0 ? uiTranslate("Payment due") : uiTranslate("Nothing due")}</div></div>

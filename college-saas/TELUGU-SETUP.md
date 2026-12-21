@@ -22,7 +22,7 @@
 
 ## ఈ అప్‌గ్రేడ్ తర్వాత చేయాల్సినవి
 
-1. ఈ sourceలో **69 migrations** ఉన్నాయి. ముందుగా backup తీసుకోండి. Backendలో `npm ci`, `npx prisma validate`, `npx prisma generate`, `npx prisma migrate deploy` నడపండి. Productionలో `db push` వాడకండి.
+1. ఈ sourceలో **70 migrations** ఉన్నాయి. ముందుగా backup తీసుకోండి. Backendలో `npm ci`, `npx prisma validate`, `npx prisma generate`, `npx prisma migrate deploy` నడపండి. Productionలో `db push` వాడకండి.
 2. పాత login sessions మారతాయి. అందరూ మళ్లీ login అవ్వాలి. Tokens ఇప్పుడు HttpOnly cookiesలో ఉంటాయి. Vercel, Render వేర్వేరు sites అయితే backendలో `SESSION_SAME_SITE=none`, HTTPS అవసరం. Same-site custom domains అయితే `lax` వాడవచ్చు. Third-party cookies block అయితే APIకి same-origin proxy అవసరం; bearer token storage తిరిగి పెట్టకండి.
 3. `CLIENT_URL`లో frontend origin, frontendలో `VITE_API_URL`తో `/api` పెట్టండి. కొత్త R2/CDN domains ఉంటే `VITE_STORAGE_ORIGINS`లో పెట్టి frontend rebuild చేయండి. CSP headersను తొలగించి payment సమస్య పరిష్కరించకండి.
 4. Security settingsలో admin MFAకు grace days ఎంచుకోండి. `AUTH_FAILURE_LIMIT` డిఫాల్ట్ 5. తప్పు login ప్రయత్నాలతో lock అయితే admin తనిఖీ చేసి unlock చేయాలి. Platform unlockకు ప్రస్తుతం API మాత్రమే ఉంది.
@@ -61,4 +61,12 @@ Admin → Alerts & Messaging లో రోజువారీ cutoff సమయా
 - Backend, frontend రెండింటిలో `npm ci` ఉపయోగించండి. కొత్త lockfiles తప్పనిసరి. `npm audit`, `npm audit --omit=dev` తనిఖీలు ఈ releaseలో 0 vulnerabilities చూపించాయి. Prisma major version మార్చలేదు. Productionలో `npm audit fix --force` వాడవద్దు.
 - Telugu switch ద్వారా విద్యార్థి, తల్లిదండ్రులు, అధ్యాపకులు, అకౌంటెంట్ మరియు సంబంధిత shared screens మెరుగైన తెలుగు labels, dynamic templates, సందేశాలను చూపుతాయి. పేర్లు, రోల్ నంబర్లు, రికార్డు వివరాలు యథాతథం. కొత్త/తెలియని server error వచ్చినప్పుడు తెలుగు సూచనతో అసలు వివరాలు కనిపిస్తాయి.
 - పట్టికలో Edit బటన్ మరియు More actions (•••) ద్వారా చర్యలు ఉపయోగించండి. Delete ఎరుపు రంగులో ఉంటుంది, నిర్ధారణ తర్వాత మాత్రమే జరుగుతుంది. చెల్లింపు వంటి ప్రధాన single action, చదవడానికి మాత్రమే ఉన్న లింకులు మరియు form fields యథాతథంగా కనిపిస్తాయి.
-- ఈ releaseలో కొత్త migration లేదు; మొత్తం 69. Database backup తీసుకొని stagingలో పరీక్షించిన తర్వాత మాత్రమే production deploy చేయండి.
+- మునుపటి UI-only releaseలో కొత్త migration లేదు (69). ఇప్పుడు campus growth migrationతో మొత్తం 70. Database backup తీసుకొని stagingలో పరీక్షించిన తర్వాత మాత్రమే production deploy చేయండి.
+
+## Campus growth (70 migrations)
+- Admin → College Command Centre: live aggregates, admissions follow-ups, accreditation PDF evidence, development requests, clubs, event check-in, vendors, substitute allocation, exam seat allocation, campus charges, clinic appointments.
+- Student → My portfolio & requests: portfolio, scholarship application, internship, clearance request, clubs, event ticket, campus charges, clinic appointment.
+- Faculty/HOD → Substitute timetable; Accountant → Campus charges. Admission, Placement, Exam Cell staffకి వాళ్ళ workspace grant ఉంటేనే కొత్త screen కనిపిస్తుంది.
+- Wallet enable చేసి existing canteen top-up ఉపయోగించండి. Printing charge లేదా library fineకి student వివరాలు చూసి confirm చేేయాలి. Scholarship application verification వల్ల automatic fee credit రాదు; existing scholarship receipt మాడ్యూల్ వాడాలి.
+- Evidence PDF verify చేయడానికి రెండో college admin అవసరం. Event QR code ఒక్కసారి మాత్రమే ఉపయోగించవచ్చు. Clinicలో clinical details store చేయవద్దు.
+- 70 migrations backup/stagingలో verify చేసిన తర్వాత backend deploy చేయండి; /api/health లో applied=expected=70 మరియు current=true చూసి frontend deploy చేయండి. Live SMS, payments, storage, actual mobile devices పరీక్షించాలి.

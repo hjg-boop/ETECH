@@ -61,3 +61,6 @@ Run PostgreSQL tests only with an isolated disposable database and CONFIRM_DISPO
 - Table actions standardised for every statically detected explicit command-button row cell and DataTable action definition. Read-only contact/file links and data-entry controls deliberately stay inline. Delete actions are red, ordered after normal actions, with confirmation; existing confirmed mutations retain their own confirmations. Static check: 66 table definitions, 37 explicit row buttons and 12 DataTable action columns, zero unwrapped command buttons.
 - Real local Chromium: 21 screen visits, 119 HTTP 200 API responses, 20 Telugu 390px overflow and select-value checks; no reported issues. Tested department edit modal, keyboard dismissal, cancelled delete and actual deletion of an empty disposable fixture department. No live deployment or provider verification.
 - Final entry bundle 475,454 bytes + 215-byte theme. No new database migration (69 total). See ETECH-Final-Verification-Report.md.
+
+### Campus growth checkpoint
+- New additive migration 202612210001_campus_growth, 70 migration directories total. See GROWTH-FEATURES.md for the precise features, tests and remaining boundaries.

@@ -204,6 +204,7 @@ app.use("/api/campus-operations", require("./routes/campusOperationsRoutes"));
 app.use("/api/college-support", require("./routes/collegeSupportRoutes"));
 app.use("/api/canteen-webhooks", require("./routes/canteenWebhooks"));
 app.use("/api/canteen", require("./routes/canteenRoutes"));
+app.use("/api/campus-growth", require("./routes/campusGrowthRoutes"));
 app.use("/api/campus-modules", require("./routes/campusModulesRoutes"));
 app.use("/api/result-reviews", require("./routes/resultReviewRoutes"));
 app.use("/api/library", libraryRoutes);
@@ -240,6 +241,7 @@ async function start() {
   require("./services/postgres/attendanceDayScheduler").start(server);
   require("./services/postgres/campusReminders").startCampusReminders(server);
   require("./services/postgres/timetableDrafts").startScheduledTimetables(server);
+  require("./services/postgres/campusGrowth").startGrowthReports(server);
   return server;
 }
 

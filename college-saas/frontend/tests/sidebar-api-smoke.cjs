@@ -2,6 +2,8 @@
 // Run after db:migrate:deploy and npm run build. Requires an isolated PostgreSQL database.
 const assert=require("node:assert/strict"), crypto=require("node:crypto"), path=require("node:path");
 const express=require("../../backend/node_modules/express");
+const {measureLayout}=require("./layoutMetrics.cjs");
+const layoutAudit=process.env.SIDEBAR_LAYOUT_AUDIT==="1";
 const {chromium}=require("playwright-core");
 if(process.env.CONFIRM_DISPOSABLE_POSTGRES!=="YES" || !process.env.DATABASE_URL) throw Error("Disposable database required");
 process.env.NODE_ENV="test";
@@ -50,20 +52,20 @@ async function fixture(){
    const today=new Date(new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())+"T00:00:00Z");
    for(const date of [historic,today])await db.attendanceSession.create({data:{id:newId(),tenantId,branchId,subjectId,year:1,semester:1,section:"A",date,periodNumber:1,markedById:teacher.id,records:[{student:studentId,status:"absent"},{student:day.id,status:"present"}]}});
  }
- return {tenantId,slug,accounts};
+ return {tenantId,slug,accounts,studentId};
 }
 (async()=>{
  const {SIDEBAR_LINKS}=await import("../src/utils/sidebarLinks.js");
- const {tenantId,slug,accounts}=await fixture();
+ const {tenantId,slug,accounts,studentId}=await fixture();
  const operator=await db.platformAdmin.create({data:{id:newId(),name:"Synthetic operator",email:newId()+"@example.invalid",password:"unusable-test-hash",mfaEnabled:true}});
- const server=express(),dist=path.resolve(__dirname,"../dist");
+ const server=express(),dist=process.env.SIDEBAR_DIST||path.resolve(__dirname,"../dist");
  // The real Express application receives the original /api URL unchanged.
  server.use((req,res,next)=>req.path.startsWith("/api/")?app(req,res):next());
  server.use(express.static(dist));server.get("*",(_req,res)=>res.sendFile(path.join(dist,"index.html")));
  const listener=server.listen(Number(new URL(origin).port));
  await new Promise((resolve,reject)=>{listener.once("listening",resolve);listener.once("error",reject)});
  let browser;
- const issues=[],records=[],pages=[];
+ const issues=[],records=[],pages=[],layouts=[];
  try{
   browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
   // A real browser must stop data-dependent pages before any tenant or auth
@@ -111,6 +113,28 @@ async function fixture(){
     }finally{await context.close();}
   }
   const personas=[...accounts,{label:"platform_admin",role:"platform",id:operator.id,version:operator.tokenVersion}];
+  if(process.env.SIDEBAR_PRIORITY_ONLY==="1"||layoutAudit||process.env.SIDEBAR_GROWTH_ONLY==="1"){
+    const partner=await db.platformAdmin.create({data:{id:newId(),name:"Synthetic partner",email:newId()+"@example.invalid",password:"unusable-test-hash",mfaEnabled:true,isPartner:true}});
+    personas.push({label:"platform_partner",role:"platform",id:partner.id,version:partner.tokenVersion});
+  }
+  if(layoutAudit&&!process.env.SIDEBAR_ROLES){
+    if(process.env.SIDEBAR_VERIFY_MARKETING==="1"){await require("./marketingLayout.cjs").verifyMarketingLayout(browser,origin,process.env.SIDEBAR_SCREENSHOTS);}
+    for(const college of [false,true]){
+      const context=await browser.newContext({viewport:{width:1280,height:900},serviceWorkers:"block"});
+      try{
+        if(college)await context.addInitScript(slug=>localStorage.setItem("cp_tenant",slug),slug);
+        await context.route("**/*",route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+        const page=await context.newPage();
+        const routes=college?["/home","/academics","/placements","/campus-life","/achievements","/about","/fee-details","/apply","/login","/forgot-password"]:["/","/college-login","/signup","/demo","/try-demo","/terms","/privacy","/platform"];
+        for(const href of routes){
+          await page.setViewportSize({width:1280,height:900});
+          await page.goto(origin+href,{waitUntil:"domcontentloaded"});
+          await page.waitForLoadState("networkidle",{timeout:8000}).catch(()=>{});
+          for(const width of [1280,390])layouts.push({label:college?"college-public":"marketing",page:href,...await measureLayout(page,width,900)});
+        }
+      }finally{await context.close();}
+    }
+  }
   const selected=process.env.SIDEBAR_ROLES?.split(",");
   for(const account of personas.filter(a=>!selected||selected.includes(a.label))){
    const {label,role,id,version}=account,platform=role==="platform";
@@ -154,16 +178,105 @@ async function fixture(){
     if(process.env.SIDEBAR_PROFILE_ONLY==="1")links=label==="admin"?["/admin/staff-profiles"]:["student","parent","day_scholar","platform_admin"].includes(label)?[]:["/staff/profile"];
     if(process.env.SIDEBAR_RELEASE_ONLY==="1")links=({admin:["/admin/erp-import","/admin/online-payments"],student:["/student/fees"],parent:["/parent"],faculty:["/faculty/attendance"],accountant:["/accountant/students"],platform_admin:["/platform/partners"]})[label]||[];
     if(process.env.SIDEBAR_POLISH_ONLY==="1")links=({admin:["/admin/departments"],student:["/student","/student/fees","/student/timetable","/student/certificates","/student/mentor","/student/exam-services","/student/requests","/student/canteen"],parent:["/parent","/parent/canteen"],faculty:["/faculty/attendance","/faculty/teaching-records","/faculty/academic-duties","/faculty/mid-results","/staff/profile","/staff/requests"],accountant:["/accountant/students","/accountant/fee-structure","/staff/profile"],platform_admin:["/platform/partners"]})[label]||[];
+    if(process.env.SIDEBAR_PRIORITY_ONLY==="1"){
+      links=platform ? [label==="platform_partner"?"/platform/partner":"/platform/dashboard","/platform/profile",...(label==="platform_admin"?["/platform/partners"]:[])]
+        : [workspaces[label]?"/staff/"+workspaces[label]:SIDEBAR_LINKS[role][0].to,SIDEBAR_LINKS[role].at(-1).to];
+      if(label==="canteen_staff")links.push("/staff/canteen?tab=counter");
+    }
+    if(layoutAudit){
+      if(platform)links=label==="platform_partner"?["/platform/partner","/platform/profile"]:["/platform/dashboard","/platform/partners","/platform/profile"];
+      else if(label===role){
+        if(role==="admin")links.push(...["leave-office","shift-office"].map(mode=>"/staff/advanced/"+mode));
+        if(role==="staff")links.push("/staff/profile?tab=personal","/staff/profile?tab=salary","/staff/profile?tab=attendance","/staff/profile?tab=duties","/staff/profile?tab=employment","/staff/profile?tab=onboarding","/staff/profile?tab=documents");
+        // Include non-sidebar static pages and student detail pages with a real synthetic record.
+        const source=require("node:fs").readFileSync(path.resolve(__dirname,"../src/App.jsx"),"utf8");
+        for(const line of source.split("\n")){
+          const m=line.match(/<Route path="([^"]+)" element=\{<ProtectedRoute roles=\{(\[[^\]]+\])\}/);
+          if(!m||line.includes("<Navigate"))continue;
+          const allowed=JSON.parse(m[2]);if(allowed[0]!==role)continue;
+          const href=m[1].replace(":studentId",studentId);
+          if(!href.includes(":")&&!href.includes("*"))links.push(href);
+        }
+      }
+    }
+    if(process.env.SIDEBAR_GROWTH_ONLY==="1")links=({admin:["/admin/growth","/admin/timetable"],student:["/student/development"],faculty:["/faculty/substitutions"],hod:["/faculty/substitutions"],accountant:["/accountant/campus-charges"],parent:["/parent"],admission_officer:["/staff/growth/crm"],placement_officer:["/staff/growth/development"],examination_cell:["/staff/growth/exam"],platform_partner:["/platform/partner"]})[label]||[];
     for(const href of [...new Set(links)]){
       current=href;let start=records.length;
       await page.goto(origin+href,{waitUntil:"domcontentloaded",timeout:15000});
       if(!platform) await page.locator(".dashboard-shell").waitFor({timeout:5000}).catch(()=>{});
       await page.waitForLoadState("networkidle",{timeout:8000}).catch(()=>{});
       await Promise.allSettled(pending);pending=[];
+      if(process.env.SIDEBAR_GROWTH_ONLY==="1"){
+        const nav=page.locator(".growth-tabs button");
+        const count=await nav.count();
+        for(let i=0;i<Math.max(count,1);i++){
+          await page.setViewportSize({width:1280,height:900});
+          if(count)await nav.nth(i).click();
+          await page.waitForLoadState("networkidle",{timeout:8000}).catch(()=>{});
+          await Promise.allSettled(pending);pending=[];
+          const tab=count?await nav.nth(i).innerText():href;
+          for(const width of [1280,390]){
+            const metrics=await measureLayout(page,width,900);
+            layouts.push({label,page:href,tab,...metrics});
+            assert.ok(metrics.overflow<=2,label+" "+tab+" horizontal overflow "+metrics.overflow);
+          }
+          if(count&&["admin","student"].includes(label)){
+            await page.getByRole("button",{name:"Switch to Telugu"}).click();
+            await page.waitForTimeout(150);
+            const metrics=await measureLayout(page,390,900);
+            layouts.push({label,page:href,tab,language:"te",...metrics});
+            assert.ok(metrics.overflow<=2,label+" "+tab+" Telugu overflow");
+            await page.getByRole("button",{name:"Switch to English"}).click();
+          }
+        }
+        await page.setViewportSize({width:1280,height:900});
+      }
+      if(layoutAudit){
+        for(const width of [1280,390])layouts.push({label,page:href,...await measureLayout(page,width,900)});
+        await page.setViewportSize({width:1280,height:900});
+        if(process.env.SIDEBAR_LAYOUT_PROGRESS)require("node:fs").writeFileSync(process.env.SIDEBAR_LAYOUT_PROGRESS,JSON.stringify(layouts));
+      }
+
+      if(process.env.SIDEBAR_PRIORITY_ONLY==="1"){
+        const sidebar=page.locator(".dashboard-sidebar");
+        await sidebar.waitFor();
+        const footer=sidebar.locator(".sidebar-account");
+        assert.equal(await footer.locator(":scope > *").count(),2,label+" profile and logout");
+        const profilePath=platform?"/platform/profile":SIDEBAR_LINKS[role].at(-1).to;
+        assert.equal(await footer.locator("a").getAttribute("href"),profilePath);
+        assert.equal((await footer.locator("button").innerText()).trim(),"Logout");
+        assert.equal(await sidebar.locator(".sidebar-pages a[href='"+profilePath+"']").count(),0);
+        if(href===profilePath){
+          assert.equal(await footer.locator("a").getAttribute("aria-current"),"page");
+          assert.equal(await sidebar.locator("a[aria-current=page]").count(),1,label+" one active item");
+        }
+        if(workspaces[label]&&label!=="canteen_staff")assert.ok(await sidebar.locator("a[href='/staff/"+workspaces[label]+"']").count()>0,label+" assigned workspace");
+        if(workspaces[label])assert.equal(await sidebar.locator("a[href='/staff/"+(label==="principal"?"maintenance":"principal")+"']").count(),0,label+" unassigned workspace");
+        const menu=sidebar.locator(".sidebar-pages a");
+        if(href==="/staff/canteen"||href==="/staff/canteen?tab=counter"){
+          assert.equal(await menu.first().getAttribute("href"),"/staff/canteen?tab=board");
+          assert.equal(await sidebar.locator(".sidebar-pages a[aria-current=page]").count(),1);
+        }else if(href!==profilePath&&label!=="platform_admin"&&label!=="platform_partner"){
+          assert.equal(await menu.first().getAttribute("href"),SIDEBAR_LINKS[role][0].to);
+        }
+        await page.setViewportSize({width:390,height:844});
+        await page.getByRole("button",{name:"Open navigation menu",exact:true}).click();
+        await footer.locator("button").waitFor({state:"visible"});
+        assert.ok(await footer.locator("button").evaluate(el=>{const r=el.getBoundingClientRect();return r.height>=44&&r.bottom<=innerHeight&&r.top>=0;}),label+" visible mobile Logout");
+        assert.ok(await footer.locator("a").evaluate(el=>{const r=el.getBoundingClientRect();return r.height>=44&&r.bottom<=innerHeight&&r.top>=0;}),label+" visible mobile Profile");
+        if(href!==profilePath){
+          await footer.locator("a").click();
+          await page.waitForURL(url=>url.pathname===profilePath);
+          await page.locator(".sidebar-account a[aria-current=page]").waitFor({state:"attached"});
+          await page.goto(origin+href,{waitUntil:"domcontentloaded"});
+          await page.waitForLoadState("networkidle",{timeout:8000}).catch(()=>{});
+        }else await page.keyboard.press("Escape");
+        await page.setViewportSize({width:1280,height:900});
+      }
       if(label==="day_scholar"){
         assert.equal(await page.locator('a[href="/student/hostel"]').count(),0);
         assert.equal(await page.locator('a[href="/student/bus"]').count(),0);
-        if(href!=="/student") await page.getByRole("heading",{name:href.endsWith("hostel")?"Hostel not available":"Transport not available"}).waitFor({timeout:5000});
+        if(href!=="/student"&&!process.env.SIDEBAR_PRIORITY_ONLY) await page.getByRole("heading",{name:href.endsWith("hostel")?"Hostel not available":"Transport not available"}).waitFor({timeout:5000});
       }
       if(label==="student"&&href==="/student"){
         assert.ok(await page.locator('a[href="/student/hostel"]').count()>0);
@@ -324,9 +437,10 @@ async function fixture(){
     }
    }finally{await context.close();}
   }
-  const report=JSON.stringify({pages,records,issues},null,2);
+  const report=JSON.stringify({pages,records,issues,layouts},null,2);
   if(process.env.SIDEBAR_REPORT)require("node:fs").writeFileSync(process.env.SIDEBAR_REPORT,report);
   console.log(report);
+  if(layoutAudit&&process.env.SIDEBAR_LAYOUT_STRICT==="1")assert.deepEqual(layouts.filter(x=>x.overflow>2).map(({label,page,width,overflow})=>({label,page,width,overflow})),[],"Page horizontal overflow");
   assert.equal(issues.length,0,`${issues.length} sidebar issues; inspect the JSON report`);
  }finally{
   await browser?.close();await new Promise(r=>listener.close(r));await db.$disconnect();

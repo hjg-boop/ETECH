@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build && node scripts/check-bundle.mjs",
     "preview": "vite preview",
-    "test": "node tests/siteMapping.test.mjs && node tests/memo.test.mjs && node tests/dark.test.mjs && node tests/contentPolicy.test.mjs && node tests/localization.test.mjs && node tests/studentEligibility.test.mjs && node tests/tableActions.test.mjs && node tests/apiHealth.test.mjs",
+    "test": "node tests/siteMapping.test.mjs && node tests/memo.test.mjs && node tests/dark.test.mjs && node tests/contentPolicy.test.mjs && node tests/localization.test.mjs && node tests/studentEligibility.test.mjs && node tests/tableActions.test.mjs && node tests/apiHealth.test.mjs && node tests/sidebarPriority.test.mjs",
     "build:dark": "node scripts/gen-dark.mjs",
     "test:mobile": "node tests/mobile-smoke.cjs",
     "test:sidebar": "node tests/sidebar-api-smoke.cjs"

@@ -60,7 +60,7 @@ const HodAttendance = () => {
         </button>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 16, marginBottom: 32 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))", gap: 16, marginBottom: 32 }}>
         <Card label="Attended Today (unique students)" value={overview?.presentToday ?? 0} />
         <Card label="Absent All Marked Periods" value={overview?.absentToday ?? 0} />
         <Card label="Late Arrivals" value={overview?.lateToday ?? 0} />

@@ -208,6 +208,7 @@ const Bus = ({ kid }) => {
         <strong><LocalizedText>Bus</LocalizedText>{" "}{d.bus.busNumber}</strong> · {d.bus.routeName}{d.stop ? " "+uiMessage("· Stop: {0}",[d.stop]) : ""}
         <span style={{ marginLeft: 10, fontWeight: 600, color: d.live ? "#15803d" : "#6b7280" }}><LocalizedText>{d.live ? uiTranslate("● Live now") : uiTranslate("Not running")}</LocalizedText></span>
       </div>
+      {d.lastBoardingAt&&<div className="card card-pad"><LocalizedText>Last recorded boarding</LocalizedText>: {new Date(d.lastBoardingAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}</div>}
       {d.live && d.location ? <div className="card card-pad"><BusMap lat={d.location.lat} lng={d.location.lng} /></div> : <div className="card card-pad"><LocalizedText>Live location appears here when the driver starts the trip.</LocalizedText></div>}
     </>
   );

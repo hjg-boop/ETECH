@@ -45,7 +45,7 @@ const AdminReports = () => {
     <DashboardLayout title="Reports">
       <div className="page-header"><div><h2>College Financial Report</h2><p>Fees expected vs. collected across the whole college.</p></div></div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 16, marginBottom: 32 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 16, marginBottom: 32 }}>
         <Card label="Total Expected" value={`₹${report?.totalExpected ?? 0}`} />
         <Card label="Total Collected" value={`₹${report?.totalCollected ?? 0}`} />
         <Card label="Total Outstanding" value={`₹${report?.totalOutstanding ?? 0}`} />

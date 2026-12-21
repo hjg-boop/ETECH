@@ -60,7 +60,7 @@ export default function AdminPlatformSupport() {
 
   return <DashboardLayout title="Campus Cloud Support">
     <div className="page-header"><div><h2>Campus Cloud Support</h2><p>Get help with your ERP account, subscription or technical issues. Your requests are visible only to your college and authorized platform support staff.</p></div></div>
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(260px, 0.85fr) minmax(340px, 1.4fr)", gap: 18, alignItems: "start" }}>
+    <div className="erp-split-layout">
       <section className="card card-pad">
         <h3 style={{ marginTop: 0 }}>Open a support request</h3>
         <form onSubmit={create} style={{ display: "grid", gap: 12 }}>

@@ -39,6 +39,9 @@ const Signup = React.lazy(() => import("./pages/marketing/Signup"));
 const PartnerDashboard=React.lazy(()=>import("./pages/platform/PartnerDashboard"));
 const PartnerAdmin=React.lazy(()=>import("./pages/platform/PartnerAdmin"));
 const PlatformLogin = React.lazy(() => import("./pages/platform/PlatformLogin"));
+const AccountProfile = React.lazy(() => import("./pages/shared/AccountProfile"));
+const PlatformPortal=React.lazy(()=>import("./pages/platform/PlatformPortal"));
+const PlatformProfile=React.lazy(()=>import("./pages/platform/PlatformPortal").then(m=>({default:m.PlatformProfile})));
 const PlatformDashboard = React.lazy(() => import("./pages/platform/PlatformDashboard"));
 const DemoRequest = React.lazy(() => import("./pages/marketing/DemoRequest"));
 const CampusDemo = React.lazy(() => import("./pages/marketing/CampusDemo"));
@@ -148,6 +151,7 @@ const AdminStudentPromotion = React.lazy(() => import("./pages/admin/AdminStuden
 const AdminAcademicManagement = React.lazy(() => import("./pages/admin/AdminAcademicManagement"));
 const AdminExams = React.lazy(() => import("./pages/admin/AdminExams"));
 const AdminResults = React.lazy(() => import("./pages/admin/AdminResults"));
+const CampusGrowth = React.lazy(() => import("./pages/shared/CampusGrowth"));
 const AdminTimetable = React.lazy(() => import("./pages/admin/AdminTimetable"));
 const AdminNotices = React.lazy(() => import("./pages/admin/AdminNotices"));
 const AdminAttendanceImport = React.lazy(() => import("./pages/admin/AdminAttendanceImport"));
@@ -190,9 +194,12 @@ function App() {
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/platform" element={<PlatformLogin />} />
         </Route>
-        <Route path="/platform/dashboard" element={<PlatformDashboard />} />
-        <Route path="/platform/partner" element={<PartnerDashboard />} />
-        <Route path="/platform/partners" element={<PartnerAdmin />} />
+        <Route element={<PlatformPortal/>}>
+          <Route path="/platform/dashboard" element={<PlatformDashboard />} />
+          <Route path="/platform/partner" element={<PartnerDashboard />} />
+          <Route path="/platform/partners" element={<PartnerAdmin />} />
+          <Route path="/platform/profile" element={<PlatformProfile/>}/>
+        </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes></React.Suspense>
     );
@@ -229,6 +236,7 @@ function App() {
       <Route path="/driver/:token" element={<DriverTrack />} />
       <Route path="/careers/apply/:tenant/:requisitionId" element={<ApplyForCollegeJob />} />
       <Route element={<ProtectedRoute><DashboardPortal /></ProtectedRoute>}>
+      <Route path="/account/profile" element={<ProtectedRoute roles={["admin","parent"]}><AccountProfile /></ProtectedRoute>} />
       {/* Student */}
       <Route path="/student" element={<ProtectedRoute roles={["student"]}><StudentDashboard /></ProtectedRoute>} />
       <Route path="/student/profile" element={<ProtectedRoute roles={["student"]}><StudentProfile /></ProtectedRoute>} />
@@ -329,6 +337,11 @@ function App() {
       <Route path="/admin/hall-tickets" element={<ProtectedRoute roles={["admin"]}><HallTicketsManager /></ProtectedRoute>} />
       <Route path="/hod/hall-tickets" element={<ProtectedRoute roles={["hod"]}><HallTicketsManager /></ProtectedRoute>} />
       <Route path="/admin/online-payments" element={<ProtectedRoute roles={["admin"]}><AdminOnlinePayments /></ProtectedRoute>} />
+      <Route path="/admin/growth" element={<ProtectedRoute roles={["admin"]}><CampusGrowth mode="admin" /></ProtectedRoute>} />
+      <Route path="/student/development" element={<ProtectedRoute roles={["student"]}><CampusGrowth mode="student" /></ProtectedRoute>} />
+      <Route path="/faculty/substitutions" element={<ProtectedRoute roles={["faculty", "hod"]}><CampusGrowth mode="faculty" /></ProtectedRoute>} />
+      <Route path="/accountant/campus-charges" element={<ProtectedRoute roles={["accountant"]}><CampusGrowth mode="accountant" /></ProtectedRoute>} />
+      <Route path="/staff/growth/:mode" element={<ProtectedRoute roles={["faculty", "hod", "accountant", "staff"]}><CampusGrowth mode="staff" /></ProtectedRoute>} />
       <Route path="/admin/insights" element={<ProtectedRoute roles={["admin"]}><AdminInsights /></ProtectedRoute>} />
       <Route path="/admin/student-success" element={<ProtectedRoute roles={["admin"]}><StudentSuccessRadar /></ProtectedRoute>} />
       <Route path="/admin/data-health" element={<ProtectedRoute roles={["admin"]}><AdminDataHealth /></ProtectedRoute>} />

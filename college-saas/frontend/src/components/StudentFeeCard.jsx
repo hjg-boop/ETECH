@@ -28,7 +28,7 @@ const StudentFeeCard = ({ student, account }) => {
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 10, marginTop: 12, fontSize: 13.5 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: 10, marginTop: 12, fontSize: 13.5 }}>
         <div><span style={{ opacity: 0.65 }}>Student phone</span><div>{student.user?.phone ? <a href={`tel:${student.user.phone}`}>{student.user.phone}</a> : "-"}</div></div>
         <div><span style={{ opacity: 0.65 }}>Parent / guardian</span><div>{parents || "-"}</div></div>
         <div><span style={{ opacity: 0.65 }}>Parent phone</span><div>{student.parentPhone ? <a href={`tel:${student.parentPhone}`}>{student.parentPhone}</a> : "-"}</div></div>

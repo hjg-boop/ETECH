@@ -9,6 +9,18 @@ router.get('/colleges',wrap(async(req,res)=>{
  const rows=await db.tenant.findMany({where:{partnerId:req.platformAdmin.id},select:{id:true,name:true,slug:true,customDomain:true,status:true,plan:true,trialEndsAt:true,partnerNotes:true},orderBy:{createdAt:'desc'},take:200});
  reply(res,'Your colleges',rows.map(r=>({...r,portalUrl:tenantUrl(r,'/login')})));
 }));
+// Explicit per-college opt-in, bound to the current partner. Never return student rows.
+router.get('/group-overview',wrap(async(req,res)=>{
+ const partnerId=req.platformAdmin.id;
+ const rows=await db.tenant.findMany({where:{partnerId,groupReportingEnabled:true,groupReportingPartnerId:partnerId,status:{in:['active','trialing']}},select:{id:true,name:true},take:201,orderBy:{name:'asc'}});
+ if(rows.length>200)throw fail(409,'Group reporting supports up to 200 shared colleges per view');
+ const report=[];
+ for (let i=0;i<rows.length;i+=3) report.push(...await Promise.all(rows.slice(i,i+3).map(async r=>{
+  const o=await require('../services/postgres/campusGrowth').overview(db,r.id);
+  return {id:r.id,name:r.name,students:o.students,faculty:o.faculty,feePaid:o.feePaid,enquiries:o.enquiriesLast30Days,admitted:o.admittedFromThoseEnquiries,attendance:o.attendance.percentage};
+ })));
+ res.set('Cache-Control','private, no-store');reply(res,'Opted-in college aggregates',report);
+}));
 router.post('/invites',wrap(async(req,res)=>{
  const partnerId=req.platformAdmin.id;
  const code=crypto.randomBytes(24).toString('base64url'),expiresAt=new Date(Date.now()+7*86400000);

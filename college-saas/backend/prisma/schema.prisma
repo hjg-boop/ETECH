@@ -65,6 +65,17 @@ enum StudentStatus {
 }
 
 model Tenant {
+  groupReportingEnabled Boolean @default(false)
+  groupReportingPartnerId String? @db.VarChar(24)
+  developmentRecords CampusDevelopment[]
+  accreditationEvidence CampusEvidence[]
+  campusClubs CampusClub[]
+  campusVendors CampusVendor[]
+  campusSubstitutions CampusSubstitution[]
+  campusServiceCharges CampusServiceCharge[]
+  campusClinicVisits CampusClinicVisit[]
+  campusReportSchedules CampusReportSchedule[]
+
   partnerId String? @db.VarChar(24)
   partnerNotes String?
   partner PlatformAdmin? @relation("PartnerColleges", fields:[partnerId], references:[id], onDelete:SetNull)
@@ -374,6 +385,11 @@ model Section {
 }
 
 model Student {
+  developmentRecords CampusDevelopment[]
+  campusClubMemberships CampusClubMember[]
+  campusServiceCharges CampusServiceCharge[]
+  campusClinicVisits CampusClinicVisit[]
+
   attendanceOpeningBalances AttendanceOpeningBalance[]
   attendanceLateEvents AttendanceLateEvent[]
   canteenCardTag CanteenCardTag?
@@ -440,6 +456,8 @@ model Student {
 }
 
 model Faculty {
+  substituteDuties CampusSubstitution[]
+
   academicDuties  AcademicDuty[]
   id              String              @id @db.VarChar(24)
   tenantId        String              @db.VarChar(24)
@@ -711,6 +729,8 @@ model TimetablePublication {
 }
 
 model TimetableSlot {
+  substitutions CampusSubstitution[]
+
   id           String   @id @db.VarChar(24)
   tenantId     String   @db.VarChar(24)
   branchId     String   @db.VarChar(24)
@@ -2699,6 +2719,10 @@ model CampusEvent {
 }
 
 model CampusEventRegistration {
+  checkedInAt DateTime?
+  checkedInById String? @db.VarChar(24)
+  checkInHash String? @unique
+
   id        String     @id @db.VarChar(24)
   tenantId  String     @db.VarChar(24)
   eventId   String     @db.VarChar(24)
@@ -3091,4 +3115,166 @@ model PartnerInvite {
  partner PlatformAdmin @relation(fields:[partnerId],references:[id],onDelete:Cascade)
  @@index([partnerId,createdAt])
  @@map("partner_invites")
+}
+
+
+// Student-authored evidence/request records are private to their owner and authorised reviewers.
+model CampusDevelopment {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  studentId String @db.VarChar(24)
+  kind String
+  title String
+  description String?
+  organization String?
+  startsOn DateTime? @db.Date
+  endsOn DateTime? @db.Date
+  status String @default("submitted")
+  reviewNote String?
+  reviewedById String? @db.VarChar(24)
+  reviewedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields:[tenantId],references:[id],onDelete:Cascade)
+  student Student @relation(fields:[tenantId,studentId],references:[tenantId,id],onDelete:Cascade)
+  @@unique([tenantId,id])
+  @@index([tenantId,kind,status,createdAt])
+  @@index([tenantId,studentId,createdAt])
+  @@map("campus_development")
+}
+
+model CampusEvidence {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  framework String
+  criterion String
+  academicYear String
+  title String
+  description String?
+  file Json?
+  status String @default("draft")
+  createdById String @db.VarChar(24)
+  reviewedById String? @db.VarChar(24)
+  reviewedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields:[tenantId],references:[id],onDelete:Cascade)
+  @@unique([tenantId,id])
+  @@index([tenantId,framework,academicYear,status])
+  @@map("campus_evidence")
+}
+
+model CampusClub {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  name String
+  description String?
+  active Boolean @default(true)
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields:[tenantId],references:[id],onDelete:Cascade)
+  members CampusClubMember[]
+  @@unique([tenantId,id])
+  @@unique([tenantId,name])
+  @@map("campus_clubs")
+}
+
+model CampusClubMember {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  clubId String @db.VarChar(24)
+  studentId String @db.VarChar(24)
+  joinedAt DateTime @default(now())
+  club CampusClub @relation(fields:[tenantId,clubId],references:[tenantId,id],onDelete:Cascade)
+  student Student @relation(fields:[tenantId,studentId],references:[tenantId,id],onDelete:Cascade)
+  @@unique([tenantId,clubId,studentId])
+  @@index([tenantId,studentId])
+  @@map("campus_club_members")
+}
+
+model CampusVendor {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  name String
+  category String
+  contactEmail String?
+  active Boolean @default(true)
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields:[tenantId],references:[id],onDelete:Cascade)
+  @@unique([tenantId,id])
+  @@unique([tenantId,name])
+  @@map("campus_vendors")
+}
+
+// Day-specific cover does not alter the published weekly timetable.
+model CampusSubstitution {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  slotId String @db.VarChar(24)
+  facultyId String @db.VarChar(24)
+  date DateTime @db.Date
+  status String @default("assigned")
+  createdById String @db.VarChar(24)
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields:[tenantId],references:[id],onDelete:Cascade)
+  slot TimetableSlot @relation(fields:[tenantId,slotId],references:[tenantId,id],onDelete:Cascade)
+  faculty Faculty @relation(fields:[tenantId,facultyId],references:[tenantId,id],onDelete:Restrict)
+  @@unique([tenantId,id])
+  @@unique([tenantId,slotId,date])
+  @@index([tenantId,facultyId,date])
+  @@map("campus_substitutions")
+}
+
+// Fixed-price invoice; the existing wallet ledger remains the balance source of truth.
+model CampusServiceCharge {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  studentId String @db.VarChar(24)
+  category String
+  description String
+  amountPaise Int
+  requestKey String
+  status String @default("due")
+  createdById String @db.VarChar(24)
+  paidAt DateTime?
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields:[tenantId],references:[id],onDelete:Cascade)
+  student Student @relation(fields:[tenantId,studentId],references:[tenantId,id],onDelete:Restrict)
+  @@unique([tenantId,id])
+  @@unique([tenantId,requestKey])
+  @@index([tenantId,studentId,status])
+  @@map("campus_service_charges")
+}
+
+// Appointment logistics only; no diagnoses, prescriptions or medical images are collected.
+model CampusClinicVisit {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  studentId String @db.VarChar(24)
+  scheduledAt DateTime
+  status String @default("requested")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields:[tenantId],references:[id],onDelete:Cascade)
+  student Student @relation(fields:[tenantId,studentId],references:[tenantId,id],onDelete:Cascade)
+  @@unique([tenantId,id])
+  @@index([tenantId,studentId,scheduledAt])
+  @@index([tenantId,status,scheduledAt])
+  @@map("campus_clinic_visits")
+}
+
+// A schedule sends aggregate operational summaries to the requesting verified admin only.
+model CampusReportSchedule {
+  id String @id @db.VarChar(24)
+  tenantId String @db.VarChar(24)
+  userId String @db.VarChar(24)
+  enabled Boolean @default(false)
+  nextRunAt DateTime
+  lastAttemptAt DateTime?
+  lastStatus String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields:[tenantId],references:[id],onDelete:Cascade)
+  @@unique([tenantId,userId])
+  @@index([enabled,nextRunAt])
+  @@map("campus_report_schedules")
 }

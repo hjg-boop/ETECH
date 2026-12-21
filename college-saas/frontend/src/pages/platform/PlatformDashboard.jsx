@@ -1,5 +1,4 @@
 import TableActions from "../../components/TableActions";
-import WorkspaceIcon from "../../components/WorkspaceIcon";
 import React, { useCallback, useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import platformApi from "../../services/platformApi";
@@ -50,7 +49,6 @@ const PlatformDashboard = () => {
   const [messagingTest, setMessagingTest] = useState({ channel: "sms", to: "" });
   const [msg91Templates, setMsg91Templates] = useState([]);
   const [pay, setPay] = useState({ plan: "growth", months: 1, amount: "", reference: "" });
-  const [activeSection, setActiveSection] = useState("platform-colleges");
   const authed = Boolean(sessionStorage.getItem("platformSignedIn"));
 
   const onErr = (err) => {
@@ -192,22 +190,6 @@ const PlatformDashboard = () => {
   const attention = rows.filter((t) => ["past_due", "suspended"].includes(t.status) || t.accessLevel === "readonly").length;
 
   return (
-    <div className="dashboard-shell dashboard-refresh campus-platform" data-panel="platform" data-role="platform">
-      <aside className="dashboard-sidebar" aria-label="Platform navigation">
-        <div className="brand"><span className="campus-brand-icon"><WorkspaceIcon name="cap" size={31} /></span>
-          <div><div className="brand-name">{import.meta.env.VITE_PLATFORM_NAME || "Campus Cloud"}</div><div className="brand-role">SaaS owner</div></div>
-        </div>
-        <nav><a className={`sidebar-link${activeSection === "platform-colleges" ? " active" : ""}`} aria-current={activeSection === "platform-colleges" ? "page" : undefined} onClick={() => setActiveSection("platform-colleges")} href="#platform-colleges"><WorkspaceIcon name="users" /> Colleges</a>
-          <a className={`sidebar-link${activeSection === "platform-leads" ? " active" : ""}`} aria-current={activeSection === "platform-leads" ? "page" : undefined} onClick={() => setActiveSection("platform-leads")} href="#platform-leads"><WorkspaceIcon name="calendar" /> Demo requests</a>
-          <a className={`sidebar-link${activeSection === "platform-support" ? " active" : ""}`} aria-current={activeSection === "platform-support" ? "page" : undefined} onClick={() => setActiveSection("platform-support")} href="#platform-support"><WorkspaceIcon name="message" /> Support inbox</a>
-          <a className={`sidebar-link${activeSection === "platform-messaging" ? " active" : ""}`} aria-current={activeSection === "platform-messaging" ? "page" : undefined} onClick={() => setActiveSection("platform-messaging")} href="#platform-messaging"><WorkspaceIcon name="message" /> Messaging providers</a>
-          <a className={`sidebar-link${activeSection === "platform-activity" ? " active" : ""}`} aria-current={activeSection === "platform-activity" ? "page" : undefined} onClick={() => setActiveSection("platform-activity")} href="#platform-activity"><WorkspaceIcon name="history" /> Recent actions</a></nav>
-      </aside>
-      <div className="dashboard-main">
-      <header className="dashboard-topbar">
-        <div className="workspace-heading"><span className="workspace-role">SaaS Owner Workspace</span><strong className="dashboard-topbar-title">Platform console</strong></div>
-        <div className="header-actions"><button className="btn btn-secondary btn-sm" onClick={()=>navigate("/platform/partners")}>Reseller partners</button><button className="btn btn-secondary btn-sm" onClick={async () => { await platformApi.post("/platform/logout"); sessionStorage.removeItem("platformSignedIn"); navigate("/platform"); }}>Sign out</button></div>
-      </header>
       <main className="dashboard-content">
 
       {notice && (
@@ -341,7 +323,7 @@ const PlatformDashboard = () => {
             <option value="new">New</option><option value="contacted">Contacted</option><option value="demo_scheduled">Demo scheduled</option><option value="trial_started">Trial started</option><option value="converted">Converted</option><option value="closed">Closed</option><option value="">All requests</option>
           </select>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(260px, .8fr) minmax(340px, 1.4fr)", gap: 14, alignItems: "start" }}>
+        <div className="erp-split-layout">
           <div className="table-wrap" style={{ maxHeight: 480, overflow: "auto" }}>
             {leads.length ? leads.map((lead) => <button key={lead.id} className="card" onClick={() => selectLead(lead)} style={{ display: "block", width: "100%", textAlign: "left", padding: 14, marginBottom: 8, border: leadSelected?.id === lead.id ? "2px solid #0d8b7e" : undefined, cursor: "pointer" }}>
               <strong>{lead.collegeName}</strong><div style={{ fontSize: 13, marginTop: 5 }}>{lead.contactName} · {lead.email}</div><small>{lead.interest} · received {new Date(lead.createdAt).toLocaleDateString()}</small>
@@ -370,7 +352,7 @@ const PlatformDashboard = () => {
             <option value="open">Waiting for support</option><option value="waiting_college">Waiting for college</option><option value="resolved">Resolved</option>
           </select>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(260px, .8fr) minmax(340px, 1.4fr)", gap: 14, alignItems: "start" }}>
+        <div className="erp-split-layout">
           <div className="table-wrap" style={{ maxHeight: 510, overflow: "auto" }}>
             {supportTickets.length ? supportTickets.map((ticket) => <button key={ticket.id} className="card" onClick={() => openSupportTicket(ticket)} style={{ display: "block", width: "100%", textAlign: "left", padding: 14, marginBottom: 8, border: supportSelected?.id === ticket.id ? "2px solid #0d8b7e" : undefined, cursor: "pointer" }}>
               <strong>{ticket.subject}</strong><div style={{ fontSize: 13, marginTop: 5 }}>{ticket.tenant.name} · {ticket.tenant.slug}</div>
@@ -399,28 +381,28 @@ const PlatformDashboard = () => {
         <h3 style={{ marginTop: 0 }}>Messaging provider setup</h3>
         <p>Configure the shared SMS and WhatsApp provider. Secrets are encrypted at rest and are never shown again after saving.</p>
         {messagingDraft && <form onSubmit={saveMessaging} style={{ display: "grid", gap: 14 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: 14 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 14 }}>
             <label>SMS provider<select value={messagingDraft.smsProvider} onChange={(e) => setMessagingDraft({ ...messagingDraft, smsProvider: e.target.value })}><option value="console">Disabled</option><option value="twilio">Twilio SMS</option><option value="msg91">MSG91 (India SMS)</option></select></label>
             <label>WhatsApp provider<select value={messagingDraft.whatsappProvider} onChange={(e) => setMessagingDraft({ ...messagingDraft, whatsappProvider: e.target.value })}><option value="console">Disabled</option><option value="twilio">Twilio WhatsApp</option></select></label>
           </div>
-          <div className="card" style={{ padding: 14 }}><strong>Twilio credentials</strong><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 12, marginTop: 10 }}>
+          <div className="card" style={{ padding: 14 }}><strong>Twilio credentials</strong><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 12, marginTop: 10 }}>
             <label>Account SID<input value={messagingDraft.twilioAccountSid || ""} onChange={(e) => setMessagingDraft({ ...messagingDraft, twilioAccountSid: e.target.value })} placeholder="AC…" /></label>
             <label>Auth token {messagingConfig?.twilioAuthTokenSet && <small>Saved {messagingConfig.twilioAuthTokenHint}</small>}<input type="password" autoComplete="new-password" value={messagingDraft.twilioAuthToken || ""} onChange={(e) => setMessagingDraft({ ...messagingDraft, twilioAuthToken: e.target.value })} placeholder="Leave blank to keep saved token" /></label>
             <label>SMS sender<input value={messagingDraft.twilioSmsFrom || ""} onChange={(e) => setMessagingDraft({ ...messagingDraft, twilioSmsFrom: e.target.value })} placeholder="+1…" /></label>
             <label>WhatsApp sender<input value={messagingDraft.twilioWhatsappFrom || ""} onChange={(e) => setMessagingDraft({ ...messagingDraft, twilioWhatsappFrom: e.target.value })} placeholder="whatsapp:+1…" /></label>
           </div></div>
-          <div className="card" style={{ padding: 14 }}><strong>MSG91 credentials</strong><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 12, marginTop: 10 }}>
+          <div className="card" style={{ padding: 14 }}><strong>MSG91 credentials</strong><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 12, marginTop: 10 }}>
             <label>Auth key {messagingConfig?.msg91AuthKeySet && <small>Saved {messagingConfig.msg91AuthKeyHint}</small>}<input type="password" autoComplete="new-password" value={messagingDraft.msg91AuthKey || ""} onChange={(e) => setMessagingDraft({ ...messagingDraft, msg91AuthKey: e.target.value })} placeholder="Leave blank to keep saved key" /></label>
             <label>DLT sender ID<input value={messagingDraft.msg91Sender || ""} onChange={(e) => setMessagingDraft({ ...messagingDraft, msg91Sender: e.target.value })} placeholder="Approved sender ID" /></label>
           </div>
           <button type="button" className="btn btn-secondary btn-sm" onClick={loadMsg91Templates}>Load MSG91 DLT/Flow templates</button>
           {msg91Templates.length > 0 && <div style={{ overflowX: "auto" }}><table><thead><tr><th>Template</th><th>ID</th></tr></thead><tbody>{msg91Templates.map((t) => <tr key={t.id}><td>{t.name}</td><td>{t.id}</td></tr>)}</tbody></table></div>}</div>
           <div className="card" style={{ padding: 14 }}><strong>Approved template IDs</strong><p>Enter an approved template ID for each event/channel. Test message uses the test template; real alerts need their own matching template.</p>
-            {["sms", "whatsapp"].map((channel) => <div key={channel} style={{ margin: "12px 0" }}><strong>{channel.toUpperCase()}</strong><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 10, marginTop: 8 }}>{[["test","Test"],["attendance-absence","Daily absence alert"],["attendance-correction","Attendance correction"],["fee-reminder","Fee reminder"],["mid-results-published","Results published"],["canteen-order-ready","Canteen order ready"],["canteen-low-balance","Canteen low balance"],["canteen-topup-received","Canteen top-up"],["canteen-limit-reached","Canteen limit reached"]].map(([event,label]) => <label key={event}>{label}<input value={messagingDraft.templates?.[channel]?.[event] || ""} onChange={(e) => setMessagingDraft({ ...messagingDraft, templates: { ...messagingDraft.templates, [channel]: { ...messagingDraft.templates?.[channel], [event]: e.target.value } } })} /></label>)}</div></div>)}
+            {["sms", "whatsapp"].map((channel) => <div key={channel} style={{ margin: "12px 0" }}><strong>{channel.toUpperCase()}</strong><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))", gap: 10, marginTop: 8 }}>{[["test","Test"],["attendance-absence","Daily absence alert"],["attendance-correction","Attendance correction"],["fee-reminder","Fee reminder"],["mid-results-published","Results published"],["canteen-order-ready","Canteen order ready"],["canteen-low-balance","Canteen low balance"],["canteen-topup-received","Canteen top-up"],["canteen-limit-reached","Canteen limit reached"]].map(([event,label]) => <label key={event}>{label}<input value={messagingDraft.templates?.[channel]?.[event] || ""} onChange={(e) => setMessagingDraft({ ...messagingDraft, templates: { ...messagingDraft.templates, [channel]: { ...messagingDraft.templates?.[channel], [event]: e.target.value } } })} /></label>)}</div></div>)}
           </div>
           <div><button className="btn btn-primary" disabled={messagingSaving}>{messagingSaving ? "Saving…" : "Save provider settings"}</button><small style={{ marginLeft: 12 }}>Status callback URL: {messagingConfig?.publicApiUrl ? `${messagingConfig.publicApiUrl}/api/messaging/provider-status/twilio` : "Set PUBLIC_API_URL on the API server to enable Twilio delivery callbacks."}</small></div>
         </form>}
-        <form onSubmit={sendMessagingTest} className="card" style={{ marginTop: 18, padding: 14, display: "grid", gridTemplateColumns: "minmax(150px, .5fr) minmax(220px,1fr) auto", gap: 12, alignItems: "end" }}>
+        <form onSubmit={sendMessagingTest} className="card erp-form-grid" style={{ marginTop: 18, padding: 14 }}>
           <label>Test channel<select value={messagingTest.channel} onChange={(e) => setMessagingTest({ ...messagingTest, channel: e.target.value })}><option value="sms">SMS</option><option value="whatsapp">WhatsApp</option></select></label>
           <label>Recipient phone<input required value={messagingTest.to} onChange={(e) => setMessagingTest({ ...messagingTest, to: e.target.value })} placeholder="+91…" /></label>
           <button className="btn btn-primary" disabled={messagingSaving}>Send test message</button>
@@ -428,8 +410,6 @@ const PlatformDashboard = () => {
         <small>Twilio delivery callbacks require a public HTTPS API URL. MSG91 delivery status is refreshed from its reporting API. Provider acceptance does not guarantee delivery; DLT registration, approved templates, opt-in and sender setup are required.</small>
       </section>
       </main>
-      </div>
-    </div>
   );
 };
 

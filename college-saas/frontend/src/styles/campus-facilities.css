@@ -20,7 +20,7 @@
 .campus-facility .duty-assignment-action { display: grid; gap: .35rem; }
 .campus-facility .duty-assignment-action > span { font-size: .875rem; }
 .campus-facility label { display: grid; gap: .35rem; max-width: 100%; font-size: .875rem; }
-.campus-facility :is(input, select, textarea) {
+.campus-facility :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) {
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
@@ -47,4 +47,37 @@
 }
 @media (max-width: 600px) {
   .campus-facility form > label { width: 100%; }
+}
+
+/* Checkboxes are controls, not text fields. Keep their label on the same
+   baseline in every campus-facility screen (roles, leave, library, duties). */
+.campus-facility :is(input[type="checkbox"], input[type="radio"]) {
+  appearance: auto;
+  inline-size: 18px;
+  block-size: 18px;
+  flex: 0 0 18px;
+  margin: 0;
+  padding: 0;
+  vertical-align: middle;
+  accent-color: var(--dash-accent, #1e3a8a);
+}
+.campus-facility label:has(> :is(input[type="checkbox"], input[type="radio"])) {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-height: 40px;
+}
+.campus-facility label > span:has(> :is(input[type="checkbox"], input[type="radio"])) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  min-height: 40px;
+}
+.campus-facility form > .btn { height: 40px; min-height: 40px; }
+@media (max-width: 600px) {
+  .campus-facility :is(label:has(input[type="checkbox"], input[type="radio"]), form > .btn) { min-height: 44px; }
+  .campus-facility :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) { min-height: 44px; }
+  .campus-facility .duty-assignment-action button { min-height: 44px; }
+  .campus-facility form > .btn { height: 44px; }
 }

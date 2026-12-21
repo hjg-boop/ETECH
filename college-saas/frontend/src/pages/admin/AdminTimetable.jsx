@@ -12,6 +12,7 @@ export default function AdminTimetable() {
   const [faculty, setFaculty] = useState([]);
   const [subjects, setSubjects] = useState([]);
   const [filters, setFilters] = useState({ branch: "", year: "1", semester: "1", section: "A" });
+  const [proposalOpen,setProposalOpen]=useState(false),[proposal,setProposal]=useState(null),[loads,setLoads]=useState({}),[periodText,setPeriodText]=useState("09:00,09:50\n09:50,10:40\n10:50,11:40\n11:40,12:30\n13:30,14:20\n14:20,15:10");
   const [activeDay, setActiveDay] = useState(DAYS[0]);
   const [draft, setDraft] = useState(null);
   const [published, setPublished] = useState([]);
@@ -59,7 +60,7 @@ export default function AdminTimetable() {
   function changeFilter(event) {
     setFilters({ ...filters, [event.target.name]: event.target.value });
     setDraft(null);
-    setShowSchedule(false);
+    setShowSchedule(false);setProposal(null);setProposalOpen(false);setLoads({});
     setPublished([]);
     setHistory(null);
     setSlot(null);
@@ -145,6 +146,20 @@ export default function AdminTimetable() {
     finally { setBusy(false); }
   }
 
+  async function propose(e){
+    e.preventDefault();setBusy(true);setError("");setProposal(null);
+    try{
+      const periods=periodText.split("\n").filter(Boolean).map(line=>{const [startTime,endTime,room]=line.split(",").map(x=>x.trim());return {startTime,endTime,room:room||null};});
+      const requested=Object.entries(loads).filter(([,count])=>Number(count)>0).map(([subjectId,count])=>({subjectId,count:Number(count)}));
+      const r=await api.post("/timetable/draft/propose",{periods,loads:requested},{params:filters});setProposal(r.data.data);
+    }catch(e){setError(apiErrorMessage(e));}finally{setBusy(false);}
+  }
+  async function saveProposal(){
+    if(!proposal||proposal.unplaced.length||!window.confirm("Replace this class draft with the reviewed proposal? The published timetable is unchanged."))return;
+    setBusy(true);setError("");
+    try{await api.put("/timetable/draft",{slots:proposal.slots,revision:draft.revision,baseToken:draft.baseToken},{params:filters});setProposal(null);setProposalOpen(false);setRevision(x=>x+1);setNotice("Proposal saved as draft. Review and publish separately.");}
+    catch(e){setError(apiErrorMessage(e));}finally{setBusy(false);}
+  }
   const slots = view === "published" ? published : (draft?.slots || []).map((row) => ({
     ...row,
     subject: subjects.find((subject) => subject._id === row.subjectId) || { _id: row.subjectId, subjectName: "Unavailable subject" },
@@ -199,6 +214,11 @@ export default function AdminTimetable() {
       {!filters.branch && <p>Choose a branch to see its weekly timetable.</p>}
       {filters.branch && loading && <p role="status">Loading the class schedule…</p>}
       {filters.branch && draft && !loading && <>
+        {view==="draft"&&!draft.liveChanged&&!draft.scheduledAt&&<section className="card card-pad">
+          <button type="button" className="btn" onClick={()=>setProposalOpen(x=>!x)}>{proposalOpen?"Close generator":"Generate conflict-checked draft"}</button>
+          {proposalOpen&&<><form onSubmit={propose} className="erp-form-grid"><label>Daily periods (start,end,optional room, one per line)<textarea rows={6} required value={periodText} onChange={e=>setPeriodText(e.target.value)}/></label>{subjects.map(s=><label key={s._id}>{s.subjectName} periods/week<input type="number" min="0" max="36" value={loads[s._id]||""} onChange={e=>setLoads(x=>({...x,[s._id]:e.target.value}))}/></label>)}<button type="submit" className="btn btn-primary" disabled={busy}>Preview proposal</button></form>
+          {proposal&&<div><p>{proposal.slots.length} proposed periods. {proposal.unplaced.length?"Some subject loads could not be placed: "+proposal.unplaced.map(x=>x.subject+" ("+x.count+")").join(", "):"All requested periods placed."}</p><div className="table-wrap"><table className="data-table"><thead><tr><th>Day</th><th>Time</th><th>Subject</th><th>Faculty</th></tr></thead><tbody>{proposal.slots.map(s=><tr key={s.day+s.periodNumber}><td>{s.day}</td><td>{s.startTime}–{s.endTime}</td><td>{subjects.find(x=>x._id===s.subjectId)?.subjectName}</td><td>{faculty.find(x=>x._id===s.facultyId)?.user?.name||s.facultyId}</td></tr>)}</tbody></table></div><button className="btn btn-primary" type="button" disabled={busy||Boolean(proposal.unplaced.length)} onClick={saveProposal}>Save proposal as draft</button></div>}</>}
+        </section>}
         <div className="timetable-actions timetable-tools">
           <label>View <select value={view} disabled={busy} onChange={(event) => { setView(event.target.value); setSlot(null); setError(""); }}>
             <option value="draft">Draft workspace</option><option value="published">Published timetable</option>

@@ -136,3 +136,15 @@
 .pg-text p { margin: 0 0 12px; line-height: 1.75; color: var(--grey-700); }
 .pg-empty { padding: 60px 0; text-align: center; color: var(--grey-500); }
 @media (max-width: 820px) { .pg-grid.with-image, .pg-section:nth-child(even) .pg-grid.with-image { grid-template-columns: 1fr; } .pg-section:nth-child(even) .pg-grid.with-image .pg-img { order: 0; } }
+/* Mobile public content: keep text and cards readable at narrow widths. */
+.campus-public :where(.container,.hm-about,.hm-enquiry,.pg-grid,.hm-contact-grid,.hm-programs,.hm-stats-grid) > * { min-width:0; }
+.campus-public :where(h1,h2,h3,p,a,small) { overflow-wrap:anywhere; }
+.campus-public :where(img,video) { max-width:100%; }
+@media(max-width:600px){
+  .campus-public .hm-programs { grid-template-columns:minmax(0,1fr); }
+  .campus-public .hm-why { grid-template-columns:minmax(0,1fr); }
+  .campus-public .hm-enquiry { gap:18px; }
+  .campus-public .hm-form :is(input:not([type="checkbox"],[type="radio"]),select,button[type="submit"]) { min-height:44px; }
+  .campus-public .hm-contact-grid { align-items:flex-start; gap:16px; }
+  .campus-public .hm-banner { flex-basis:min(220px,78vw); }
+}

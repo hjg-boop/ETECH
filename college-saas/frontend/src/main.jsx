@@ -10,6 +10,7 @@ import { ToastProvider } from "./context/ToastContext.jsx";
 import "./index.css";
 import "./styles/table-actions.css";
 import "./styles/dark.css";
+import "./styles/premium-workspace.css";
 
 // Installable app shell (production only; see public/sw.js for exactly what it caches).
 if ("serviceWorker" in navigator && import.meta.env.PROD) {

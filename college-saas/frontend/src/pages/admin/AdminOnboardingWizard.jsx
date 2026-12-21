@@ -42,7 +42,7 @@ export default function AdminOnboardingWizard() {
       <div role="progressbar" aria-valuemin={0} aria-valuemax={STEPS.length} aria-valuenow={done} style={{ height: 8, borderRadius: 8, background: "var(--grey-200, #e5e7eb)", marginTop: 12 }}><div style={{ width: `${done / STEPS.length * 100}%`, height: "100%", borderRadius: 8, background: "var(--primary, #087f72)", transition: "width .2s" }} /></div>
       {error && <p role="status">{error}</p>}
     </section>
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: 14 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 14 }}>
       {STEPS.map((step, index) => <article className="card" key={step.id} style={{ padding: 18, border: active === index ? "2px solid var(--primary, #087f72)" : undefined }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><h3 style={{ marginTop: 0 }}>{index + 1}. {step.title}</h3><span style={{ color: checks[step.id]?.ok ? "#16a34a" : "#dc2626", fontWeight: 700 }} aria-label={checks[step.id]?.ok ? "Verified" : "Needs attention"}>{checks[step.id]?.ok ? "✓ Verified" : "! Needs setup"}</span></div>
         <p>{checks[step.id]?.detail || step.detail}</p>

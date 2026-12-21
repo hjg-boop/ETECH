@@ -89,7 +89,11 @@ const childBus = asyncHandler(async (req, res) => {
   const student = await myChild(req);
   if (!hasFeature(req.tenant, "transport")) throw fail(402, "Transport tracking is not included in this college's plan.");
   if (!eligibility(student).transport) throw fail(403,"Transport is available only to students using the college bus.");
-  reply(res, "Bus", await busStatusForStudent(student.tenantId, student.id));
+  const [status,boarding] = await Promise.all([
+    busStatusForStudent(student.tenantId, student.id),
+    prisma.campusDeviceEvent.findFirst({where:{tenantId:student.tenantId,studentId:student.id,eventType:"bus_boarding",outcome:"student_mapped"},select:{occurredAt:true},orderBy:{occurredAt:"desc"}})
+  ]);
+  reply(res,"Bus",status?{...status,lastBoardingAt:boarding?.occurredAt||null}:null);
 });
 const childHostel = asyncHandler(async (req,res) => {
   const student = await myChild(req);

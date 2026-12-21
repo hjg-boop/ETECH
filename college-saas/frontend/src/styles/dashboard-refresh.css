@@ -136,3 +136,20 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Keep the personal account controls reachable while long role menus scroll. */
+.dashboard-refresh .dashboard-sidebar {
+  flex-direction: column;
+  overflow: hidden;
+}
+.dashboard-refresh .dashboard-sidebar .brand { flex: 0 0 auto; }
+.dashboard-refresh .sidebar-pages { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.dashboard-refresh .sidebar-account { flex: 0 0 auto; border-top: 1px solid rgba(255,255,255,.16); margin-top: 8px; padding-top: 8px; padding-bottom: env(safe-area-inset-bottom); }
+.dashboard-refresh .sidebar-account .sidebar-link { min-height: 44px; width: 100%; }
+@media (min-width: 901px) {
+  .dashboard-refresh .dashboard-sidebar { display: flex; }
+}
+@media (max-width: 900px) {
+  .dashboard-refresh .dashboard-sidebar.is-open { display: flex; }
+  .dashboard-refresh .sidebar-pages .sidebar-link { min-height: 44px; }
+}

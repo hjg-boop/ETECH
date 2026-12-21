@@ -108,7 +108,7 @@ const Login = () => {
             <h1>Welcome to your<br /><span>next chapter.</span></h1>
             <p>One secure place for classes, campus updates, results, and the tools you need to move forward.</p>
           </div>
-          <div className="login-welcome-foot">Bhaskar Institute of Technology and Science</div>
+          <div className="login-welcome-foot">{SITE.collegeName}</div>
         </section>
 
         <section className="login-card">

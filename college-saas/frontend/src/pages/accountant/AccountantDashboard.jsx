@@ -32,7 +32,7 @@ const AccountantDashboard = () => {
   return (
     <DashboardLayout title={translate("Accountant Panel")}>
       <div className="page-header"><div><h2><LocalizedText>Accountant Panel</LocalizedText></h2><p><LocalizedText>Academic year</LocalizedText>{" "}{stats?.academicYear}</p></div></div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 16, marginBottom: 28 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 16, marginBottom: 28 }}>
         <Card label={uiTranslate("Receipts issued today")} value={stats?.receiptsToday ?? 0} />
         <Card label={uiTranslate("Students")} value={stats?.totalStudents ?? 0} />
         <Card label={uiTranslate("Hostel students")} value={stats?.hostelStudents ?? 0} />

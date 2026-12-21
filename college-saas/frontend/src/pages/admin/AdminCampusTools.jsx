@@ -5,7 +5,7 @@ import api, { apiErrorMessage } from "../../services/api";
 
 const tabs = [["overview", "Reports"], ["accreditation", "NAAC / NBA evidence"], ["assistant", "AI assistant"], ["budgets", "Budgeting"], ["canteen", "Canteen"], ["devices", "RFID devices"]];
 const card = { background: "var(--card, #fff)", border: "1px solid var(--border, #e5e7eb)", borderRadius: 14, padding: 18 };
-const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 14 };
+const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 14 };
 const fieldStyle = { width: "100%", minHeight: 40, padding: "9px 11px", border: "1px solid #d1d5db", borderRadius: 9, background: "var(--card, #fff)", color: "inherit" };
 const btn = { border: 0, borderRadius: 9, padding: "10px 14px", background: "#087f70", color: "white", fontWeight: 700, cursor: "pointer" };
 const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;

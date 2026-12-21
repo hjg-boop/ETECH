@@ -39,7 +39,7 @@ const StudentFees = () => {
       {accounts.map((a) => (
         <div key={a._id} className="card" style={{ padding: 20, marginBottom: 20 }}>
           <h3 style={{ marginTop: 0 }}><LocalizedText>Academic year</LocalizedText>{" "}{a.academicYear}</h3>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, marginBottom: 16 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 150px), 1fr))", gap: 12, marginBottom: 16 }}>
             <div><div style={{ fontSize: 20, fontWeight: 700 }}>{money(a.totalAmount)}</div><div style={{ fontSize: 13, color: "var(--grey-700)" }}><LocalizedText>Total</LocalizedText></div></div>
             <div><div style={{ fontSize: 20, fontWeight: 700 }}>{money(a.paidAmount)}</div><div style={{ fontSize: 13, color: "var(--grey-700)" }}>{<LocalizedText>Paid</LocalizedText>}</div></div>
             <div><div style={{ fontSize: 20, fontWeight: 700, color: a.balance > 0 ? "var(--danger, #c0392b)" : "#15803d" }}>{money(Math.max(0, a.balance))}</div><div style={{ fontSize: 13, color: "var(--grey-700)" }}><LocalizedText>Balance after received scholarship</LocalizedText></div></div>

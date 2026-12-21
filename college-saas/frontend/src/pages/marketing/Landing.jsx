@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../../services/api";
+import WorkspaceIcon from "../../components/WorkspaceIcon";
 import "./marketing.css";
 
 export const PLATFORM_NAME = import.meta.env.VITE_PLATFORM_NAME || "Campus Cloud";
@@ -96,7 +97,20 @@ const inr = (n) => `₹${n.toLocaleString("en-IN")}`;
 
 const Landing = () => {
   const [catalog, setCatalog] = useState(null);
-  useEffect(() => { api.get("/tenants/plans").then((r) => setCatalog(r.data.data)).catch(() => {}); }, []);
+  const [pricingError, setPricingError] = useState(false);
+  const [pricingAttempt, retryPricing] = useState(0);
+  const [menuOpen,setMenuOpen] = useState(false);
+  useEffect(() => {
+    const controller=new AbortController();
+    setPricingError(false);
+    api.get("/tenants/plans",{signal:controller.signal}).then(r=>setCatalog(r.data.data)).catch(()=>{if(!controller.signal.aborted)setPricingError(true);});
+    return ()=>controller.abort();
+  }, [pricingAttempt]);
+  useEffect(()=>{
+    if(!menuOpen)return;
+    const close=e=>{if(e.key==="Escape"){setMenuOpen(false);document.getElementById("mk-menu-toggle")?.focus();}};
+    window.addEventListener("keydown",close);return ()=>window.removeEventListener("keydown",close);
+  },[menuOpen]);
 
   const plans = catalog?.plans || [];
   const has = (p, feats) => feats.every((f) => p.features.includes(f));
@@ -104,30 +118,42 @@ const Landing = () => {
   const salesLink = "/demo?interest=sales";
 
   return (
-    <div className="mk">
+    <div className="mk mk-landing">
       <div className="mk-wrap">
-        <nav className="mk-nav">
-          <Link to="/" className="mk-brand">{PLATFORM_NAME}</Link>
-          <div className="mk-nav-links">
-            <Link to="/college-login">Login</Link>
+        <nav className="mk-nav mk-landing-nav" aria-label="Main navigation">
+          <Link to="/" className="mk-brand"><span className="mk-brand-icon"><WorkspaceIcon name="cap" size={24}/></span>{PLATFORM_NAME}</Link>
+          <div className="mk-mobile-nav-actions">
+            <a className="mk-mobile-pricing" href="#pricing" onClick={()=>setMenuOpen(false)}>Pricing</a>
+            <button type="button" id="mk-menu-toggle" className="mk-menu-toggle" aria-label={menuOpen?"Close menu":"Open menu"} aria-expanded={menuOpen} aria-controls="mk-nav-links" onClick={()=>setMenuOpen(v=>!v)}><span aria-hidden="true">{menuOpen?"×":"☰"}</span></button>
+          </div>
+          <div id="mk-nav-links" className={`mk-nav-links${menuOpen?" is-open":""}`} onClick={e=>{if(e.target.closest("a"))setMenuOpen(false);}}>
             <a href="#features">Features</a>
             <a href="#pricing">Pricing</a>
             <a href="#faq">FAQ</a>
             <Link to="/demo">Request a demo</Link>
+            <Link to="/college-login">Login</Link>
             <Link to="/signup" className="mk-btn mk-btn-primary">Start free trial</Link>
           </div>
         </nav>
 
-        <header className="mk-hero">
-          <h1>One portal for your whole college</h1>
-          <p>Admissions to attendance, exams, fees and certificates - plus a beautiful public website your admin can edit without a developer. Up and running in a day.</p>
-          <Link to="/signup" className="mk-btn mk-btn-primary">Create your college portal</Link>
-          <Link to="/try-demo" className="mk-btn" style={{ marginLeft: 8 }}>Try demo college</Link>
-          <ul className="mk-trust">
-            <li>{catalog ? `${catalog.trialDays}-day` : "Free"} trial with every feature</li>
-            <li>No credit card needed</li>
-            <li>Your data is never deleted</li>
-          </ul>
+        <header className="mk-hero mk-landing-hero">
+          <div className="mk-hero-copy">
+            <h1>One portal for your <span>whole college.</span></h1>
+            <p>Manage students, academics, attendance, fees, campus services and your college website in one secure platform.</p>
+            <div className="mk-hero-actions"><Link to="/signup" className="mk-btn mk-btn-primary">Create your college portal</Link><Link to="/try-demo" className="mk-btn">Explore demo college <WorkspaceIcon name="next" size={17}/></Link></div>
+            <ul className="mk-trust">
+              <li>{catalog ? `${catalog.trialDays}-day` : "Free"} trial</li>
+              <li>No credit card needed</li>
+              <li>College-specific access</li>
+            </ul>
+          </div>
+          <div className="mk-hero-preview">
+            <div className="mk-preview-head"><div className="mk-brand-icon"><WorkspaceIcon name="cap" size={24}/></div><div><strong>College workspace</strong><small>One connected campus</small></div></div>
+            <div className="mk-preview-grid">
+              {[["users","Students","Profiles & admissions"],["calendar","Academics","Timetable & attendance"],["wallet","Finance","Fees & receipts"],["chart","Results","Exams & reports"],["book","Campus","Library & services"],["person","Parents","Progress & alerts"]].map(([icon,title,desc])=><div className="mk-preview-card" key={title}><WorkspaceIcon name={icon} size={23}/><strong>{title}</strong><small>{desc}</small></div>)}
+            </div>
+            <Link className="mk-preview-link" to="/try-demo">Try the interactive demo <WorkspaceIcon name="next" size={17}/></Link>
+          </div>
         </header>
 
         <section className="mk-section">
@@ -135,14 +161,6 @@ const Landing = () => {
           <p className="mk-sub">Everything you need to run the college and look professional online.</p>
           <div className="mk-value">
             {VALUE.map(([t, d]) => <div className="mk-card" key={t}><h3>{t}</h3><p>{d}</p></div>)}
-          </div>
-        </section>
-
-        <section className="mk-section" id="features">
-          <h2>Everything a college runs on</h2>
-          <p className="mk-sub">Built for engineering and degree colleges.</p>
-          <div className="mk-grid">
-            {MODULES.map(([t, d]) => <div className="mk-card" key={t}><h3>{t}</h3><p>{d}</p></div>)}
           </div>
         </section>
 
@@ -154,71 +172,88 @@ const Landing = () => {
           </div>
         </section>
 
-        {plans.length > 0 && (
-          <section className="mk-section" id="pricing">
-            <h2 style={{ textAlign: "center" }}>Simple pricing that grows with your college</h2>
-            <p className="mk-sub" style={{ textAlign: "center" }}>Start free for {catalog.trialDays} days. Pick a plan when you're ready - cancel any time.</p>
-
-            <div className="mk-plans" style={{ marginTop: 26 }}>
-              {plans.map((p) => {
-                const featured = p.key === "growth";
-                const pp = perStudent(p);
-                return (
-                  <div className={`mk-plan ${featured ? "featured" : ""}`} key={p.key}>
-                    {featured && <span className="mk-ribbon">MOST POPULAR</span>}
-                    <h3>{p.name}</h3>
-                    <p className="mk-for">{PLAN_BLURB[p.key]}</p>
-                    <div className="mk-price">
-                      {p.priceInrMonthly == null ? "Let's talk" : inr(p.priceInrMonthly)}
-                      {p.priceInrMonthly != null && <small> / month</small>}
-                    </div>
-                    <div className="mk-per">{pp ? `about ${inr(pp)} per student / month at full capacity` : p.priceInrMonthly == null ? "Custom pricing for your institution" : ""}</div>
-                    <ul className="mk-list">
-                      <li>{p.limits.students == null ? "Unlimited" : `Up to ${p.limits.students.toLocaleString("en-IN")}`} students</li>
-                      <li>{p.limits.faculty == null ? "Unlimited" : `Up to ${p.limits.faculty}`} faculty</li>
-                      <li>Editable public website</li>
-                      <li>Admissions, student records and student promotion</li>
-                      <li>Academic years, departments, branches and sections</li>
-                      <li>Attendance, marks, timetable, notices and assignments</li>
-                      <li>Exams, results, result review and hall tickets</li>
-                      <li>Faculty workspaces, teaching assignments and staff payroll</li>
-                      <li>Parent portal and approval workflows</li>
-                      <li>Student Success Radar for early staff follow-up</li>
-                      <li>Data Health checks for contacts and fee accounts</li>
-                      {has(p, ["fees", "certificates"]) && <li>Fees, receipts, certificates & ID cards</li>}
-                      {has(p, ["onlineExams", "library", "transport", "hostel"]) && <li>Online exams, library, transport & hostel</li>}
-                      {has(p, ["parentAlerts"]) && <li>Parent SMS / WhatsApp alerts</li>}
-                      {has(p, ["customDomain"]) && <li>Your own domain & priority support</li>}
-                    </ul>
-                    {p.priceInrMonthly == null
-                      ? <a href={salesLink} className="mk-btn mk-btn-sales">Contact sales</a>
-                      : <Link to="/signup" className={`mk-btn ${featured ? "mk-btn-primary" : ""}`}>Start free trial</Link>}
-                  </div>
-                );
-              })}
-            </div>
-
-            <h3 style={{ margin: "40px 0 12px" }}>Compare plans</h3>
+        <section className="mk-section mk-pricing" id="pricing">
+          <div className="mk-section-heading">
+            <h2>Find the right plan for your college</h2>
+            <p className="mk-sub">{catalog ? `Start free for ${catalog.trialDays} days. Choose a plan when you're ready.` : "Flexible plans for colleges of different sizes."}</p>
+          </div>
+          {pricingError ? <div className="mk-card" role="alert"><p>Pricing is temporarily unavailable. Please try again.</p><button type="button" className="mk-btn" onClick={()=>retryPricing(v=>v+1)}>Retry pricing</button></div> : !catalog ? <div className="mk-card" role="status">Loading plans…</div> : <>
+          <div className="mk-plans">
+            {plans.map((p) => {
+              const featured = p.key === "growth";
+              const pp = perStudent(p);
+              return <article className={`mk-plan ${featured ? "featured" : ""}`} key={p.key}>
+                <div className="mk-plan-heading"><h3>{p.name}</h3>{featured && <span className="mk-plan-recommended">Recommended</span>}</div>
+                <p className="mk-for">{PLAN_BLURB[p.key]}</p>
+                <div className="mk-price">{p.priceInrMonthly == null ? "Custom pricing" : inr(p.priceInrMonthly)}{p.priceInrMonthly != null && <small> / month</small>}</div>
+                <p className="mk-per">{pp ? `About ${inr(pp)} per student/month at full capacity` : p.priceInrMonthly == null ? "Talk to us about your institution" : ""}</p>
+                <div className="mk-plan-limits">
+                  <div><WorkspaceIcon name="users" size={19}/><strong>{p.limits.students == null ? "Unlimited" : p.limits.students.toLocaleString("en-IN")}</strong><span>Students</span></div>
+                  <div><WorkspaceIcon name="person" size={19}/><strong>{p.limits.faculty == null ? "Unlimited" : p.limits.faculty.toLocaleString("en-IN")}</strong><span>Faculty</span></div>
+                </div>
+                {p.priceInrMonthly == null
+                  ? <Link to={salesLink} className="mk-btn mk-btn-sales">Contact sales</Link>
+                  : <Link to="/signup" className={`mk-btn ${featured ? "mk-btn-primary" : ""}`}>Start free trial</Link>}
+                <ul className="mk-list mk-plan-summary">
+                  <li>College website & academic management</li>
+                  <li>Attendance, results & parent portal</li>
+                  {has(p,["fees","certificates"]) && <li>Fee records, receipts & certificates</li>}
+                  {has(p,["onlineExams","library","transport","hostel"]) && <li>Online exams & campus services</li>}
+                  {has(p,["parentAlerts"]) && <li>Parent SMS / WhatsApp alerts</li>}
+                  {has(p,["campusTools"]) && <li>Campus operations & RFID integration</li>}
+                  {has(p,["customDomain"]) && <li>Your own domain & priority support</li>}
+                </ul>
+                <details className="mk-plan-details"><summary>All included features</summary><ul className="mk-list">
+                  <li>Editable public website</li>
+                  <li>Admissions, student records and student promotion</li>
+                  <li>Academic years, departments, branches and sections</li>
+                  <li>Attendance, marks, timetable, notices and assignments</li>
+                  <li>Exams, results, result review and hall tickets</li>
+                  <li>Faculty workspaces, teaching assignments and staff payroll</li>
+                  <li>Parent portal and approval workflows</li>
+                  <li>Student Success Radar for early staff follow-up</li>
+                  <li>Data Health checks for contacts and fee accounts</li>
+                  {FEATURE_ROWS.filter(([,features])=>features.length&&has(p,features)).map(([label])=><li key={label}>{label}</li>)}
+                </ul></details>
+              </article>;
+            })}
+          </div>
+          <details className="mk-compare">
+            <summary>Compare all plan features <span>{plans.length} plans</span></summary>
             <div className="mk-table-wrap">
               <table className="mk-table">
-                <thead><tr><th>Feature</th>{plans.map((p) => <th key={p.key}>{p.name}</th>)}</tr></thead>
+                <thead><tr><th scope="col">Feature</th>{plans.map(p=><th key={p.key} scope="col">{p.name}</th>)}</tr></thead>
                 <tbody>
-                  <tr><td>Active students</td>{plans.map((p) => <td key={p.key}>{p.limits.students == null ? "Unlimited" : p.limits.students.toLocaleString("en-IN")}</td>)}</tr>
-                  <tr><td>Faculty accounts</td>{plans.map((p) => <td key={p.key}>{p.limits.faculty == null ? "Unlimited" : p.limits.faculty}</td>)}</tr>
-                  <tr><td>Attendance, marks, timetable, notices</td>{plans.map((p) => <td key={p.key} className="mk-yes">✓</td>)}</tr>
-                  <tr><td>Student Success Radar</td>{plans.map((p) => <td key={p.key} className="mk-yes">✓</td>)}</tr>
-                  <tr><td>Data Health Center</td>{plans.map((p) => <td key={p.key} className="mk-yes">✓</td>)}</tr>
-                  <tr><td>Parent login, results memo & fee view</td>{plans.map((p) => <td key={p.key} className="mk-yes">✓</td>)}</tr>
-                  <tr><td>Editable public website</td>{plans.map((p) => <td key={p.key} className="mk-yes">✓</td>)}</tr>
-                  {FEATURE_ROWS.map(([label, feats]) => (
-                    <tr key={label}><td>{label}</td>{plans.map((p) => <td key={p.key} className={has(p, feats) ? "mk-yes" : "mk-no"}>{has(p, feats) ? "✓" : "-"}</td>)}</tr>
-                  ))}
+                  {[
+                    ["Active students",p=>p.limits.students == null ? "Unlimited" : p.limits.students.toLocaleString("en-IN")],
+                    ["Faculty accounts",p=>p.limits.faculty == null ? "Unlimited" : p.limits.faculty],
+                    ["Parent login, results memo & fee view",()=>true],
+                    ["Editable public website",()=>true],
+                    ...FEATURE_ROWS.map(([label,features])=>[label,p=>has(p,features)])
+                  ].map(([label,value])=><tr key={label}><th scope="row">{label}</th>{plans.map(p=>{const v=value(p);return <td key={p.key} data-plan={p.name} className={v===true?"mk-yes":v===false?"mk-no":undefined}>{v===true?"Included":v===false?"—":v}</td>})}</tr>)}
                 </tbody>
               </table>
             </div>
-            <p className="mk-sub" style={{ marginTop: 10 }}>Student limits count active students only. Alumni don't count. GST register is not return filing or IRP e-invoicing; provider usage and RFID hardware may have separate charges.</p>
-          </section>
-        )}
+          </details>
+          <p className="mk-pricing-note">Student limits count active students only. Alumni don't count. GST register is not return filing or IRP e-invoicing; provider usage and RFID hardware may have separate charges.</p>
+          </>}
+        </section>
+
+        <section className="mk-section" id="features">
+          <h2>Everything a college runs on</h2>
+          <p className="mk-sub">Built for engineering and degree colleges.</p>
+          <div className="mk-feature-groups">
+            {[
+              ["Academic management",[0,1,2,3,4,6]],
+              ["Fees & parent services",[5,7,13,14]],
+              ["Campus services",[8,9,15,16,17,18,19,20,21,22]],
+              ["Staff & college operations",[10,11,12,23,24]]
+            ].map(([title,indices],index)=><details className="mk-feature-group" key={title} open={index===0}>
+              <summary>{title}<span>{indices.length} modules</span></summary>
+              <div className="mk-grid">{indices.map(i=>{const [t,d]=MODULES[i];return <div className="mk-card" key={t}><h3>{t}</h3><p>{d}</p></div>})}</div>
+            </details>)}
+          </div>
+        </section>
 
         <section className="mk-section mk-faq" id="faq">
           <h2>Questions colleges ask</h2>

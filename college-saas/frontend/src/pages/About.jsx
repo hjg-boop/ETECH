@@ -45,7 +45,7 @@ const About = () => {
             <h2>Who we are</h2>
             <p>{SITE.aboutParagraph}</p>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+          <div className="erp-two-column">
             {SITE.stats.map((stat) => (
               <div key={stat.label} className="stat-card">
                 <div className="stat-value">{stat.value}</div>

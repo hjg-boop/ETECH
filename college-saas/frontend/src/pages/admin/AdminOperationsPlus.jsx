@@ -4,7 +4,7 @@ import api, { apiErrorMessage } from "../../services/api";
 
 const tabs = [["inventory", "Inventory & purchasing"], ["finance", "Cashbook"], ["gst", "GST invoices"], ["events", "Events"], ["surveys", "Feedback"], ["courses", "Course resources"]];
 const box = { border: "1px solid var(--border, #e5e7eb)", borderRadius: 12, padding: 16, background: "var(--card, #fff)" };
-const row = { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 9, marginTop: 10 };
+const row = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 150px), 1fr))", gap: 9, marginTop: 10 };
 const input = { width: "100%", padding: "10px", border: "1px solid #d5dbe1", borderRadius: 8, background: "var(--card,#fff)", color: "inherit" };
 const button = { border: 0, borderRadius: 8, padding: "10px 13px", background: "#087f70", color: "white", fontWeight: 700, cursor: "pointer" };
 const inr = (v) => `₹${Number(v || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;

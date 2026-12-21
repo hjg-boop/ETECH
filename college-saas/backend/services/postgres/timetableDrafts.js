@@ -276,4 +276,32 @@ const history = route(async (req, res) => {
   reply(res, "Publication history", pageData(rows));
 });
 
-module.exports = { get, save, discard, publish, history, schedule, unschedule, publishDue, startScheduledTimetables };
+// A deterministic draft proposal, not an AI-generated or automatically published timetable.
+// Each requested subject uses ONLY an active faculty assignment for this class.
+const propose = route(async (req,res)=>{
+ const {cls,departmentId}=await scope(prisma,req);
+ const {periods,loads}=req.body||{};
+ if(!Array.isArray(periods)||!periods.length||periods.length>30||!Array.isArray(loads)||!loads.length||loads.length>50)throw fail(400,"Choose periods and weekly subject loads");
+ const slots=days.flatMap(day=>periods.map((p,i)=>({day,periodNumber:i+1,startTime:p.startTime,endTime:p.endTime,room:typeof p.room==="string"?p.room.trim():null})));
+ if(slots.some(p=>!isTime(p.startTime)||!isTime(p.endTime)||p.startTime>=p.endTime||(p.room&&p.room.length>60))||slots.some((p,i)=>slots.slice(i+1).some(q=>overlap(p,q))))throw fail(400,"Invalid or overlapping daily periods");
+ if(new Set(loads.map(l=>l.subjectId)).size!==loads.length||loads.some(l=>!isId(l.subjectId)||!Number.isInteger(l.count)||l.count<1||l.count>180)||loads.reduce((n,l)=>n+l.count,0)>slots.length)throw fail(400,"Weekly subject loads exceed available periods or contain duplicates");
+ const subjects=await prisma.subject.findMany({where:{tenantId:cls.tenantId,branchId:cls.branchId,year:cls.year,semester:cls.semester,id:{in:loads.map(l=>l.subjectId)}},select:{id:true,subjectName:true}});
+ if(subjects.length!==loads.length)throw fail(400,"A subject does not belong to this class");
+ const [assignments,busy]=await Promise.all([
+  prisma.facultyAssignment.findMany({where:{...cls,departmentId,subjectId:{in:loads.map(l=>l.subjectId)},faculty:{user:{status:"active"}}},select:{facultyId:true,subjectId:true}}),
+  prisma.timetableSlot.findMany({where:{tenantId:cls.tenantId,NOT:{branchId:cls.branchId,year:cls.year,semester:cls.semester,section:cls.section}},select:{day:true,startTime:true,endTime:true,room:true,facultyId:true},take:50001})
+ ]);
+ if(busy.length>50000)throw fail(409,"Too many published periods to safely evaluate");
+ let remaining=loads.map(l=>({...l}));const proposed=[];
+ for(const slot of slots){
+  if(slot.room&&busy.some(b=>overlap(slot,b)&&roomKey(b)===roomKey(slot)))continue;
+  const weighted=remaining.filter(l=>l.count>0).sort((a,b)=>b.count-a.count||a.subjectId.localeCompare(b.subjectId));
+  for(const load of weighted){
+   const choices=assignments.filter(a=>a.subjectId===load.subjectId&&!busy.some(b=>b.facultyId===a.facultyId&&overlap(slot,b))).sort((a,b)=>proposed.filter(p=>p.facultyId===a.facultyId).length-proposed.filter(p=>p.facultyId===b.facultyId).length||a.facultyId.localeCompare(b.facultyId));
+   if(!choices.length)continue;
+   proposed.push({...slot,subjectId:load.subjectId,facultyId:choices[0].facultyId});load.count--;break;
+  }
+ }
+ reply(res,"Conflict-checked draft proposal",{slots:normalize(proposed),unplaced:remaining.filter(l=>l.count>0).map(l=>({...l,subject:subjects.find(s=>s.id===l.subjectId)?.subjectName}))});
+});
+module.exports = { propose, get, save, discard, publish, history, schedule, unschedule, publishDue, startScheduledTimetables };

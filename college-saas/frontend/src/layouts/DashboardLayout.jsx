@@ -2,7 +2,8 @@ import ProgramFilter from "../components/ProgramFilter";
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, matchPath, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { SIDEBAR_LINKS } from "../utils/sidebarLinks";
+import api from "../services/api";
+import { SIDEBAR_LINKS, isProfileLink, workspaceLinks, CANTEEN_LINKS } from "../utils/sidebarLinks";
 import { SITE } from "../config/siteConfig";
 import { useTenant } from "../context/TenantContext";
 import InstallPortal from "../components/InstallPortal";
@@ -12,12 +13,13 @@ import SupportModeBanner from "../components/SupportModeBanner";
 import ThemeToggle from "../components/ThemeToggle";
 import "../styles/dashboard-refresh.css";
 import "../styles/campus-workspace.css";
+import "../styles/responsive-layout.css";
 import WorkspaceIcon, { navigationIcon } from "../components/WorkspaceIcon";
 import { tr } from "../utils/language";
 import {studentCanUse,studentServiceForPath} from "../utils/studentEligibility";
 
 // Sidebar entries that belong to a plan feature: hidden when the plan lacks it.
-const FEATURE_PATHS = { "/staff/canteen-purchases": "staffCanteenPurchases", "/online-exams": "onlineExams", "/library": "library", "/transport": "transport", "/student/bus": "transport", "/hostel": "hostel", "/admin/campus-tools": "campusTools", "/admin/campus-operations-plus": "campusTools", "/student/campus": "campusTools" };
+const FEATURE_PATHS = { "/accountant/campus-charges":"campusTools", "/staff/canteen-purchases": "staffCanteenPurchases", "/online-exams": "onlineExams", "/library": "library", "/transport": "transport", "/student/bus": "transport", "/hostel": "hostel", "/admin/campus-tools": "campusTools", "/admin/campus-operations-plus": "campusTools", "/student/campus": "campusTools" };
 const gatedBy = (to) => Object.entries(FEATURE_PATHS).find(([frag]) => to.includes(frag))?.[1];
 
 const SetTitle = createContext(null);
@@ -56,6 +58,16 @@ function DashboardLayout({ children, title }) {
 function DashboardShell({ children, title, storageKey = "cp_navigation/fallback" }) {
   const { user, profile, logout } = useAuth();
   const { hasFeature } = useTenant();
+  const [grants, setGrants] = useState([]);
+  const workspaceAccount = ["staff","faculty","hod","accountant"].includes(user?.role);
+  useEffect(() => {
+    if (!workspaceAccount) return;
+    const controller = new AbortController();
+    api.get("/staff-access/mine",{signal:controller.signal}).then(({data}) => {
+      if (!controller.signal.aborted) setGrants(Array.isArray(data.data) ? data.data : []);
+    }).catch(() => { if (!controller.signal.aborted) setGrants([]); });
+    return () => controller.abort();
+  }, [workspaceAccount, user?.id, user?._id]);
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -86,6 +98,7 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
   const panelFor = (role, path) => {
     const workspacePanels = [
       ["/staff/principal", "principal"], ["/staff/vice-principal", "principal"],
+      ["/staff/growth/crm","admission"], ["/staff/growth/development","placement"], ["/staff/growth/exam","exam"],
       ["/staff/admissions", "admission"], ["/staff/examination", "exam"],
       ["/staff/library", "librarian"], ["/staff/hostel", "warden"],
       ["/staff/transport", "transport"], ["/staff/placement", "placement"],
@@ -101,12 +114,18 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
   const canteenWorkspace = pathname === "/staff/canteen";
   const roleName = canteenWorkspace ? tr("Canteen Staff", language) : tr(({ admin: "College Admin", hod: "HOD", staff: "Staff" })[user.role] || user.role.replaceAll("_", " "), language);
   const toggleLanguage = () => { const next=language==="en"?"te":"en"; localStorage.setItem("cp_language",next); setLanguage(next); document.documentElement.lang = next; window.dispatchEvent(new Event("campus-language")); };
-  const links = canteenWorkspace ? [
-    ...[["Staff board","board"],["Menu","menu"],["Counter sale","counter"],["Reports","reports"],["Settlement","settlement"]]
-      .map(([label,tab])=>({label,to:"/staff/canteen?tab="+tab})),
-    {label:"My Profile",to:"/staff/profile"},
-    {label:"My Workspaces",to:"/staff",end:true}
-  ] : (SIDEBAR_LINKS[user.role] || []).filter((l) => (!gatedBy(l.to) || hasFeature(gatedBy(l.to))) && (l.to !== "/staff/canteen-purchases" || hasFeature("campusTools")) && (user.role !== "student" || studentCanUse(profile,studentServiceForPath(l.to))));
+  const roleLinks = (SIDEBAR_LINKS[user.role] || []).filter((l) => (!gatedBy(l.to) || hasFeature(gatedBy(l.to))) && (l.to !== "/staff/canteen-purchases" || hasFeature("campusTools")) && (user.role !== "student" || studentCanUse(profile,studentServiceForPath(l.to))));
+  const profileLink = roleLinks.find(isProfileLink);
+  const grantedLinks = [...workspaceLinks(grants,hasFeature), ...[
+    ["admission_officer","crm","Admissions CRM"],["placement_officer","development","Student development"],["examination_cell","exam","Exam allocation"]
+  ].filter(([grant])=>grants.includes(grant)).map(([grant,path,label])=>({grant,to:"/staff/growth/"+path,label,end:true}))];
+  const primaryLinks = roleLinks.filter(link=>!isProfileLink(link));
+  // Assigned operational workspaces sit just below a non-teaching staff dashboard.
+  // Teaching/finance roles retain their own daily work first.
+  const links = canteenWorkspace && grantedLinks.some(link=>link.grant==="canteen_staff")
+    ? [...CANTEEN_LINKS, {label:"My Workspaces",to:"/staff",end:true}, ...grantedLinks.filter(link=>link.grant!=="canteen_staff")]
+    : user.role==="staff" ? [primaryLinks[0],...grantedLinks,...primaryLinks.slice(1)]
+    : [...primaryLinks,...grantedLinks];
   const groups = new Map();
   for (const link of links) {
     const key = link.group || "";
@@ -168,10 +187,7 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
           onClick={() => setMobileOpen(false)}
         />
       )}
-      <aside id="dashboard-nav" aria-label="Portal navigation" ref={sidebar} onScroll={(event) => {
-        scrollTop.current = event.currentTarget.scrollTop;
-        writeNav(storageKey, { closed, scrollTop: scrollTop.current });
-      }}
+      <aside id="dashboard-nav" aria-label="Portal navigation"
         className={`dashboard-sidebar${mobileOpen ? " is-open" : ""}`}
       >
         <div className="brand">
@@ -179,7 +195,10 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
           <div><div className="brand-name">{import.meta.env.VITE_PLATFORM_NAME || "Campus Cloud"}</div>
           <div className="brand-role">{SITE.shortName}</div></div>
         </div>
-        <nav aria-label="Portal pages">
+        <nav className="sidebar-pages" aria-label="Portal pages" ref={sidebar} onScroll={event=>{
+          scrollTop.current=event.currentTarget.scrollTop;
+          writeNav(storageKey,{closed,scrollTop:scrollTop.current});
+        }}>
           {[...groups.entries()].map(([group, entries], index) => {
             const active = entries.some(({ to, end }) => matchPath({ path: to, end: Boolean(end) }, pathname));
             const id = `dashboard-group-${index}`;
@@ -193,22 +212,29 @@ function DashboardShell({ children, title, storageKey = "cp_navigation/fallback"
                 </button>
               </h2>}
               <div id={id} hidden={Boolean(closed[group])}>
-                {entries.map((link) => <NavLink key={link.label} to={link.to} end={link.end}
-                  onClick={() => setMobileOpen(false)}
-                  className={({ isActive }) => {
-                    const active = canteenWorkspace && link.to.includes("?")
-                      ? (search || "?tab=board") === link.to.slice(link.to.indexOf("?"))
-                      : isActive;
-                    return `sidebar-link${active ? " active" : ""}`;
-                  }}><WorkspaceIcon name={navigationIcon(link.label)} /><span>{tr(link.label, language)}</span></NavLink>)}
+                {entries.map((link) => {
+                  const content=<><WorkspaceIcon name={navigationIcon(link.label)}/><span>{tr(link.label, language)}</span></>;
+                  if(canteenWorkspace&&link.to.includes("?")){
+                    const active=(new URLSearchParams(search).get("tab")||"board")===new URLSearchParams(link.to.split("?")[1]).get("tab");
+                    return <Link key={link.to} to={link.to} onClick={()=>setMobileOpen(false)} aria-current={active?"page":undefined} className={`sidebar-link${active?" active":""}`}>{content}</Link>;
+                  }
+                  return <NavLink key={link.to} to={link.to} end={link.end} onClick={()=>setMobileOpen(false)} className={({isActive})=>`sidebar-link${isActive?" active":""}`}>{content}</NavLink>;
+                })}
               </div>
             </div>;
           })}
         </nav>
-        <div style={{ borderTop: "1px solid rgba(255,255,255,0.1)", marginTop: 12, paddingTop: 12 }}>
+        <div className="sidebar-account">
+          {profileLink && <NavLink end to={profileLink.to} onClick={()=>setMobileOpen(false)} className={({isActive})=>`sidebar-link${isActive?" active":""}`}>
+            <WorkspaceIcon name="person"/><span>{tr(profileLink.label,language)}</span>
+          </NavLink>}
           <button type="button" className="sidebar-link dashboard-signout" onClick={handleLogout}>
             <WorkspaceIcon name="exit" /> {tr("Logout", language)}
           </button>
+          <div className="premium-account-card">
+            <span className="workspace-avatar" aria-hidden="true">{user.name?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "?"}</span>
+            <div><strong title={user.name}>{user.name}</strong><small title={roleName}>{roleName}</small></div>
+          </div>
         </div>
       </aside>
 

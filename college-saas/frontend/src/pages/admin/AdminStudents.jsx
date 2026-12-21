@@ -1,8 +1,12 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import DashboardLayout from "../../layouts/DashboardLayout";
 import RowActions from "../../components/RowActions";
 import DataTable from "../../components/DataTable";
+import StudentProfilePanel, { StudentAvatar } from "../../components/StudentProfilePanel";
+import WorkspaceIcon from "../../components/WorkspaceIcon";
+import LocalizedText, { useLanguage } from "../../components/LocalizedText";
+import { tr } from "../../utils/language";
 import StudentLifecycle from "../../components/StudentLifecycle";
 import Modal from "../../components/Modal";
 import ConfirmDialog from "../../components/ConfirmDialog";
@@ -37,6 +41,26 @@ const AdminStudents = () => {
   const [search, setSearch] = useState("");
   const [branchFilter, setBranchFilter] = useState("");
   const [academicStatus, setAcademicStatus] = useState("");
+  const [yearFilter, setYearFilter] = useState("");
+  const [sectionFilter, setSectionFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const [selectedId, setSelectedId] = useState(null);
+  const [allColumns, setAllColumns] = useState(false);
+  const selectedTrigger = useRef(null);
+  const language = useLanguage();
+  const label = text => tr(text, language);
+  const closeProfile = () => { setSelectedId(null); requestAnimationFrame(() => selectedTrigger.current?.focus()); };
+  const selected = students.find(row => (row._id || row.id) === selectedId);
+  const years = useMemo(() => [...new Set(students.map(row => Number(row.year)).filter(Number.isFinite))].sort((a,b)=>a-b), [students]);
+  const sections = useMemo(() => [...new Set(students.map(row=>row.section).filter(Boolean))].sort(), [students]);
+  const filtered = useMemo(() => students.filter(row => (!yearFilter || String(row.year) === yearFilter) && (!sectionFilter || row.section === sectionFilter)), [students, yearFilter, sectionFilter]);
+  const pageSize = 20;
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, pages);
+  const visibleRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const summary = [["Students",filtered.length,"users"],["Branches",new Set(filtered.map(row=>row.branch?.code).filter(Boolean)).size,"cap"],["Sections",new Set(filtered.map(row=>[row.branch?.code,row.year,row.section].join(":"))).size,"book"],["Active students",filtered.filter(row=>row.studentStatus === "active").length,"person"]];
+  useEffect(() => { setPage(1); setSelectedId(null); }, [search, branchFilter, academicStatus, yearFilter, sectionFilter]);
+  useEffect(() => { if (yearFilter && !years.includes(Number(yearFilter))) setYearFilter(""); if (sectionFilter && !sections.includes(sectionFilter)) setSectionFilter(""); }, [years, sections, yearFilter, sectionFilter]);
 
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -236,11 +260,12 @@ const AdminStudents = () => {
   };
 
   const columns = [
-    { key: "name", label: "Name", render: (row) => row.user?.name },
+    { key: "name", label: "Name", render: row => <button type="button" className="premium-student-cell" aria-pressed={selectedId === (row._id || row.id)} onClick={event=>{selectedTrigger.current=event.currentTarget;setSelectedId(row._id || row.id);}}><StudentAvatar name={row.user?.name}/><span><strong>{row.user?.name || "—"}</strong><small>{row.user?.email}</small></span></button> },
     { key: "rollNumber", label: "Roll number" },
     { key: "branch", label: "Branch", render: (row) => row.branch?.code },
     { key: "year", label: "Year" },
     { key: "semester", label: "Sem" },
+    { key: "section", label: "Section" },
     { key: "residence", label: "Stay", render: row => <>{row.residence === "hosteller" ? "Hosteller" : "Day scholar"}{row.serviceWarnings?.length > 0 && <ul className="service-warning-list">{row.serviceWarnings.map(message=><li key={message}>{message}</li>)}</ul>}</> },
     { key: "usesCollegeBus", label: "Bus", render: (row) => (row.usesCollegeBus ? "Yes" : "No") },
     { key: "parentPhone", label: "Parent phone", render: (row) => row.parentPhone || "-" },
@@ -271,6 +296,8 @@ const AdminStudents = () => {
     },
   ];
 
+  const displayedColumns = allColumns ? columns : columns.filter(col => !["semester", "residence", "usesCollegeBus", "parentPhone", "status"].includes(col.key));
+
   return (
     <DashboardLayout title="Students">
       <div className="page-header">
@@ -278,33 +305,30 @@ const AdminStudents = () => {
           <h2>Students</h2>
           <p>Add, edit, and manage every student account.</p>
         </div>
-        <div style={{ display: "flex", gap: 10 }}>
-          <button className="btn btn-secondary" onClick={openImport}>
-            Import from Excel
-          </button>
-          <button className="btn btn-primary" onClick={openCreate}>
-            + Add student
-          </button>
+        <div className="header-actions">
+          <button className="btn btn-secondary" onClick={openImport}><WorkspaceIcon name="upload" size={16}/> <LocalizedText>Import from Excel</LocalizedText></button>
+          <button className="btn btn-primary" onClick={openCreate}><WorkspaceIcon name="plus" size={16}/> <LocalizedText>Add student</LocalizedText></button>
         </div>
       </div>
 
-      <div className="toolbar">
-        <input placeholder="Search by name, email, roll no..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ minWidth: 240 }} />
-        <select value={branchFilter} onChange={(e) => setBranchFilter(e.target.value)}>
-          <option value="">All branches</option>
-          {branches.map((b) => (
-            <option key={b._id} value={b._id}>
-              {b.code}
-            </option>
-          ))}
-        </select>
-        <select aria-label="Academic status" value={academicStatus} onChange={(event) => setAcademicStatus(event.target.value)}>
-          <option value="">All academic statuses</option><option value="active">Active</option><option value="detained">Detained</option>
-          <option value="discontinued">Discontinued</option><option value="alumni">Alumni</option>
-        </select>
+      <div className="premium-directory-toolbar">
+        <label><LocalizedText>Search</LocalizedText><input placeholder={label("Search by name, email, roll no...")} value={search} onChange={e=>setSearch(e.target.value)}/></label>
+        <label><LocalizedText>Branch</LocalizedText><select value={branchFilter} onChange={e=>setBranchFilter(e.target.value)}><option value="">{label("All branches")}</option>{branches.map(b=><option key={b._id} value={b._id}>{b.code}</option>)}</select></label>
+        <label><LocalizedText>Year</LocalizedText><select value={yearFilter} onChange={e=>setYearFilter(e.target.value)}><option value="">{label("All years")}</option>{years.map(year=><option key={year} value={year}>{year}</option>)}</select></label>
+        <label><LocalizedText>Section</LocalizedText><select value={sectionFilter} onChange={e=>setSectionFilter(e.target.value)}><option value="">{label("All sections")}</option>{sections.map(section=><option key={section} value={section}>{section}</option>)}</select></label>
+        <label><LocalizedText>Academic status</LocalizedText><select value={academicStatus} onChange={e=>setAcademicStatus(e.target.value)}><option value="">{label("All academic statuses")}</option>{[["active","Active"],["detained","Detained"],["discontinued","Discontinued"],["alumni","Alumni"]].map(([value,text])=><option key={value} value={value}>{label(text)}</option>)}</select></label>
       </div>
-
-      <DataTable columns={columns} rows={students} loading={loading} error={error} />
+      <section className="premium-directory-summary" aria-label={label("Students")}>
+        {summary.map(([text,value,icon])=><div className="card campus-kpi" key={text}><span className="campus-icon-tile"><WorkspaceIcon name={icon} size={20}/></span><div><strong>{loading || error ? "—" : value.toLocaleString("en-IN")}</strong><span><LocalizedText>{text}</LocalizedText></span></div></div>)}
+      </section>
+      <div className={`premium-directory-body${selected && !loading && !error && filtered.includes(selected) ? " has-profile" : ""}`}>
+        <div className="premium-directory-list">
+          <div className="premium-directory-list-tools"><span><LocalizedText>Student directory</LocalizedText></span><button type="button" className="btn btn-secondary btn-sm" aria-pressed={allColumns} onClick={()=>setAllColumns(value=>!value)}><LocalizedText>{allColumns ? "Compact view" : "Show all columns"}</LocalizedText></button></div>
+          <DataTable columns={displayedColumns} rows={visibleRows} loading={loading} error={error} rowClassName={row=>selectedId === (row._id || row.id) ? "is-selected" : undefined}/>
+          {!loading && !error && filtered.length > 0 && <div className="premium-directory-pagination"><span><LocalizedText>Showing</LocalizedText> {(currentPage-1)*pageSize+1}–{Math.min(currentPage*pageSize,filtered.length)} / {filtered.length}</span><div><button type="button" className="btn btn-secondary btn-sm" disabled={currentPage===1} onClick={()=>{setPage(currentPage-1);setSelectedId(null);}}><LocalizedText>Previous</LocalizedText></button><span>{currentPage} / {pages}</span><button type="button" className="btn btn-secondary btn-sm" disabled={currentPage===pages} onClick={()=>{setPage(currentPage+1);setSelectedId(null);}}><LocalizedText>Next</LocalizedText></button></div></div>}
+        </div>
+        {selected && !loading && !error && filtered.includes(selected) && <StudentProfilePanel key={selectedId} student={selected} onClose={closeProfile} onEdit={openEdit}/>}
+      </div>
 
       {lifecycleTarget && <StudentLifecycle student={lifecycleTarget} onClose={() => setLifecycleTarget(null)} onChanged={loadStudents} />}
       {showForm && (
