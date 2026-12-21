@@ -80,7 +80,7 @@ const FEATURE_ROWS = [
 
 const PLAN_BLURB = {
   starter: "For small colleges and diploma institutes getting started.",
-  growth: "For growing engineering and degree colleges that want everything.",
+  growth: "For colleges expanding academic, finance and campus services.",
   enterprise: "For large institutions and groups with custom needs.",
 };
 
@@ -173,9 +173,12 @@ const Landing = () => {
         </section>
 
         <section className="mk-section mk-pricing" id="pricing">
-          <div className="mk-section-heading">
-            <h2>Find the right plan for your college</h2>
-            <p className="mk-sub">{catalog ? `Start free for ${catalog.trialDays} days. Choose a plan when you're ready.` : "Flexible plans for colleges of different sizes."}</p>
+          <div className="mk-section-heading mk-pricing-heading">
+            <div>
+              <h2>Choose the right plan for your college</h2>
+              <p className="mk-sub">Compare capacity and features. Choose a plan that fits your institution.</p>
+            </div>
+            {catalog && <div className="mk-pricing-trial"><WorkspaceIcon name="calendar" size={22}/><div><strong>{catalog.trialDays}-day free trial</strong><span>No credit card required</span></div></div>}
           </div>
           {pricingError ? <div className="mk-card" role="alert"><p>Pricing is temporarily unavailable. Please try again.</p><button type="button" className="mk-btn" onClick={()=>retryPricing(v=>v+1)}>Retry pricing</button></div> : !catalog ? <div className="mk-card" role="status">Loading plans…</div> : <>
           <div className="mk-plans">
@@ -183,7 +186,8 @@ const Landing = () => {
               const featured = p.key === "growth";
               const pp = perStudent(p);
               return <article className={`mk-plan ${featured ? "featured" : ""}`} key={p.key}>
-                <div className="mk-plan-heading"><h3>{p.name}</h3>{featured && <span className="mk-plan-recommended">Recommended</span>}</div>
+                <div className="mk-plan-heading"><span className="mk-plan-icon"><WorkspaceIcon name={p.key === "enterprise" ? "cap" : featured ? "chart" : "book"} size={22}/></span>{featured && <span className="mk-plan-recommended">Recommended</span>}</div>
+                <h3>{p.name}</h3>
                 <p className="mk-for">{PLAN_BLURB[p.key]}</p>
                 <div className="mk-price">{p.priceInrMonthly == null ? "Custom pricing" : inr(p.priceInrMonthly)}{p.priceInrMonthly != null && <small> / month</small>}</div>
                 <p className="mk-per">{pp ? `About ${inr(pp)} per student/month at full capacity` : p.priceInrMonthly == null ? "Talk to us about your institution" : ""}</p>
@@ -194,6 +198,7 @@ const Landing = () => {
                 {p.priceInrMonthly == null
                   ? <Link to={salesLink} className="mk-btn mk-btn-sales">Contact sales</Link>
                   : <Link to="/signup" className={`mk-btn ${featured ? "mk-btn-primary" : ""}`}>Start free trial</Link>}
+                <h4 className="mk-plan-includes">Plan highlights</h4>
                 <ul className="mk-list mk-plan-summary">
                   <li>College website & academic management</li>
                   <li>Attendance, results & parent portal</li>
@@ -201,7 +206,8 @@ const Landing = () => {
                   {has(p,["onlineExams","library","transport","hostel"]) && <li>Online exams & campus services</li>}
                   {has(p,["parentAlerts"]) && <li>Parent SMS / WhatsApp alerts</li>}
                   {has(p,["campusTools"]) && <li>Campus operations & RFID integration</li>}
-                  {has(p,["customDomain"]) && <li>Your own domain & priority support</li>}
+                  {has(p,["customDomain"]) && <li>Your own domain</li>}
+                  {has(p,["prioritySupport"]) && <li>Priority support</li>}
                 </ul>
                 <details className="mk-plan-details"><summary>All included features</summary><ul className="mk-list">
                   <li>Editable public website</li>
@@ -219,10 +225,10 @@ const Landing = () => {
             })}
           </div>
           <details className="mk-compare">
-            <summary>Compare all plan features <span>{plans.length} plans</span></summary>
+            <summary><span className="mk-compare-title">Compare all plan features</span><span>{plans.length} plans</span></summary>
             <div className="mk-table-wrap">
               <table className="mk-table">
-                <thead><tr><th scope="col">Feature</th>{plans.map(p=><th key={p.key} scope="col">{p.name}</th>)}</tr></thead>
+                <thead><tr><th scope="col">Feature</th>{plans.map(p=><th key={p.key} scope="col" className={p.key === "growth" ? "mk-compare-featured" : undefined}>{p.name}</th>)}</tr></thead>
                 <tbody>
                   {[
                     ["Active students",p=>p.limits.students == null ? "Unlimited" : p.limits.students.toLocaleString("en-IN")],
@@ -230,7 +236,7 @@ const Landing = () => {
                     ["Parent login, results memo & fee view",()=>true],
                     ["Editable public website",()=>true],
                     ...FEATURE_ROWS.map(([label,features])=>[label,p=>has(p,features)])
-                  ].map(([label,value])=><tr key={label}><th scope="row">{label}</th>{plans.map(p=>{const v=value(p);return <td key={p.key} data-plan={p.name} className={v===true?"mk-yes":v===false?"mk-no":undefined}>{v===true?"Included":v===false?"—":v}</td>})}</tr>)}
+                  ].map(([label,value])=><tr key={label}><th scope="row">{label}</th>{plans.map(p=>{const v=value(p);return <td key={p.key} data-plan={p.name} className={[v===true?"mk-yes":v===false?"mk-no":"",p.key==="growth"?"mk-compare-featured":""].filter(Boolean).join(" ")}>{v===true?"Included":v===false?"Not included":v}</td>})}</tr>)}
                 </tbody>
               </table>
             </div>
