@@ -37,7 +37,9 @@ jobs:
       - run: cd backend && node --test --test-concurrency=1 tests/postgres/*.integration.js
       - run: npm test --prefix frontend
       - run: npm run build --prefix frontend
-        env: {VITE_API_URL: "http://localhost:5000/api"}
+        env:
+          NODE_ENV: production
+          VITE_API_URL: "http://localhost:5000/api"
       - run: cd frontend && npx playwright-core install --with-deps chromium
       - run: npm run test:sidebar --prefix frontend
         env: {SIDEBAR_REPORT: "../../sidebar-report.json"}
