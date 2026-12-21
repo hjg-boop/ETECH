@@ -1,6 +1,9 @@
 export default {
   "Student Profile": "విద్యార్థి ప్రొఫైల్",
   "Student directory": "విద్యార్థుల జాబితా",
+  "Import from Excel": "Excel నుండి దిగుమతి చేయండి",
+  "Add student": "విద్యార్థిని జోడించండి",
+  "Academic status": "విద్యా స్థితి",
   "Compact view": "సంక్షిప్త వీక్షణ",
   "Show all columns": "అన్ని కాలమ్‌లు చూపండి",
   "Basic information": "ప్రాథమిక సమాచారం",
