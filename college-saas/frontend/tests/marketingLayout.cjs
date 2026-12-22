@@ -23,7 +23,15 @@ async function verifyMarketingLayout(browser,origin,reportDir){
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Marketing overflow at "+width);
    const cols=await page.locator(".mk-plans").evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(" ").length);
    if(width<600)assert.equal(cols,1);
-   if(width===1280)assert.equal(cols,3);
+   if(width===1280){
+    assert.equal(cols,3);
+    const actions=await page.locator(".mk-plan > .mk-btn").evaluateAll(es=>es.map(e=>e.getBoundingClientRect().top));
+    assert.ok(Math.max(...actions)-Math.min(...actions)<=2,"Desktop plan CTAs are not aligned");
+   }
+   for(const card of await page.locator(".mk-plan").all()){
+    const bounds=await card.locator(".mk-btn").boundingBox();
+    assert.ok(bounds && bounds.height>=44,"Plan CTA touch target is too small");
+   }
    await page.locator(".mk-compare summary").click();
    assert.ok(await page.locator(".mk-compare").evaluate(e=>e.open));
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Comparison overflow at "+width);
