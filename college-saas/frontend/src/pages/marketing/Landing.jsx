@@ -106,6 +106,13 @@ const Landing = () => {
     api.get("/tenants/plans",{signal:controller.signal}).then(r=>setCatalog(r.data.data)).catch(()=>{if(!controller.signal.aborted)setPricingError(true);});
     return ()=>controller.abort();
   }, [pricingAttempt]);
+  // Public marketing can render before the API wakes. Refresh the catalogue,
+  // not the page, when the health gate reconnects.
+  useEffect(() => {
+    const recover = () => { if (!catalog) retryPricing(v => v + 1); };
+    window.addEventListener("campus-api-recovered", recover);
+    return () => window.removeEventListener("campus-api-recovered", recover);
+  }, [catalog]);
   useEffect(()=>{
     if(!menuOpen)return;
     const close=e=>{if(e.key==="Escape"){setMenuOpen(false);document.getElementById("mk-menu-toggle")?.focus();}};

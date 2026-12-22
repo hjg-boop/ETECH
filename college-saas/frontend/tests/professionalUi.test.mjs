@@ -3,35 +3,48 @@ import {readFileSync} from "node:fs";
 const read = file => readFileSync(new URL("../"+file,import.meta.url),"utf8");
 const css = read("src/styles/premium-workspace.css");
 const palette = {
-  platform:"#6d28d9","college-admin":"#1e3a8a",principal:"#9f1239",hod:"#4338ca",faculty:"#0f766e",
-  student:"#0ea5e9",parent:"#ea580c",accountant:"#166534",admission:"#0891b2",exam:"#334155",
-  librarian:"#92400e",warden:"#be185d",transport:"#ca8a04",placement:"#059669",hr:"#475569",website:"#a21caf"
+  canvas:"#f9fafb",card:"#ffffff",border:"#e5e7eb",text:"#1f2937",muted:"#6b7280",
+  teal:"#0d9488","teal-text":"#0f766e","teal-deep":"#115e59","teal-soft":"#ccfbf1",
+  mint:"#10b981","mint-text":"#052e16",magenta:"#ec4899","magenta-text":"#350a20",
+  present:"#16a34a",pending:"#d97706",overdue:"#dc2626"
 };
 const luminance = hex => {
   const rgb=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
   return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
 };
 const contrast=(a,b)=> (Math.max(luminance(a),luminance(b))+.05)/(Math.min(luminance(a),luminance(b))+.05);
-for(const [role,hex] of Object.entries(palette)){
-  const declaration=css.match(new RegExp('\\[data-panel="'+role+'"\\]\\s*\\{([^}]+)\\}'))?.[1];
-  assert.ok(declaration,role+" palette missing");
-  assert.match(declaration,new RegExp("--role-accent: "+hex+";"));
-  const action=declaration.match(/--role-action: (#[0-9a-f]{6});/)?.[1];
-  const light=declaration.match(/--role-light: (#[0-9a-f]{6});/)?.[1];
-  assert.ok(action&&contrast(action,"#ffffff")>=4.5,role+" white-label contrast");
-  assert.ok(light&&contrast(light,"#162136")>=4.5,role+" dark text contrast");
-}
-assert.doesNotMatch(css,/#346247|#45634b|#284c37/i,"One global sage palette must not override role accents");
-assert.match(css,/--dash-bg: #f5f7fa;/);
+for (const [key,color] of Object.entries(palette)) assert.ok(css.includes(`--sf-${key}: ${color};`),key);
+const pairs = [
+  [palette.text,palette.canvas],[palette.muted,palette.canvas],[palette.muted,palette.card],
+  [palette["teal-text"],palette.card],[palette["teal-text"],palette["teal-soft"]],
+  ["#f0fdfa",palette["teal-deep"]],["#ffffff",palette["teal-text"]],
+  ["#ccfbf1",palette["teal-deep"]],["#134e4a",palette["teal-soft"]],
+  [palette["mint-text"],palette.mint],[palette["mint-text"],"#34d399"],
+  [palette["magenta-text"],palette.magenta],
+  ["#166534","#dcfce7"],["#92400e","#fef3c7"],["#b91c1c","#fee2e2"],
+  ["#5eead4","#172525"],["#b7cfce","#172525"],
+  ["#e0f2fe","#1d4ed8"],["#ffffff","#1d4ed8"],["#a7f3d0","#1d4ed8"]
+];
+for(const [fg,bg] of pairs) assert.ok(contrast(fg,bg)>=4.5,`AA contrast ${fg}/${bg}: ${contrast(fg,bg)}`);
+assert.ok(contrast(palette.muted,palette.card)>=3,"input border contrast");
+assert.match(css,/--dash-bg: var\(--sf-canvas\);/);
+assert.match(css,/--dash-nav: var\(--sf-teal-deep\);/);
 assert.match(css,/border-top:3px solid var\(--role-accent\)/);
-assert.match(css,/\.btn-primary \{background:var\(--role-action\)/);
+assert.match(css,/\.btn-primary \{background:var\(--sf-mint\);border-color:var\(--sf-mint-text\);color:var\(--sf-mint-text\)/);
 assert.match(css,/\.sidebar-link\.active \{ background:var\(--premium-nav-active\)/);
 assert.match(css,/\.sidebar-link:hover \{ background:var\(--premium-nav-hover\)/);
 assert.match(css,/--dash-accent: var\(--role-light\)/);
-assert.match(css,/\.badge-success \{background:#dcfce7;color:#166534;/);
-assert.match(css,/\.badge-danger \{background:#fee2e2;color:#b91c1c;/);
-assert.match(css,/\.badge-warning \{background:#fef3c7;color:#92400e;/);
+assert.match(css,/\.badge-success \{background:#dcfce7;color:#166534;.*--sf-present/);
+assert.match(css,/\.badge-danger \{background:#fee2e2;color:#b91c1c;.*--sf-overdue/);
+assert.match(css,/\.badge-warning \{background:#fef3c7;color:#92400e;.*--sf-pending/);
 assert.match(css,/\.badge-info \{background:#dbeafe;color:#1d4ed8;/);
+assert.match(css,/\.login-page \.login-card \{background:#fff;color:var\(--sf-text\)/);
+assert.match(css,/\.login-page \{[\s\S]*?background:radial-gradient\(ellipse at 15% 0%,#1d4ed8,transparent 65%\),#172554;/);
+assert.match(css,/\.notification-badge,\.notification-count,\.unread-badge,\.badge-urgent/);
+assert.equal((css.match(/background:var\(--sf-magenta\)/g)||[]).length,1,"magenta reserved for alert badges");
+const workspace=read("src/styles/campus-workspace.css");
+assert.doesNotMatch(workspace,/\[data-panel="[^"]+"\]\s*\{\s*--dash-accent/,"No older role colors should override the unified palette");
+assert.match(read("src/utils/theme.js"),/return "light";/);
 const source=read("src/pages/marketing/Landing.jsx");
 const pricing=read("src/pages/marketing/marketing.css");
 assert.match(source,/api\.get\("\/tenants\/plans"/);
@@ -47,4 +60,4 @@ for(const path of ["/tenants/usage","/billing/checkout","/billing/sync","/billin
 assert.match(billing,/p\.features\?\.includes\(key\)/);
 assert.match(billing,/billing-plan-grid/);
 assert.match(billing,/className="billing-meter"/);
-console.log("Professional UI: 16 original role hues, accessible action/dark contrast, independent status badges, and catalogue-driven pricing contracts verified.");
+console.log("Professional UI: Student-First palette, 20 AA contrast pairs, login, semantic status colors and catalogue-driven pricing contracts verified.");

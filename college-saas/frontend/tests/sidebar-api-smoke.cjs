@@ -69,32 +69,44 @@ async function fixture(){
  try{
   browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
   // A real browser must stop data-dependent pages before any tenant or auth
-  // request when a stale backend is detected; a healthy retry must recover.
-  {
+  // request when a stale backend or a temporary connection failure is detected.
+  // The new reconnect screen is a polite live status, not an assertive alert.
+  for(const scenario of [
+    {label:"release-guard",message:"The portal and API releases do not match.",status:200},
+    {label:"connection-recovery",message:"The college server may be starting, or your connection may be unavailable.",status:502}
+  ]){
     const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"block"});
     try{
       const page=await context.newPage(), calls=[];
-      let stale=true;
+      let unavailable=true;
       page.on("request",request=>{
         const url=new URL(request.url());
         if(url.origin===origin&&url.pathname.startsWith("/api/"))calls.push(url.pathname);
       });
       await page.route("**/api/health",async route=>{
-        if(!stale)return route.continue();
+        if(!unavailable)return route.continue();
+        if(scenario.status!==200)return route.fulfill({status:scenario.status,json:{success:false}});
         const actual=await route.fetch();
         const data=await actual.json();
         await route.fulfill({response:actual,json:{...data,routeRevision:"stale-release"}});
       });
       await page.goto(origin+"/admin/academic-duties?tenant="+slug,{waitUntil:"domcontentloaded"});
-      await page.getByRole("alert").getByText("The portal and API releases do not match.",{exact:false}).waitFor();
-      await page.waitForLoadState("networkidle");
-      assert.deepEqual([...new Set(calls)],["/api/health"],"Incompatible API must not load tenant or dashboard data");
+      const status=page.locator(".api-health-screen").and(page.getByRole("status"));
+      await status.getByText(scenario.message,{exact:false}).waitFor();
+      await status.getByText("Automatically retrying in",{exact:false}).waitFor();
+      await status.getByRole("button",{name:"Retry now",exact:true}).waitFor();
+      assert.deepEqual([...new Set(calls)],["/api/health"],"Unusable API must not load tenant or dashboard data");
       assert.equal(await page.locator(".dashboard-shell").count(),0);
-      stale=false;
-      await page.getByRole("button",{name:"Retry connection"}).click();
-      await page.waitForURL(url=>url.pathname==="/login",{timeout:20000});
+      // A marker on the window distinguishes SPA recovery from a page reload.
+      await page.evaluate(()=>{window.__etechRecoveryProbe=true;});
+      unavailable=false;
+      // No click, online event or reload: the next scheduled health check must
+      // automatically resume bootstrap and redirect the unauthenticated user.
+      await page.waitForURL(url=>url.pathname==="/login",{timeout:45000});
+      assert.ok(calls.filter(path=>path==="/api/health").length>=2,"Expected an automatic health retry");
       assert.ok(calls.includes("/api/tenants/current"),"Healthy retry must resume college bootstrap");
-      pages.push({label:"release-guard",page:"/admin/academic-duties",calls:calls.length});
+      assert.equal(await page.evaluate(()=>window.__etechRecoveryProbe),true,"Recovery must not reload the document");
+      pages.push({label:scenario.label,page:"/admin/academic-duties",calls:calls.length});
     }finally{await context.close();}
   }
   if(process.env.SIDEBAR_RELEASE_ONLY==="1"){
