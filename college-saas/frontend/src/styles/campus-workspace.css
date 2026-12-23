@@ -1,37 +1,37 @@
 /* Campus Cloud workspace and entry screen palette. College public branding remains configurable. */
 :is(.dashboard-refresh, .campus-entry) {
-  --dash-accent: #1e3a8a;
-  --dash-soft: #e8eefb;
-  --dash-bg: #f5f7fa;
-  --dash-surface: #ffffff;
-  --dash-border: #e2e8f0;
-  --dash-text: #0f172a;
-  --dash-muted: #64748b;
-  --dash-nav: #111c30;
+  --dash-accent: var(--rn-link);
+  --dash-soft: var(--rn-soft);
+  --dash-bg: var(--rn-canvas);
+  --dash-surface: var(--rn-card);
+  --dash-border: var(--rn-border);
+  --dash-text: var(--rn-text);
+  --dash-muted: var(--rn-muted);
+  --dash-nav: var(--rn-navy);
   --ink: var(--dash-text);
   --ink-2: var(--dash-nav);
   --paper: var(--dash-bg);
   --paper-line: var(--dash-border);
   --grey-700: var(--dash-muted);
-  --grey-100: #f1f5f9;
+  --grey-100: var(--rn-canvas);
   --white: var(--dash-surface);
   --teal: var(--dash-accent);
   --brass: var(--dash-accent);
-  --brass-dark: #172554;
+  --brass-dark: var(--rn-blue-hover);
   --font-display: var(--font-body);
   --radius-sm: 7px;
   --radius-md: 10px;
 }
 :root[data-theme="dark"] :is(.dashboard-refresh, .campus-entry) {
-  --dash-accent: #7adaca;
-  --dash-soft: #173c3b;
-  --dash-bg: #0e1726;
-  --dash-surface: #162136;
-  --dash-border: #344257;
-  --dash-text: #f1f5fa;
-  --dash-muted: #bcc9d6;
-  --dash-nav: #101a2c;
-  --grey-100: #223148;
+  --dash-accent: var(--rn-dark-accent);
+  --dash-soft: var(--rn-dark-soft);
+  --dash-bg: var(--rn-dark-canvas);
+  --dash-surface: var(--rn-dark-card);
+  --dash-border: var(--rn-dark-border);
+  --dash-text: var(--rn-dark-text);
+  --dash-muted: var(--rn-dark-muted);
+  --dash-nav: var(--rn-navy);
+  --grey-100: var(--rn-dark-hover);
 }
 .dashboard-shell.dashboard-refresh { background: var(--dash-bg); color: var(--dash-text); }
 .dashboard-refresh .dashboard-sidebar { width: 246px; background: var(--dash-nav); padding: 15px 11px; color: #fff; }
@@ -40,10 +40,10 @@
 .dashboard-refresh .campus-brand-icon img { width: 100%; height: 100%; object-fit: contain; }
 .dashboard-refresh .brand .brand-name { font-size: 19px; font-weight: 750; color: #fff; letter-spacing: -.025em; }
 .dashboard-refresh .brand .brand-role { color: #c4cfde; text-transform: none; letter-spacing: 0; }
-.campus-brand-icon { color: #56d4bd; flex: none; display: inline-flex; }
+.campus-brand-icon { color: var(--rn-blue); flex: none; display: inline-flex; }
 .dashboard-refresh .sidebar-link { min-height: 42px; color: #e3eafa; gap: 11px; }
 .dashboard-refresh .sidebar-link svg { flex-shrink: 0; }
-.dashboard-refresh .dashboard-sidebar .sidebar-link.active { background: var(--dash-accent); color: #fff; }
+.dashboard-refresh .dashboard-sidebar .sidebar-link.active { background: var(--rn-blue); color: var(--rn-on-blue); }
 .dashboard-refresh .dashboard-sidebar .sidebar-link:hover { background: #263850; color: #fff; }
 .dashboard-refresh .dashboard-sidebar .sidebar-link.active:hover { filter: brightness(.9); }
 .dashboard-refresh .dashboard-topbar { min-height: 65px; padding-block: 9px; gap: 10px; background: var(--dash-surface); border-top: 3px solid var(--dash-accent); }
@@ -59,7 +59,7 @@
 .workspace-icon-button:hover { background: var(--dash-soft); color: var(--dash-accent); }
 .dashboard-refresh .page-header h2 { font-size: clamp(1.65rem, 3vw, 2.35rem); font-weight: 760; color: var(--dash-accent); }
 .dashboard-refresh .page-header p { font-size: .95rem; }
-:is(.dashboard-refresh, .campus-entry) :is(.btn-primary, .btn-primary:hover) { background: var(--dash-accent); color: #fff; border-color: var(--dash-accent); }
+:is(.dashboard-refresh, .campus-entry) :is(.btn-primary, .btn-primary:hover) { background: var(--rn-blue); color: var(--rn-on-blue); border-color: var(--rn-blue); }
 :is(.dashboard-refresh, .campus-entry) .btn-primary:hover { filter: brightness(.9); }
 :is(.dashboard-refresh, .campus-entry) .btn-secondary { border-color: var(--dash-border); background: var(--dash-surface); color: var(--dash-text); }
 :is(.dashboard-refresh, .campus-entry) .btn-secondary:hover { background: var(--dash-soft); color: var(--dash-accent); }
@@ -100,7 +100,7 @@
 .campus-student-stats .campus-kpi strong { color: var(--dash-accent); }
 .campus-student-page > .campus-panel { margin-bottom: 14px; }
 .campus-class-list time { min-width: 64px; text-align: center; flex-shrink: 0; }
-.campus-history li { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; padding: 16px; border: 1px solid var(--dash-border); border-inline-start: 5px solid #54af9d; border-radius: 11px; background: var(--dash-surface); }
+.campus-history li { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; padding: 16px; border: 1px solid var(--dash-border); border-inline-start: 5px solid var(--rn-blue); border-radius: 11px; background: var(--dash-surface); }
 .campus-history strong { font-size: clamp(1rem, 2vw, 1.3rem); }
 .campus-entry { min-height: 100vh; background: var(--dash-bg); color: var(--dash-text); }
 .campus-platform .dashboard-content { max-width: 1450px; padding: clamp(14px, 3vw, 30px); }
@@ -134,18 +134,18 @@
   --mk-muted: var(--dash-muted);
   --mk-card: var(--dash-surface);
   --mk-line: var(--dash-border);
-  --mk-accent: var(--college-accent, #1e3a8a);
+  --mk-accent: var(--dash-accent);
   --mk-accent-fg: #fff;
 }
 .campus-entry .login-page { background: var(--dash-bg); }
 .campus-entry :is(.login-shell, .login-card, .card) { background: var(--dash-surface); border-color: var(--dash-border); }
-.campus-entry .login-welcome { background: radial-gradient(circle at 83% 20%, color-mix(in srgb, var(--college-primary, #1e3a8a) 45%, transparent) 0, transparent 47%), #111c30; }
+.campus-entry .login-welcome { background: radial-gradient(circle at 83% 20%, color-mix(in srgb, var(--college-primary, #1e3a8a) 45%, transparent) 0, transparent 47%), var(--rn-navy); }
 .campus-entry .login-welcome-copy h1 span { color: var(--college-accent, #1e3a8a); }
 .campus-entry .login-heading-mark { background: var(--dash-soft); color: var(--college-primary, #1e3a8a); }
 .campus-entry .login-brand > span { color: var(--college-accent, #1e3a8a); }
 .campus-entry .login-brand img { width: 36px; height: 36px; object-fit: contain; }
-.campus-entry .btn-primary { background: var(--college-primary, #1e3a8a); border-color: var(--college-primary, #1e3a8a); }
-.campus-entry .btn-primary:hover { background: color-mix(in srgb, var(--college-primary, #1e3a8a) 88%, #000); border-color: color-mix(in srgb, var(--college-primary, #1e3a8a) 88%, #000); }
+.campus-entry .btn-primary { background: var(--rn-blue); border-color: var(--rn-blue); }
+.campus-entry .btn-primary:hover { background: var(--rn-blue-hover); border-color: var(--rn-blue-hover); }
 .campus-entry .login-heading-mark img { width: 100%; height: 100%; object-fit: contain; }
 
 /* Status colors stay consistent across every college and role. */
@@ -159,8 +159,6 @@
 :root[data-theme="dark"] :is(.status-overdue,.status-absent,.status-rejected) {color:#fca5a5 !important;}
 :root[data-theme="dark"] .status-info {color:#bfdbfe !important;}
 
-.campus-platform { --dash-accent: var(--sf-teal-text); --dash-soft: var(--sf-teal-soft); }
-.campus-platform .sidebar-link.active { background: var(--dash-soft); color: var(--dash-accent); }
 .campus-platform .dashboard-topbar-title, .campus-platform .page-header h2 { color: var(--dash-accent) !important; }
 
 .dashboard-refresh .dashboard-content :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) {
@@ -173,14 +171,14 @@
 .dashboard-refresh .dashboard-sidebar { scrollbar-color: #42536a var(--dash-nav); }
 .campus-public {
   --font-display: var(--font-body);
-  --ink: var(--campus-public-primary, #111c30);
-  --brass: var(--campus-public-accent, #08786d);
-  --brass-dark: var(--campus-public-accent-hover, #066359);
+  --ink: var(--campus-public-primary, var(--rn-navy));
+  --brass: var(--campus-public-accent, var(--rn-blue));
+  --brass-dark: var(--campus-public-accent-hover, var(--rn-blue-hover));
   --teal: var(--brass);
-  --paper-line: #dedfdc;
-  background: #f8f6f2;
+  --paper-line: var(--rn-border);
+  background: var(--rn-canvas);
 }
-:root[data-theme="dark"] .campus-public { background: #0e1726; --paper-line: #344257; }
+:root[data-theme="dark"] .campus-public { background: var(--rn-dark-canvas); --paper-line: var(--rn-dark-border); }
 @media (min-width: 901px) {
   .dashboard-refresh .dashboard-topbar #mobile-menu-btn { display: none; }
 }

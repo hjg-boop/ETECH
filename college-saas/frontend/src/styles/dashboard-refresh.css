@@ -1,25 +1,25 @@
 .dashboard-refresh {
-  --dash-accent: #244ed3;
-  --dash-soft: #edf2ff;
-  --dash-bg: #f4f7fc;
-  --dash-surface: #fff;
-  --dash-border: #dce4ef;
-  --dash-text: #17243b;
-  --dash-muted: #52617a;
-  --dash-nav: #101e39;
+  --dash-accent: var(--rn-link);
+  --dash-soft: var(--rn-soft);
+  --dash-bg: var(--rn-canvas);
+  --dash-surface: var(--rn-card);
+  --dash-border: var(--rn-border);
+  --dash-text: var(--rn-text);
+  --dash-muted: var(--rn-muted);
+  --dash-nav: var(--rn-navy);
   color: var(--dash-text);
   background: var(--dash-bg);
 }
 
 :root[data-theme="dark"] .dashboard-refresh {
-  --dash-accent: #a9bdff;
-  --dash-soft: #24365d;
-  --dash-bg: #0d1526;
-  --dash-surface: #151f34;
-  --dash-border: #30405d;
-  --dash-text: #ecf2ff;
-  --dash-muted: #aebbd3;
-  --dash-nav: #0b1426;
+  --dash-accent: var(--rn-dark-accent);
+  --dash-soft: var(--rn-dark-soft);
+  --dash-bg: var(--rn-dark-canvas);
+  --dash-surface: var(--rn-dark-card);
+  --dash-border: var(--rn-dark-border);
+  --dash-text: var(--rn-dark-text);
+  --dash-muted: var(--rn-dark-muted);
+  --dash-nav: var(--rn-navy);
 }
 
 .dashboard-refresh .dashboard-sidebar {
@@ -37,8 +37,8 @@
   padding: 8px 12px;
   color: #d9e3f6;
 }
-.dashboard-refresh .sidebar-link:hover { background: #27395b; color: #fff; }
-.dashboard-refresh .sidebar-link.active { background: var(--dash-soft); color: var(--dash-accent); font-weight: 700; }
+.dashboard-refresh .sidebar-link:hover { background: var(--rn-nav-hover); color: #fff; }
+.dashboard-refresh .sidebar-link.active { background: var(--rn-blue); color: var(--rn-on-blue); font-weight: 700; }
 .dashboard-refresh .dashboard-signout { width: 100%; background: transparent; text-align: left; }
 
 .dashboard-refresh .dashboard-topbar {
@@ -127,7 +127,7 @@
   text-align: start;
   cursor: pointer;
 }
-.dashboard-refresh .sidebar-group-toggle:is(:hover, .has-active) { background: #27395b; }
+.dashboard-refresh .sidebar-group-toggle:is(:hover, .has-active) { background: var(--rn-nav-hover); }
 .dashboard-refresh .sr-only {
   position: absolute;
   width: 1px;

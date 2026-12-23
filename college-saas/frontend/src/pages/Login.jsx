@@ -92,7 +92,7 @@ const Login = () => {
     }
   };
 
-  if(mfa) return <main className="loading-state"><MfaVerification client={api} base="/auth" {...mfa} onComplete={data=>{
+  if(mfa) return <main className="loading-state portal-auth-screen"><MfaVerification client={api} base="/auth" {...mfa} onComplete={data=>{
     completeMfa(data);navigate("/"+data.user.role);
   }}/></main>;
   return (

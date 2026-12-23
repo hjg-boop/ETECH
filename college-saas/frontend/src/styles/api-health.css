@@ -1,35 +1,35 @@
 .api-health-screen {
  min-height: 100vh; min-height: 100dvh; padding: 24px 16px;
  display: grid; place-items: center;
- background: radial-gradient(ellipse at 20% 0%, #1d4ed8, transparent 62%), #172554;
+ background: radial-gradient(ellipse at 20% 0%, var(--rn-blue-hover), transparent 62%), var(--rn-navy);
  color-scheme: light;
 }
 .api-health-banner {
  display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
- gap: .75rem; padding: .85rem 1rem; background: #f0fdfa; color: #115e59;
- border-bottom: 1px solid #99f6e4;
+ gap: .75rem; padding: .85rem 1rem; background: var(--rn-soft); color: var(--rn-navy);
+ border-bottom: 1px solid #bfdbfe;
  font-size: .92rem; text-align: center; line-height: 1.5;
 }
 .api-health-banner p { margin: 0; color: inherit; }
 .api-health-banner button {
- min-height: 44px; border: 1px solid #0f766e; border-radius: 8px;
- padding: .45rem .85rem; background: #10b981; color: #052e16; font: inherit;
+ min-height: 44px; border: 1px solid var(--rn-link); border-radius: 8px;
+ padding: .45rem .85rem; background: var(--rn-blue); color: var(--rn-on-blue); font: inherit;
  font-weight: 700; cursor: pointer;
 }
-.api-health-banner button:hover { background: #34d399; }
-.api-health-banner button:focus-visible { outline: 2px solid #0f766e; outline-offset: 3px; }
+.api-health-banner button:hover { background: var(--rn-blue-hover); }
+.api-health-banner button:focus-visible { outline: 2px solid var(--rn-link); outline-offset: 3px; }
 .api-health-blocked {
  width: min(100%, 440px); padding: clamp(24px, 5vw, 38px); flex-direction: column;
- border: 1px solid #e5e7eb; border-radius: 18px; background: #fff; color: #1f2937;
+ border: 1px solid var(--rn-border); border-radius: 18px; background: #fff; color: var(--rn-text);
  box-shadow: 0 20px 60px #0f172a40;
 }
-.api-health-screen .api-health-blocked h2 { margin: 0; font-family: var(--font-body); color: #1f2937; font-size: 1.35rem; }
-.api-health-blocked p { color: #6b7280; }
+.api-health-screen .api-health-blocked h2 { margin: 0; font-family: var(--font-body); color: var(--rn-text); font-size: 1.35rem; }
+.api-health-blocked p { color: var(--rn-muted); }
 .api-health-retry { display:flex; flex-wrap:wrap; align-items:center; gap:10px; justify-content:center; }
 .api-health-blocked .api-health-retry { flex-direction:column; font-size:.85rem; }
-.api-health-blocked .api-health-retry span { color:#4b5563; }
+.api-health-blocked .api-health-retry span { color:var(--rn-muted); }
 .api-health-spinner {
- width: 38px; height: 38px; border: 4px solid #ccfbf1; border-top-color: #0f766e;
+ width: 38px; height: 38px; border: 4px solid var(--rn-soft); border-top-color: var(--rn-link);
  border-radius: 50%; animation: api-health-spin 1s linear infinite;
 }
 @keyframes api-health-spin { to { transform: rotate(360deg); } }

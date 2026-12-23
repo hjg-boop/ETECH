@@ -77,6 +77,7 @@ async function fixture(){
   ]){
     const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"block"});
     try{
+      await context.addInitScript(()=>localStorage.setItem("cp_theme","light"));
       const page=await context.newPage(), calls=[];
       let unavailable=true;
       page.on("request",request=>{
@@ -106,6 +107,13 @@ async function fixture(){
       assert.ok(calls.filter(path=>path==="/api/health").length>=2,"Expected an automatic health retry");
       assert.ok(calls.includes("/api/tenants/current"),"Healthy retry must resume college bootstrap");
       assert.equal(await page.evaluate(()=>window.__etechRecoveryProbe),true,"Recovery must not reload the document");
+      const loginCard=page.locator(".login-page .login-card");
+      await loginCard.waitFor();
+      assert.equal(await loginCard.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(255, 255, 255)","Mobile sign-in must use the white card");
+      const loginButton=loginCard.locator(".login-submit");
+      await loginButton.waitFor();
+      assert.equal(await loginButton.evaluate(el=>getComputedStyle(el).backgroundColor),await loginButton.isDisabled()?"rgb(219, 234, 254)":"rgb(37, 99, 235)","Mobile sign-in button must use the Royal Navy theme");
+      assert.ok(await loginButton.evaluate(el=>el.getBoundingClientRect().height>=44),"Mobile sign-in touch target");
       pages.push({label:scenario.label,page:"/admin/academic-duties",calls:calls.length});
     }finally{await context.close();}
   }
@@ -156,6 +164,7 @@ async function fixture(){
     const value=platform?signPlatformToken(id,version):token(id,role,tenantId,{version});
     await context.addCookies([{name:session.name(req,platform?"platform":"college"),value,url:origin,httpOnly:true,sameSite:"Lax"}]);
     await context.addInitScript(({slug,platform})=>{
+     localStorage.setItem("cp_theme","light");
      if(platform){sessionStorage.setItem("platformSignedIn","1");}else{localStorage.setItem("cp_tenant",slug);localStorage.setItem("cp_user","{}");}
     },{slug,platform});
     await context.route("**/*",route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
@@ -212,12 +221,31 @@ async function fixture(){
       }
     }
     if(process.env.SIDEBAR_GROWTH_ONLY==="1")links=({admin:["/admin/growth","/admin/timetable"],student:["/student/development"],faculty:["/faculty/substitutions"],hod:["/faculty/substitutions"],accountant:["/accountant/campus-charges"],parent:["/parent"],admission_officer:["/staff/growth/crm"],placement_officer:["/staff/growth/development"],examination_cell:["/staff/growth/exam"],platform_partner:["/platform/partner"]})[label]||[];
+    let paletteChecked=false;
     for(const href of [...new Set(links)]){
       current=href;let start=records.length;
       await page.goto(origin+href,{waitUntil:"domcontentloaded",timeout:15000});
       if(!platform) await page.locator(".dashboard-shell").waitFor({timeout:5000}).catch(()=>{});
       await page.waitForLoadState("networkidle",{timeout:8000}).catch(()=>{});
       await Promise.allSettled(pending);pending=[];
+      // Check the computed palette on the first rendered workspace of each
+      // role rather than checking CSS source alone (lazy CSS can override it).
+      if(!paletteChecked && await page.locator(".dashboard-shell.dashboard-refresh .dashboard-sidebar").count()){
+        const colors=await page.locator(".dashboard-shell.dashboard-refresh").first().evaluate(shell=>{
+          const active=shell.querySelector(".dashboard-sidebar .sidebar-link.active");
+          return {canvas:getComputedStyle(shell).backgroundColor,
+            sidebar:getComputedStyle(shell.querySelector(".dashboard-sidebar")).backgroundColor,
+            activeBg:active?getComputedStyle(active).backgroundColor:null,
+            activeFg:active?getComputedStyle(active).color:null};
+        });
+        assert.equal(colors.canvas,"rgb(245, 247, 251)",label+" Royal Navy canvas");
+        assert.equal(colors.sidebar,"rgb(20, 33, 61)",label+" Royal Navy sidebar");
+        if(colors.activeBg!==null){
+          assert.equal(colors.activeBg,"rgb(37, 99, 235)",label+" Royal Navy selected navigation");
+          assert.equal(colors.activeFg,"rgb(255, 255, 255)",label+" selected navigation text");
+        }
+        paletteChecked=true;
+      }
       if(process.env.SIDEBAR_GROWTH_ONLY==="1"){
         const nav=page.locator(".growth-tabs button");
         const count=await nav.count();

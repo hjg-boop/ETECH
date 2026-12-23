@@ -2,6 +2,7 @@ const assert=require("node:assert/strict");
 async function verifyMarketingLayout(browser,origin,reportDir){
  const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"block"});
  try{
+  await context.addInitScript(()=>localStorage.setItem("cp_theme","light"));
   await context.route("**/*",route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   const page=await context.newPage(),errors=[];
   page.on("pageerror",e=>errors.push(e.message));
@@ -10,6 +11,12 @@ async function verifyMarketingLayout(browser,origin,reportDir){
   const catalog=(await (await response).json()).data;
   await page.locator(".mk-plan").first().waitFor();
   assert.equal(await page.locator(".mk-plan").count(),catalog.plans.length);
+  assert.equal(await page.locator(".mk-landing").evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(245, 247, 251)");
+  const featured=page.locator(".mk-plan.featured");
+  assert.equal(await featured.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(255, 255, 255)");
+  const featuredAction=featured.locator(".mk-btn-primary");
+  assert.equal(await featuredAction.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(37, 99, 235)");
+  assert.equal(await featuredAction.evaluate(el=>getComputedStyle(el).color),"rgb(255, 255, 255)");
   for(const plan of catalog.plans){
    const card=page.locator(".mk-plan").filter({has:page.getByRole("heading",{name:plan.name,exact:true})});
    assert.equal(await card.locator(".mk-price").innerText(),plan.priceInrMonthly==null?"Custom pricing":`₹${plan.priceInrMonthly.toLocaleString("en-IN")} / month`);
@@ -51,6 +58,16 @@ async function verifyMarketingLayout(browser,origin,reportDir){
   assert.equal(await page.locator("#mk-nav-links").isVisible(),false);
   const first=page.locator(".mk-plan").first();await first.locator("summary").click();
   assert.ok(await first.locator("details").evaluate(e=>e.open));
+  // Verify the signup card and its disabled state in the smallest mobile layout.
+  await page.setViewportSize({width:320,height:844});
+  await page.goto(origin+"/signup",{waitUntil:"domcontentloaded"});
+  const signup=page.locator(".mk-signup .mk-form");
+  await signup.waitFor();
+  assert.equal(await signup.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(255, 255, 255)");
+  const submit=signup.locator("button[type=submit]");
+  assert.ok(await submit.isDisabled());
+  assert.ok(await submit.evaluate(el=>el.getBoundingClientRect().height>=44));
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Signup horizontal overflow");
   assert.equal(errors.length,0,JSON.stringify(errors));
   console.log("Pricing catalogue, 320/390/768/1280px layouts, comparison, nav and plan details verified.");
  }finally{await context.close()}

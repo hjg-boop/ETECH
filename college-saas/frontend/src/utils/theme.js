@@ -1,4 +1,4 @@
-// Light / dark theme. A saved choice wins; otherwise use the Student-First light palette. Applied as data-theme on <html>
+// Light / dark theme. A saved choice wins; otherwise use the Royal Navy light palette. Applied as data-theme on <html>
 // (index.html applies it before first paint so there is no flash).
 const KEY = "cp_theme";
 
