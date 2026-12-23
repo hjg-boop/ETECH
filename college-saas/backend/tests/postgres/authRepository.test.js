@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createAuthRepository } = require('../../services/postgres/authRepository');
+const { createAuthRepository } = require('../../modules/identity/services/authRepository');
 
 function mockPrisma() {
   const calls = [];

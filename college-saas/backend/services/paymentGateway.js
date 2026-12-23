@@ -4,7 +4,7 @@
 const crypto = require('node:crypto');
 const razor = require('../utils/razorpay');
 const {decrypt} = require('../utils/secretBox');
-const {fail} = require('./postgres/operations');
+const {fail} = require('../modules/operations/services/operations');
 const providers = ['razorpay','cashfree','payu'];
 const sha = s => crypto.createHash('sha512').update(s).digest('hex');
 const equal = (a,b) => typeof b==='string' && Buffer.byteLength(a)===Buffer.byteLength(b) && crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b));

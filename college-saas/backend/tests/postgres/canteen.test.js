@@ -4,9 +4,9 @@ test('canteen ledger, isolation, races and webhook replay',{skip:!enabled},async
  process.env.DATABASE_URL=process.env.CANTEEN_TEST_DATABASE_URL;
  process.env.NODE_ENV='test';process.env.JWT_SECRET=crypto.randomBytes(32).toString('hex');
  process.env.CANTEEN_ALLOW_TEST_PAYMENTS='true';
- const db=require('../../services/db/prisma'), app=require('../../server'), w=require('../../services/postgres/canteenWallet');
+ const db=require('../../services/db/prisma'), app=require('../../server'), w=require('../../modules/canteen/services/canteenWallet');
  const {newId}=require('../../services/db/id'), sign=require('../../utils/generateToken');
- const {encrypt}=require('../../utils/secretBox'), pay=require('../../services/postgres/canteenPayments');
+ const {encrypt}=require('../../utils/secretBox'), pay=require('../../modules/canteen/services/canteenPayments');
  const tenants=[];
  for(let i=0;i<2;i++) {
   const id=newId(),slug='canteen-test-'+id;

@@ -3,7 +3,7 @@ test('daily attendance: carryover, protected periods, approvals, automatic late 
   assert.equal(process.env.CONFIRM_DISPOSABLE_POSTGRES,'YES');
   process.env.NODE_ENV='test';process.env.JWT_SECRET=crypto.randomBytes(32).toString('hex');
   const db=require('../../services/db/prisma'),app=require('../../server'),sign=require('../../utils/generateToken'),{newId}=require('../../services/db/id');
-  const {localClock,dateOnly}=require('../../services/postgres/attendanceDayFlow'),{processTenant}=require('../../services/postgres/attendanceDayScheduler');
+  const {localClock,dateOnly}=require('../../modules/attendance/services/attendanceDayFlow'),{processTenant}=require('../../modules/attendance/services/attendanceDayScheduler');
   const fixtures=[];
   const day=localClock().day;
   const beforeCutoff=new Date(day+'T06:00:00+05:30'),afterCutoff=new Date(day+'T23:59:00+05:30');

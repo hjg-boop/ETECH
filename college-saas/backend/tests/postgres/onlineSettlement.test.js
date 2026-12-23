@@ -8,7 +8,7 @@ const { makeSettler, toPaise, validateOrderRequest } = require('../../services/o
 const rzp = require('../../utils/razorpay');
 const { encrypt, decrypt } = require('../../utils/secretBox');
 const schema = fs.readFileSync(path.join(__dirname, '../../prisma/schema.prisma'), 'utf8');
-const ctrl = fs.readFileSync(path.join(__dirname, '../../controllers/postgres/onlineFeeController.js'), 'utf8');
+const ctrl = fs.readFileSync(path.join(__dirname, '../../modules/finance/controllers/onlineFeeController.js'), 'utf8');
 
 const body = m => { const s = schema.indexOf(`model ${m} {`); return schema.slice(s, schema.indexOf('\n}', s)); };
 
@@ -94,7 +94,7 @@ test('an uncaptured payment releases the order so it can be retried', async () =
 });
 
 test('the online-fee routes use PostgreSQL auth and keep the public signed webhook', () => {
-  const routes = fs.readFileSync(path.join(__dirname, '../../routes/onlineFeeRoutes.js'), 'utf8');
+  const routes = fs.readFileSync(path.join(__dirname, '../../modules/finance/routes/onlineFeeRoutes.js'), 'utf8');
   assert.match(routes, /protectPostgres/); assert.match(routes, /webhook\/:tenantId/);
   assert.ok(routes.indexOf('webhook') < routes.indexOf('router.use(protectPostgres'));
 });

@@ -1,12 +1,12 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { money, validateCategory, validatePaymentMode, receiptNumber, summarizeAccount } = require('../../services/fees/feeRules');
+const { money, validateCategory, validatePaymentMode, receiptNumber, summarizeAccount } = require('../../modules/finance/services/feeRules');
 const fs = require('node:fs');
 const path = require('node:path');
 const schema = fs.readFileSync(path.join(__dirname, '../../prisma/schema.prisma'), 'utf8');
-const routes = fs.readFileSync(path.join(__dirname, '../../routes/feeRoutes.js'), 'utf8');
-const onlineRoutes = fs.readFileSync(path.join(__dirname, '../../routes/onlineFeeRoutes.js'), 'utf8');
+const routes = fs.readFileSync(path.join(__dirname, '../../modules/finance/routes/feeRoutes.js'), 'utf8');
+const onlineRoutes = fs.readFileSync(path.join(__dirname, '../../modules/finance/routes/onlineFeeRoutes.js'), 'utf8');
 
 test('money accepts finite INR values and rounds to paise', () => {
   assert.equal(money('120.456'), 120.46);
@@ -55,6 +55,6 @@ test('finance schema enforces tenant-scoped composite keys and fixed-precision m
 test('fee routes use the PostgreSQL principal directly', () => {
 
   assert.match(routes, /protectPostgres/);
-  assert.match(onlineRoutes, /controllers\/postgres\/onlineFeeController/);
+  assert.match(onlineRoutes, /controllers\/onlineFeeController/);
   assert.match(onlineRoutes, /protectPostgres/);
 });

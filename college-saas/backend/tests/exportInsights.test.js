@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { postgresSources } = require("../services/postgres/tenantExport");
+const { postgresSources } = require("../modules/data/services/tenantExport");
 const { bucketWeeks, lastMonths, weekStart } = require("../utils/insights");
 
 test("tenant export includes business records and excludes platform accounts and audit", () => {

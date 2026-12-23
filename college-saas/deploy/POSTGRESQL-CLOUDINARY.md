@@ -41,7 +41,7 @@ PostgreSQL stores file references and Cloudinary stores the new file bytes. Webs
 
 ## 3. Deploy the React frontend on Vercel
 
-Import the same Git repository into Vercel as a Vite project. Set the root directory to `frontend` and set `VITE_API_URL=https://your-api.onrender.com/api`. Deploy, then set the actual site origin as `CLIENT_URL` on Render. Redeploy Vercel after changing any `VITE_*` variable.
+Import the same Git repository into Vercel as a Vite project. Set the root directory to `college-saas/frontend` and set `VITE_API_URL=https://your-api.onrender.com/api`. Deploy, then set the actual site origin as `CLIENT_URL` on Render. Redeploy Vercel after changing any `VITE_*` variable.
 
 Use `/signup` at the marketing site to register a synthetic college. After registration, open `/login?tenant=your-college-slug` on a shared Vercel domain. For a single-college installation, `VITE_DEFAULT_TENANT` can set the default slug. For multiple colleges with branded subdomains, set `VITE_ROOT_DOMAIN` on Vercel and `ROOT_DOMAIN` on Render. Configure DNS and domains separately for the chosen hostnames.
 

@@ -15,7 +15,7 @@ test("PostgreSQL tenant routing, notices, and online settlement", async (t) => {
   const prisma = require("../../services/db/prisma");
   const app = require("../../server");
   const gateway = require("../../utils/razorpay");
-  const { settleOrder } = require("../../services/postgres/onlineSettlement");
+  const { settleOrder } = require("../../modules/finance/services/onlineSettlement");
   const id = () => randomBytes(12).toString("hex");
   const server = app.listen(0, "127.0.0.1");
   t.after(async () => {

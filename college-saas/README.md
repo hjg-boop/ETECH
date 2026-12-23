@@ -2,6 +2,12 @@
 
 A multi-tenant college portal built with React, Express, Prisma, and PostgreSQL.
 
+Run the commands below from `college-saas/`. The Git repository also contains the active CI workflow at `.github/workflows/route-audit.yml`.
+
+- [Documentation index](docs/README.md)
+- [Repository structure and deployment paths](docs/architecture/REPOSITORY-STRUCTURE.md)
+- [Render and Vercel deployment](deploy/RENDER-VERCEL.md)
+
 ## Local setup
 
 Use Node.js 22 or later and an empty PostgreSQL database. Copy `.env.example` to `.env`, then set `DATABASE_URL`, `JWT_SECRET`, and `CLIENT_URL`. Set a distinct 32-byte `ENCRYPTION_KEY` for production. The environment template lists provider settings.
@@ -38,7 +44,7 @@ Google email; it does not create new accounts.
 
 ## Deployment
 
-Set the backend root directory to `backend`, generate the Prisma client during the build, and run `npm run db:migrate:deploy` as a release step. Start with `npm start`. Set the frontend root directory to `frontend` and build with `npm run build`. Configure `VITE_API_URL` with the backend API URL.
+Set the backend root directory to `college-saas/backend`, generate the Prisma client during the build, and run `npm run db:migrate:deploy` as a release step. Start with `npm start`. Set the frontend root directory to `college-saas/frontend` and build with `npm run build`. Configure `VITE_API_URL` with the backend API URL.
 
 For historical data and reconciliation, see the [PostgreSQL cutover guide](database/postgres/POSTGRESQL_CUTOVER.md).
 
@@ -50,9 +56,9 @@ General uploads use `backend/uploads/` by default. Protect that directory with a
 
 ## API overview
 
-API responses generally follow `{ success, message, data }`. Browser authentication uses HttpOnly session cookies from `POST /api/auth/login` and `POST /api/platform/login`, with MFA when required. Send credentials and the CSRF nonce from `GET /api/session/csrf` on browser writes. Bearer authentication is limited to automated tests and the explicit non-production staging fallback. See [security and deployment](SECURITY-AND-DEPLOYMENT.md) for same-site and cross-origin settings.
+API responses generally follow `{ success, message, data }`. Browser authentication uses HttpOnly session cookies from `POST /api/auth/login` and `POST /api/platform/login`, with MFA when required. Send credentials and the CSRF nonce from `GET /api/session/csrf` on browser writes. Bearer authentication is limited to automated tests and the explicit non-production staging fallback. See [security and deployment](docs/security/SECURITY-AND-DEPLOYMENT.md) for same-site and cross-origin settings.
 
-The current schema has 70 migrations; run `npm run db:migrate:deploy` with the intended database before starting the new backend. The [staff profile release report](STAFF-PROFILE-RELEASE-REPORT.md) and [progress log](PROGRESS.md) describe validated scope and remaining gaps.
+The current schema has 70 migrations; run `npm run db:migrate:deploy` with the intended database before starting the new backend. The [staff profile release report](docs/release-reports/STAFF-PROFILE-RELEASE-REPORT.md) and [progress log](docs/release-reports/PROGRESS.md) describe validated scope and remaining gaps.
 
 | Method | Route                          | Access                  |
 |--------|--------------------------------|--------------------------|
@@ -92,19 +98,19 @@ The current schema has 70 migrations; run `npm run db:migrate:deploy` with the i
 
 ## Staff workspaces
 
-See [Staff Workspaces](STAFF-WORKSPACES.md) for delegated access, payroll drafting permissions, migrations and verification.
+See [Staff Workspaces](docs/modules/STAFF-WORKSPACES.md) for delegated access, payroll drafting permissions, migrations and verification.
 
 ## Campus operations and approvals
 
-See [Campus Operations](CAMPUS-OPERATIONS.md) for workspace setup, Mid Result approvals, installation and test instructions.
+See [Campus Operations](docs/modules/CAMPUS-OPERATIONS.md) for workspace setup, Mid Result approvals, installation and test instructions.
 
 ## Extended exam and staff operations
 
-See [Extended Operations](EXTENDED-OPERATIONS.md) for semester approvals, seating, placement documents, staff attendance and payroll, asset history, and visitor passes.
+See [Extended Operations](docs/modules/EXTENDED-OPERATIONS.md) for semester approvals, seating, placement documents, staff attendance and payroll, asset history, and visitor passes.
 
 ## Current release
 
-See [Release verification](RELEASE-VERIFICATION.md) for implementation status, deployment, tests and remaining production acceptance.
+See [Release verification](docs/release-reports/RELEASE-VERIFICATION.md) for implementation status, deployment, tests and remaining production acceptance.
 
 For the deployment-ready backup timer and connection templates, see [Managed PostgreSQL deployment](deploy/backup/README.md).
 
@@ -112,15 +118,15 @@ For the Render Blueprint, Vercel and live integration checklist, see [Production
 
 ## Master prompt status
 
-See [Master prompt implementation status](MASTER-PROMPT-STATUS.md) for the latest payroll, meetings, reporting, and release acceptance status.
+See [Master prompt implementation status](docs/release-reports/MASTER-PROMPT-STATUS.md) for the latest payroll, meetings, reporting, and release acceptance status.
 
 ## Cashless canteen
 
-See [Canteen wallet setup and operations](CANTEEN-WALLET-GUIDE.md) and the Telugu setup handbook.
+See [Canteen wallet setup and operations](docs/modules/CANTEEN-WALLET-GUIDE.md) and the Telugu setup handbook.
 
 ### Route audit checkpoint
 
-See [PROGRESS.md](PROGRESS.md) for the continuation scope and verified phase boundary. API and frontend contract version 1.1.0; if `VITE_EXPECTED_API_VERSION` is explicitly configured, update it to `1.1.0`. Run `npm run audit:routes --prefix backend` for the static inventory; computed URLs require runtime checking. The repository-root GitHub Actions workflow runs the real PostgreSQL/Chromium sidebar test. Deploy the backend and migrations before the matching frontend. This local verification does not prove hosted connectivity or live integrations.
+See [docs/release-reports/PROGRESS.md](docs/release-reports/PROGRESS.md) for the continuation scope and verified phase boundary. API and frontend contract version 1.1.0; if `VITE_EXPECTED_API_VERSION` is explicitly configured, update it to `1.1.0`. Run `npm run audit:routes --prefix backend` for the static inventory; computed URLs require runtime checking. The repository-root GitHub Actions workflow runs the real PostgreSQL/Chromium sidebar test. Deploy the backend and migrations before the matching frontend. This local verification does not prove hosted connectivity or live integrations.
 
 ### Hostel and transport eligibility
 
@@ -132,11 +138,11 @@ Review warnings in Admin → Students, Hostel → Residence and hostel fee check
 
 ## Latest continuation: payment adapters, migration tool and partners
 
-See [ETECH-Remaining-Phases-Report.md](ETECH-Remaining-Phases-Report.md) for the 69-migration release, feature boundaries and test results. Use [SECURITY-AND-DEPLOYMENT.md](SECURITY-AND-DEPLOYMENT.md) and [TELUGU-SETUP.md](TELUGU-SETUP.md) before enabling the new gateways or inviting a partner. Cashfree / PayU live use is disabled by default and has not passed live merchant verification.
+See [docs/release-reports/ETECH-Remaining-Phases-Report.md](docs/release-reports/ETECH-Remaining-Phases-Report.md) for the 69-migration release, feature boundaries and test results. Use [docs/security/SECURITY-AND-DEPLOYMENT.md](docs/security/SECURITY-AND-DEPLOYMENT.md) and [docs/setup/TELUGU-SETUP.md](docs/setup/TELUGU-SETUP.md) before enabling the new gateways or inviting a partner. Cashfree / PayU live use is disabled by default and has not passed live merchant verification.
 
 ## Final security/UI polish checkpoint
 
-See [ETECH-Final-Verification-Report.md](ETECH-Final-Verification-Report.md). The new lockfiles are required. Prisma stays at 6.19.3; scoped transitive dependency overrides passed the full disposable DB and build gate. Both npm audit modes report zero findings for backend and frontend at verification time. The shared row actions and Telugu catalog are verified within the report's stated scope.
+See [docs/release-reports/ETECH-Final-Verification-Report.md](docs/release-reports/ETECH-Final-Verification-Report.md). The new lockfiles are required. Prisma stays at 6.19.3; scoped transitive dependency overrides passed the full disposable DB and build gate. Both npm audit modes report zero findings for backend and frontend at verification time. The shared row actions and Telugu catalog are verified within the report's stated scope.
 
 ## Campus growth workflows
-See [GROWTH-FEATURES.md](GROWTH-FEATURES.md) for the 70-migration release, new panels, verification and limitations. The backend and the frontend compatibility contract must be deployed together (backend first).
+See [docs/modules/GROWTH-FEATURES.md](docs/modules/GROWTH-FEATURES.md) for the 70-migration release, new panels, verification and limitations. The backend and the frontend compatibility contract must be deployed together (backend first).

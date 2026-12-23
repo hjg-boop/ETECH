@@ -21,9 +21,9 @@ test('date validation rejects malformed and impossible calendar dates', () => {
 
 test('teaching routes select PostgreSQL handlers directly', () => {
   for (const file of ['attendanceRoutes.js', 'timetableRoutes.js', 'examRoutes.js', 'marksRoutes.js']) {
-    const source = fs.readFileSync(path.join(__dirname, '../../routes', file), 'utf8');
+    const source = fs.readFileSync(path.join(__dirname, '../../modules', file === 'attendanceRoutes.js' ? 'attendance' : 'academics', 'routes', file), 'utf8');
 
-    assert.match(source, /controllers\/postgres\/teachingController/);
+    assert.match(source, /controllers\/teachingController/);
     assert.match(source, /protectPostgres/);
   }
 });

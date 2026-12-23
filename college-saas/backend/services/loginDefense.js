@@ -2,7 +2,7 @@ const crypto = require('node:crypto');
 const wrap = require('express-async-handler');
 const prisma = require('./db/prisma');
 const { newId } = require('./db/id');
-const { audit } = require('./postgres/audit');
+const { audit } = require('../modules/data/services/audit');
 const { sendEmail } = require('./messaging');
 
 const day = 86400000;

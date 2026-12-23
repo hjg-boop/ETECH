@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {countAttendance}=require('../../services/postgres/attendanceBalance');
+const {countAttendance}=require('../../modules/attendance/services/attendanceBalance');
 test('opening balances count once, dated reports never allocate ambiguous summaries',()=>{
  const b={studentId:'s',subjectId:'m',year:1,semester:1,classesHeld:10,classesAttended:8,rangeStart:'2026-01-01',rangeEnd:'2026-01-10'};
  const s=(date,status)=>({subjectId:'m',year:1,semester:1,date,records:[{student:'s',status}]});

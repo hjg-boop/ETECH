@@ -3,7 +3,7 @@ test('scholarship payment bounds, idempotent awards, receipts and tenant isolati
  assert.equal(process.env.CONFIRM_DISPOSABLE_POSTGRES,'YES');
  process.env.NODE_ENV='test';process.env.JWT_SECRET=crypto.randomBytes(32).toString('hex');
  const db=require('../../services/db/prisma'),app=require('../../server'),{newId}=require('../../services/db/id');
- const sign=require('../../utils/generateToken'),{readFunding,headAllocation}=require('../../services/fees/scholarshipAllocation');
+ const sign=require('../../utils/generateToken'),{readFunding,headAllocation}=require('../../modules/finance/services/scholarshipAllocation');
  const tenants=[];
  for(let i=0;i<2;i++){
   const tenantId=newId(),slug='scholarship-'+tenantId;

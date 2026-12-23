@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 // Load only the transaction helper against an isolated Prisma double.
 // Restore the require cache immediately so other tests never see the double.
 const dbPath = require.resolve('../services/db/prisma');
-const opsPath = require.resolve('../services/postgres/operations');
+const opsPath = require.resolve('../modules/operations/services/operations');
 const previousDb = require.cache[dbPath];
 const previousOps = require.cache[opsPath];
 const db = { $transaction: async () => { throw new Error('Unexpected transaction'); } };

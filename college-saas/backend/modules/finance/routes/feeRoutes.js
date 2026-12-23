@@ -1,0 +1,42 @@
+const express = require("express");
+const router = express.Router();
+
+const controller = require("../controllers/feeController");
+const { authorize } = require("../../../middleware/authMiddleware");
+const { protectPostgres } = require("../../../middleware/postgresAuthMiddleware");
+const { effectiveWorkspaces } = require("../../workforce/services/workspaceGrants");
+const asyncHandler = require("express-async-handler");
+
+const feeConcessionApprover = asyncHandler(async (req, res, next) => {
+  if (req.user.role === "admin") return next();
+  const grants = await effectiveWorkspaces(req.user.tenantId, req.user.id);
+  if (grants.get("principal")?.includes("fees")) return next();
+  return res.status(403).json({ success: false, message: "Principal fee approval access is required" });
+});
+router.use(protectPostgres);
+router.post("/heads/impact-preview", authorize("admin", "accountant"), controller.feeHeadImpact);
+router.get("/mine", authorize("student"), controller.getMyFeeAccounts);
+router.get("/mine/payments", authorize("student"), controller.getPaymentHistory);
+router.get("/mine/installments", authorize("student"), controller.getMyInstallments);
+router.get("/mine/installments/:studentId", authorize("parent"), controller.getMyInstallments);
+router.get("/students", authorize("accountant", "admin"), controller.listStudentFees);
+router.get("/accounts/student/:studentId", authorize("accountant", "admin"), controller.getStudentAccount);
+router.put("/accounts/:id/services", authorize("accountant", "admin"), controller.updateServices);
+router.get("/accounts/:id/relief", authorize("accountant", "admin"), controller.getFeeRelief);
+router.get("/accounts/:id/installments", authorize("accountant", "admin"), controller.getInstallments);
+router.post("/accounts/:id/installments", authorize("accountant", "admin"), controller.createInstallmentPlan);
+router.post("/accounts/:id/scholarships", authorize("accountant", "admin"), controller.addScholarshipAward);
+router.put("/scholarships/:awardId/received", authorize("accountant", "admin"), controller.updateScholarshipReceived);
+router.post("/accounts/:id/concessions", authorize("accountant", "admin"), controller.requestFeeConcession);
+router.get("/concessions", feeConcessionApprover, controller.listConcessionRequests);
+router.post("/concessions/:requestId/review", feeConcessionApprover, controller.reviewFeeConcession);
+router.post("/accounts/:id/other-fees", authorize("accountant", "admin"), controller.addOtherFeeToAccount);
+router.put("/accounts/:id/heads/:headId", authorize("accountant", "admin"), controller.updateHeadAmount);
+router.delete("/accounts/:id/heads/:headId", authorize("accountant", "admin"), controller.removeOtherFee);
+router.post("/payments", authorize("accountant", "admin"), controller.collectPayment);
+router.get("/payments", authorize("accountant", "admin"), controller.getAllPayments);
+router.get("/payments/:id/receipt", authorize("student", "accountant", "admin"), controller.getReceiptPdf);
+router.get("/payments/student/:studentId", authorize("accountant", "admin"), controller.getPaymentHistory);
+router.get("/reports", authorize("admin", "hod"), controller.getFeeReport);
+router.get("/reports/defaulters.csv", authorize("admin", "accountant", "hod"), controller.exportFeeDefaulters);
+module.exports = router;

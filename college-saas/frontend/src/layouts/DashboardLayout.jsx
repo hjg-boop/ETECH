@@ -1,4 +1,4 @@
-import ProgramFilter from "../components/ProgramFilter";
+import ProgramFilter from "../components/academic/ProgramFilter";
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, matchPath, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -6,15 +6,15 @@ import api from "../services/api";
 import { SIDEBAR_LINKS, isProfileLink, workspaceLinks, CANTEEN_LINKS } from "../utils/sidebarLinks";
 import { SITE } from "../config/siteConfig";
 import { useTenant } from "../context/TenantContext";
-import InstallPortal from "../components/InstallPortal";
-import SubscriptionBanner from "../components/SubscriptionBanner";
-import VerifyEmailBanner from "../components/VerifyEmailBanner";
-import SupportModeBanner from "../components/SupportModeBanner";
-import ThemeToggle from "../components/ThemeToggle";
+import InstallPortal from "../components/public/InstallPortal";
+import SubscriptionBanner from "../components/billing/SubscriptionBanner";
+import VerifyEmailBanner from "../components/auth/VerifyEmailBanner";
+import SupportModeBanner from "../components/auth/SupportModeBanner";
+import ThemeToggle from "../components/ui/ThemeToggle";
 import "../styles/dashboard-refresh.css";
 import "../styles/campus-workspace.css";
 import "../styles/responsive-layout.css";
-import WorkspaceIcon, { navigationIcon } from "../components/WorkspaceIcon";
+import WorkspaceIcon, { navigationIcon } from "../components/ui/WorkspaceIcon";
 import { tr } from "../utils/language";
 import {studentCanUse,studentServiceForPath} from "../utils/studentEligibility";
 

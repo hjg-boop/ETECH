@@ -3,7 +3,7 @@ test('historical attendance import: preview, atomic commit, summaries, replaceme
  assert.equal(process.env.CONFIRM_DISPOSABLE_POSTGRES,'YES');
  process.env.NODE_ENV='test';process.env.JWT_SECRET=crypto.randomBytes(32).toString('hex');
  const db=require('../../services/db/prisma'),app=require('../../server'),sign=require('../../utils/generateToken'),{newId}=require('../../services/db/id');
- const {dateOnly,localClock}=require('../../services/postgres/attendanceDayFlow'),{processTenant}=require('../../services/postgres/attendanceDayScheduler');
+ const {dateOnly,localClock}=require('../../modules/attendance/services/attendanceDayFlow'),{processTenant}=require('../../modules/attendance/services/attendanceDayScheduler');
  const fixtures=[];
  for(let n=0;n<2;n++){
    const id=newId(),slug='historical-'+id,tenant=await db.tenant.create({data:{id,slug,name:'Synthetic college '+n,status:'active',plan:'enterprise'}});

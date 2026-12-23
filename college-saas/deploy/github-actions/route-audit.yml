@@ -29,6 +29,7 @@ jobs:
         with: {node-version: "24"}
       - run: npm ci --prefix backend --include=dev
       - run: npm ci --prefix frontend --include=dev
+      - run: npm run check:structure
       - run: npm run db:generate --prefix backend
       - run: npm run db:validate --prefix backend
       - run: npm run db:migrate:deploy --prefix backend

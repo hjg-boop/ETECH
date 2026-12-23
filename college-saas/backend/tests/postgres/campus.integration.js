@@ -841,7 +841,7 @@ test("PostgreSQL signup, auth, billing, admissions, hostel, library, transport a
     assert.equal(scores.approvedCriteria, 1);
     assert.equal(scores.percentage, 82.5);
     assert.deepEqual(await ok(`${gov}/admin/accreditation_score/report`, otherAuth), []);
-    const { sendCampusReminders } = require("../../services/postgres/campusReminders");
+    const { sendCampusReminders } = require("../../modules/operations/services/campusReminders");
     await Promise.all([sendCampusReminders(), sendCampusReminders()]);
     assert.equal((await ok("/notifications?type=accreditation", auth)).unreadCount, 1);
     assert.equal((await ok("/notifications?type=accreditation", otherAuth)).unreadCount, 0);
@@ -1500,7 +1500,7 @@ test("PostgreSQL signup, auth, billing, admissions, hostel, library, transport a
     const put = (revision) => ({ ...auth, method: "PUT", body: { revision, scheduledAt: due.toISOString() } });
     const scheduled = await ok(schedule, put(saved.revision));
     assert.equal((await request(schedule, put(saved.revision))).status, 409);
-    const { publishDue } = require("../../services/postgres/timetableDrafts");
+    const { publishDue } = require("../../modules/academics/services/timetableDrafts");
     await publishDue(new Date(due.getTime() - 1));
     assert.notEqual((await ok("/timetable/mine", studentAuth))[0].room, "Scheduled room");
     await ok(schedule, { ...auth, method: "DELETE", body: { revision: scheduled.revision } });

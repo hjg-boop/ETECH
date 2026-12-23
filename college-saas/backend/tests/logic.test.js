@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { accessLevel, trialDaysLeft } = require("../utils/subscription");
-const { applyEvent } = require("../controllers/billingController");
+const { applyEvent } = require("../modules/platform/controllers/billingController");
 const { verifyWebhookSignature } = require("../utils/razorpay");
 const { validateSlug } = require("../utils/slug");
 const { limitsFor, hasFeature } = require("../config/plans");
@@ -100,7 +100,7 @@ test("daysUntil", () => {
   assert.equal(daysUntil(null), null);
 });
 
-const { EVENT_FOR_STATUS } = require("../controllers/billingController");
+const { EVENT_FOR_STATUS } = require("../modules/platform/controllers/billingController");
 
 test("Razorpay subscription statuses map onto the same tenant changes as webhooks", () => {
   const entity = { id: "sub_1", notes: { plan: "starter" }, current_end: 1900000000 };

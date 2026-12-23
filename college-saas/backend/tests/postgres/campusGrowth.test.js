@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),crypto=requ
 const enabled=process.env.CONFIRM_DISPOSABLE_POSTGRES==='YES'&&!!process.env.DATABASE_URL;
 test('Campus growth APIs: two-tenant roles, live records, approvals, idempotent ledger and conflict checks',{skip:!enabled},async t=>{
  Object.assign(process.env,{NODE_ENV:'test',JWT_SECRET:crypto.randomBytes(32).toString('hex'),PLATFORM_JWT_SECRET:crypto.randomBytes(32).toString('hex'),EMAIL_PROVIDER:'console'});
- const db=require('../../services/db/prisma'),app=require('../../server'),{newId:id}=require('../../services/db/id'),token=require('../../utils/generateToken'),g=require('../../services/postgres/campusGrowth');
+ const db=require('../../services/db/prisma'),app=require('../../server'),{newId:id}=require('../../services/db/id'),token=require('../../utils/generateToken'),g=require('../../modules/operations/services/campusGrowth');
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(async()=>{await new Promise(r=>server.close(r));await db.$disconnect();});
  const root='http://127.0.0.1:'+server.address().port+'/api';
  async function fixture(){
@@ -31,7 +31,7 @@ test('Campus growth APIs: two-tenant roles, live records, approvals, idempotent 
   for(const label of ['faculty','cover'])await db.facultyAssignment.create({data:{id:id(),tenantId:tid,branchId,departmentId,subjectId,facultyId:users[label].facultyId,year:1,semester:1,section:'A'}});
   await db.canteenSettings.create({data:{tenantId:tid,walletEnabled:true,maxDailyPaise:100000}});
   const w=await db.wallet.create({data:{id:id(),tenantId:tid,studentId:users.student.studentId}});
-  const wallet=require('../../services/postgres/canteenWallet');
+  const wallet=require('../../modules/canteen/services/canteenWallet');
   await db.$transaction(tx=>wallet.ledger(tx,{tenantId:tid,walletId:w.id,type:'topup',amountPaise:100000,idempotencyKey:'fixture-topup',reference:'fixture'}));
   await db.studentFeeAccount.create({data:{id:id(),tenantId:tid,studentId:users.student.studentId,academicYear:'2026-27',totalAmount:100,paidAmount:100}});
   return {tid,slug,users,departmentId,branchId,subjectId,walletId:w.id};

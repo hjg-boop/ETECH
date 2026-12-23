@@ -37,7 +37,7 @@ async function fixture(){
    if(role==="faculty")await db.faculty.create({data:{id:facultyId,tenantId,userId:id,departmentId,employeeId:"F001"}});
    if(role==="student")await db.student.create({data:{id:studentId,tenantId,userId:id,branchId,year:1,semester:1,section:"A",rollNumber:"R001",residence:"hosteller",usesCollegeBus:true}});
    if(role==="parent")await db.parentChild.create({data:{tenantId,parentId:id,studentId}});
-   if(workspaces[label])await db.staffWorkspaceGrant.create({data:{tenantId,userId:id,workspace:label,permissions:label==="principal"||label==="vice_principal"?require("../../backend/services/postgres/leadershipAccess").permissions:[]}});
+   if(workspaces[label])await db.staffWorkspaceGrant.create({data:{tenantId,userId:id,workspace:label,permissions:label==="principal"||label==="vice_principal"?require("../../backend/modules/workforce/services/leadershipAccess").permissions:[]}});
  }
  const dayUser=await db.user.create({data:{id:newId(),tenantId,name:"Synthetic day scholar",role:"student",email:"day@example.invalid",password:"unusable-test-hash"}});
  const day=await db.student.create({data:{id:newId(),tenantId,userId:dayUser.id,branchId,year:1,semester:1,section:"A",rollNumber:"R002",residence:"day_scholar",usesCollegeBus:false}});

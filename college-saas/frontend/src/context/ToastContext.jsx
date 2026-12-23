@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useState } from "react";
 
-import LocalizedText, {useLanguage} from "../components/LocalizedText";
+import LocalizedText, {useLanguage} from "../components/ui/LocalizedText";
 
 const ToastContext = createContext(null);
 
