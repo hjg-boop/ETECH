@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {dailySummaries}=require('../../services/postgres/attendanceSummary');
-const {localClock,closed,dateOnly}=require('../../services/postgres/attendanceDayFlow');
+const {dailySummaries}=require('../../modules/attendance/services/attendanceSummary');
+const {localClock,closed,dateOnly}=require('../../modules/attendance/services/attendanceDayFlow');
 test('one day per student, duplicate periods do not inflate day counts, absent then present is late',()=>{
  const day=dateOnly('2026-01-05'),s=(p,status)=>({date:day,periodNumber:p,records:[{student:'one',status}]});
  const ds=dailySummaries([s(1,'absent'),s(2,'present'),s(2,'present'),s(3,'excused')]);

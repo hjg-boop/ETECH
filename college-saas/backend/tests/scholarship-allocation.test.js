@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {accountFunding,headAllocation,installmentAllocation,paise}=require('../services/fees/scholarshipAllocation');
+const {accountFunding,headAllocation,installmentAllocation,paise}=require('../modules/finance/services/scholarshipAllocation');
 test('randomized fee allocations conserve paise across payments, refunds, fines and cohort adjustments',()=>{
  let seed=42;
  const random=n=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed%n;};

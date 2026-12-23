@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const prisma = require('../../services/db/prisma');
-const pg = require('../../controllers/postgres/academicController');
+const pg = require('../../modules/academics/controllers/academicController');
 
 const original = {};
 function stub(path, fn) {

@@ -2,7 +2,7 @@ services:
   - type: web
     name: college-erp-api
     runtime: node
-    rootDir: backend
+    rootDir: college-saas/backend
     region: singapore
     plan: starter
     autoDeployTrigger: "off"

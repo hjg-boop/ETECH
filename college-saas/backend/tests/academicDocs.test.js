@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { buildHallTicketsPdf, buildReportCardPdf } = require("../utils/academicPdfs");
-const { gpa } = require("../controllers/academicDocController");
+const { gpa } = require("../modules/academics/controllers/academicDocController");
 
 const college = { name: "Acme College", address: "Somewhere", phone: "1", email: "a@b.c", logo: null };
 const student = { name: "A", rollNumber: "R1", branch: "CSE", year: 2, semester: 3, section: "A", fatherName: "F" };

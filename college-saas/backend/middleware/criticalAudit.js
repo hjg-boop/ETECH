@@ -1,4 +1,4 @@
-const {audit}=require('../services/postgres/audit');
+const {audit}=require('../modules/data/services/audit');
 module.exports=(req,res,next)=>{
  const path=(req.originalUrl||'').split('?')[0];
  const area=path.match(/^\/api\/([a-z-]+)/)?.[1];

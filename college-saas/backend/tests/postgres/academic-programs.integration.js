@@ -3,8 +3,8 @@ test('four program structures preserve published grades, enforce access and isol
  assert.equal(process.env.CONFIRM_DISPOSABLE_POSTGRES,'YES');
  process.env.NODE_ENV='test';process.env.JWT_SECRET=crypto.randomBytes(32).toString('hex');
  const db=require('../../services/db/prisma'),{newId}=require('../../services/db/id');
- const academic=require('../../services/postgres/academicProgress');
- const privacy=require('../../services/postgres/studentPrivacy');
+ const academic=require('../../modules/academics/services/academicProgress');
+ const privacy=require('../../modules/people/services/studentPrivacy');
  const {validTerm}=require('../../utils/programTerms');
  const id=newId(),other=newId();
  for(const tenantId of [id,other]) await db.tenant.create({data:{id:tenantId,slug:'program-test-'+tenantId,name:'Fixture',status:'active'}});

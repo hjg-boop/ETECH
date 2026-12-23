@@ -4,7 +4,7 @@ import path from 'node:path';
 import { tr, TELUGU_UI } from '../src/utils/language.js';
 const missing=[];
 for(const role of ['student','parent','faculty','accountant']){
- const folder=path.resolve('src/pages',role);
+ const folder=path.resolve('src/features',role,'pages');
  for(const file of fs.readdirSync(folder).filter(f=>f.endsWith('.jsx'))){
   const source=fs.readFileSync(path.join(folder,file),'utf8');
   for(const match of source.matchAll(/<LocalizedText>([^<{}]+)<\/LocalizedText>/g)){
@@ -18,7 +18,7 @@ for(const [key,value] of Object.entries(TELUGU_UI))assert.ok(value.trim(),key);
 assert.equal(tr('Student','en'),'Student');
 assert.equal(tr('Example student name','te'),'Example student name');
 assert.match(tr('· Academic year','te'),/విద్యా సంవత్సరం/);
-const staffProfile = fs.readFileSync(new URL('../src/pages/staff/StaffMyProfile.jsx', import.meta.url),'utf8');
+const staffProfile = fs.readFileSync(new URL('../src/features/staff/pages/StaffMyProfile.jsx', import.meta.url),'utf8');
 const profileKeys = [...staffProfile.matchAll(/\bt\("([^"]+)"\)/g)].map(match=>match[1]);
 assert.deepEqual(profileKeys.filter(key=>tr(key,'te')===key), [], 'New staff profile literal keys require Telugu translations');
 console.log('Telugu literal key coverage passed for four role directories. Dynamic/server messages require separate coverage.');

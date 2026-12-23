@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),crypto=requ
 test('Cashfree and PayU signed callbacks settle fee, application and wallet exactly once across two colleges',async t=>{
  assert.equal(process.env.CONFIRM_DISPOSABLE_POSTGRES,'YES');
  process.env.JWT_SECRET=crypto.randomBytes(32).toString('hex');process.env.CANTEEN_ALLOW_TEST_PAYMENTS='true';process.env.ENABLE_ALTERNATIVE_PAYMENT_GATEWAYS='true';process.env.PUBLIC_API_URL='https://example.invalid';
- const db=require('../../services/db/prisma'),app=require('../../server'),{newId}=require('../../services/db/id'),{encrypt}=require('../../utils/secretBox'),g=require('../../services/paymentGateway'),sign=require('../../utils/generateToken'),w=require('../../services/postgres/canteenWallet');
+ const db=require('../../services/db/prisma'),app=require('../../server'),{newId}=require('../../services/db/id'),{encrypt}=require('../../utils/secretBox'),g=require('../../services/paymentGateway'),sign=require('../../utils/generateToken'),w=require('../../modules/canteen/services/canteenWallet');
  const mockOrders=new Map(),fixtures=[];
  for(const provider of ['cashfree','payu']){
   const id=newId(),slug='gateway-'+id;await db.tenant.create({data:{id,slug,name:'Synthetic',status:'active',plan:'enterprise'}});

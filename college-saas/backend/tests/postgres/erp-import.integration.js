@@ -33,7 +33,7 @@ test('ERP column mapping, atomic commit, opening fee balance, tenant isolation a
  await importKind('parents','Name,Email,Phone,ChildRollNumber\nParent,parent@example.invalid,9876543210,25CSE001');
  await importKind('staff','Name,Email,Role,DepartmentCode,EmployeeId\nTeacher,teacher@example.invalid,faculty,CSE,T001');
  await importKind('fees','RollNumber,AcademicYear,OutstandingBalance\n25CSE001,2025-26,1250.25');
- const balance=await require('../../controllers/postgres/feeController').ensureFeeAccount(a.id,child.id,'2025-26',a.admin.id);
+ const balance=await require('../../modules/finance/controllers/feeController').ensureFeeAccount(a.id,child.id,'2025-26',a.admin.id);
  assert.equal(balance.totalAmount.toFixed(2),'1250.25');assert.equal(balance.heads.length,1);assert.equal(balance.importedOpeningBalance,true);
  const foreign=await post(b,'preview','fees','RollNumber,AcademicYear,OutstandingBalance\n25CSE001,2025-26,1250.25');assert.equal(foreign.body.data.rejected,1);
  assert.equal(await db.erpImportBatch.count({where:{tenantId:a.id}}),4);assert.equal(await db.erpImportBatch.count({where:{tenantId:b.id}}),0);

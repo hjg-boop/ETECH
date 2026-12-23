@@ -1,6 +1,6 @@
 const asyncHandler = require("express-async-handler");
-const { effectiveWorkspaces } = require("../services/postgres/workspaceGrants");
-const { fail } = require("../services/postgres/operations");
+const { effectiveWorkspaces } = require("../modules/workforce/services/workspaceGrants");
+const { fail } = require("../modules/operations/services/operations");
 
 const staffRoles = ["faculty", "hod", "accountant", "staff"];
 

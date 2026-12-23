@@ -51,9 +51,9 @@ assert.match(css,/\.login-page \{[\s\S]*?background:radial-gradient\(ellipse at 
 assert.match(css,/\.notification-badge,\.notification-count,\.unread-badge\) \{\s*background:var\(--rn-blue\)/);
 assert.match(css,/\.badge-urgent \{\s*background:var\(--rn-urgent-bg\)/);
 assert.match(css,/\.portal-auth-screen \{[\s\S]*?background:radial-gradient\(ellipse at 15% 0%,var\(--rn-blue-hover\),transparent 65%\),var\(--rn-navy\);/);
-assert.match(read("src/pages/platform/PlatformLogin.jsx"),/platformApi\.post\("\/platform\/login"/);
-assert.match(read("src/pages/platform/PlatformLogin.jsx"),/loading-state portal-auth-screen/);
-assert.match(read("src/pages/Login.jsx"),/loading-state portal-auth-screen/);
+assert.match(read("src/features/platform/pages/PlatformLogin.jsx"),/platformApi\.post\("\/platform\/login"/);
+assert.match(read("src/features/platform/pages/PlatformLogin.jsx"),/loading-state portal-auth-screen/);
+assert.match(read("src/features/auth/pages/Login.jsx"),/loading-state portal-auth-screen/);
 const workspace=read("src/styles/campus-workspace.css");
 const dashboard=read("src/styles/dashboard-refresh.css");
 assert.doesNotMatch(workspace,/\[data-panel="[^"]+"\]\s*\{\s*--dash-accent/,"No older role colors should override the unified palette");
@@ -62,7 +62,7 @@ for (const file of [workspace,dashboard]) {
   assert.match(file,/\.sidebar-link\.active \{ background: var\(--rn-blue\); color: var\(--rn-on-blue\)/);
 }
 assert.match(read("src/layouts/DashboardLayout.jsx"),/dashboard-shell dashboard-refresh/);
-assert.match(read("src/pages/platform/PlatformPortal.jsx"),/dashboard-shell dashboard-refresh/);
+assert.match(read("src/features/platform/pages/PlatformPortal.jsx"),/dashboard-shell dashboard-refresh/);
 assert.match(read("src/utils/theme.js"),/return "light";/);
 assert.match(read("index.html"),/name="theme-color" content="#14213d"/);
 const manifest=JSON.parse(read("public/manifest.webmanifest"));
@@ -70,8 +70,8 @@ assert.equal(manifest.theme_color,p.navy);
 assert.equal(manifest.background_color,p.canvas);
 assert.match(read("public/offline.html"),/background:#2563eb;color:#fff/);
 assert.match(read("public/sw.js"),/portal-shell-v3/);
-const source=read("src/pages/marketing/Landing.jsx");
-const pricing=read("src/pages/marketing/marketing.css");
+const source=read("src/features/marketing/pages/Landing.jsx");
+const pricing=read("src/features/marketing/pages/marketing.css");
 assert.match(source,/api\.get\("\/tenants\/plans"/);
 assert.match(source,/p\.priceInrMonthly == null \? "Custom pricing" : inr\(p\.priceInrMonthly\)/);
 assert.match(source,/p\.limits\.students/);
@@ -82,11 +82,11 @@ assert.match(pricing,/@media\(max-width:959px\)\s*\{\s*\.mk-pricing \.mk-plans \
 assert.match(pricing,/\.mk-pricing \.mk-plan > \.mk-btn \{[^}]*min-height:46px/);
 assert.match(pricing,/\.mk-btn-primary \{background:var\(--rn-blue\);color:var\(--rn-on-blue\)!important/);
 assert.match(pricing,/\.mk-signup \.mk-form \.mk-btn-primary \{width:100%;min-height:44px;/);
-assert.match(read("src/pages/marketing/Signup.jsx"),/className="mk mk-signup"/);
+assert.match(read("src/features/marketing/pages/Signup.jsx"),/className="mk mk-signup"/);
 const health=read("src/styles/api-health.css");
 assert.match(health,/background: radial-gradient\(ellipse at 20% 0%, var\(--rn-blue-hover\), transparent 62%\), var\(--rn-navy\);/);
 assert.match(health,/background: var\(--rn-blue\); color: var\(--rn-on-blue\)/);
-const billing=read("src/pages/admin/AdminBilling.jsx");
+const billing=read("src/features/admin/pages/AdminBilling.jsx");
 for(const path of ["/tenants/usage","/billing/checkout","/billing/sync","/billing/cancel"]) assert.ok(billing.includes(path));
 assert.match(billing,/p\.features\?\.includes\(key\)/);
 assert.match(billing,/billing-plan-grid/);
@@ -102,7 +102,7 @@ for (const [page, endpoint, action] of [
   ["ForgotPassword", 'api.post("/auth/forgot-password"', "Send reset link"],
   ["ResetPassword", 'api.post(`/auth/reset-password/${token}`', "Reset password"]
 ]) {
-  const text = read("src/pages/" + page + ".jsx");
+  const text = read("src/features/auth/pages/" + page + ".jsx");
   assert.match(text,/className="portal-auth-screen password-auth-screen"/);
   assert.match(text,/className="card password-auth-card"/);
   assert.match(text,/className="password-auth-form"/);
@@ -115,7 +115,7 @@ for (const [page, endpoint, action] of [
     assert.ok(text.includes('htmlFor="'+id+'"'), "Associated label: "+id);
   }
 }
-const change = read("src/pages/PasswordChange.jsx");
+const change = read("src/features/auth/pages/PasswordChange.jsx");
 assert.match(change,/autoComplete="current-password"/);
 assert.match(change,/autoComplete="new-password" minLength=\{12\}/);
 assert.match(change,/await logout\(\);\s*navigate\("\/login", \{ replace: true \}\)/);

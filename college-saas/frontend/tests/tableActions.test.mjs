@@ -31,7 +31,7 @@ for(const file of files){
  });
 }
 assert.deepEqual(missed,[],'Every explicit table command button must use the shared row action menu or stay in its form');
-const component=fs.readFileSync('src/components/TableActions.jsx','utf8');
+const component=fs.readFileSync('src/components/ui/TableActions.jsx','utf8');
 assert.match(component,/data-confirmation-handled/);
 assert.match(component,/window\.confirm\(/);
 assert.match(component,/secondary\.length/);
