@@ -1,7 +1,7 @@
 /* Marketing site (root domain). Scoped with .mk- so it can't touch the portal styles. */
-.mk { --mk-bg:#f9fafb; --mk-fg:#1f2937; --mk-muted:#6b7280; --mk-card:#ffffff; --mk-line:#e5e7eb; --mk-accent:#0f766e; --mk-accent-fg:#fff;
+.mk { --mk-bg:var(--rn-canvas); --mk-fg:var(--rn-text); --mk-muted:var(--rn-muted); --mk-card:var(--rn-card); --mk-line:var(--rn-border); --mk-accent:var(--rn-link); --mk-accent-fg:var(--rn-on-blue);
   background:var(--mk-bg); color:var(--mk-fg); min-height:100vh; font-family:var(--font-body, system-ui, sans-serif); }
-:root[data-theme="dark"] .mk { --mk-bg:#101d20; --mk-fg:#f0fdfa; --mk-muted:#b7cfce; --mk-card:#172525; --mk-line:#354e50; --mk-accent:#5eead4; --mk-accent-fg:#134e4a; }
+:root[data-theme="dark"] .mk { --mk-bg:var(--rn-dark-canvas); --mk-fg:var(--rn-dark-text); --mk-muted:var(--rn-dark-muted); --mk-card:var(--rn-dark-card); --mk-line:var(--rn-dark-border); --mk-accent:var(--rn-dark-accent); --mk-accent-fg:var(--rn-navy); }
 .mk a { color:inherit; }
 .mk-wrap { max-width:1080px; margin:0 auto; padding:0 20px; }
 .mk-nav { display:flex; align-items:center; justify-content:space-between; padding:18px 0; }
@@ -184,7 +184,7 @@
   .mk-grid,.mk-value,.mk-steps { grid-template-columns:minmax(0,1fr); }
 }
 @media(prefers-reduced-motion:reduce){.mk *{scroll-behavior:auto!important;transition:none!important;}}
-:root[data-theme="dark"] .mk-landing { --mk-accent:#5eead4; --mk-accent-fg:#134e4a; }
+:root[data-theme="dark"] .mk-landing { --mk-accent:var(--rn-dark-accent); --mk-accent-fg:var(--rn-navy); }
 .mk-landing :is(.mk-brand-icon,.mk-plan-recommended) { color:var(--mk-accent-fg); }
 @media(min-width:881px) and (max-width:1050px){
   .mk-pricing .mk-plans { grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr)); }
@@ -257,12 +257,12 @@
 }
 
 
-/* Primary conversion buttons are mint; text on the light mint is dark. */
-body .mk .mk-btn-primary {background:var(--sf-mint);color:var(--sf-mint-text)!important;border-color:var(--sf-mint-text);}
-body .mk .mk-btn-primary:hover {background:var(--sf-mint-hover);}
-body .mk .mk-btn-primary:disabled {background:#a7f3d0;opacity:1;}
-body .mk .mk-field :is(input,textarea,select) {border-color:var(--sf-control-border);}
-:root[data-theme="dark"] body .mk .mk-field :is(input,textarea,select) {border-color:#829d9d;}
+/* Primary conversion actions use royal blue with white text in both modes. */
+body .mk .mk-btn-primary {background:var(--rn-blue);color:var(--rn-on-blue)!important;border-color:var(--rn-blue);}
+body .mk .mk-btn-primary:hover {background:var(--rn-blue-hover);border-color:var(--rn-blue-hover);}
+body .mk .mk-btn-primary:disabled {background:var(--rn-disabled-bg);color:var(--rn-disabled-text)!important;border-color:var(--rn-disabled-bg);opacity:1;}
+body .mk .mk-field :is(input,textarea,select) {border-color:var(--rn-control-border);}
+:root[data-theme="dark"] body .mk .mk-field :is(input,textarea,select) {border-color:var(--rn-dark-control-border);}
 body .mk :is(.mk-ok,.mk-yes) {color:#166534;}
 body .mk .mk-bad {color:#b91c1c;}
 :root[data-theme="dark"] body .mk :is(.mk-ok,.mk-yes) {color:#86efac;}
@@ -270,3 +270,20 @@ body .mk .mk-bad {color:#b91c1c;}
 body .mk .mk-no {opacity:1;}
 body .mk .mk-form:not(.mk-card) {background:var(--mk-card);border:1px solid var(--mk-line);border-radius:14px;padding:clamp(18px,4vw,30px);}
 body .mk .mk-field :is(input,textarea,select) {font-size:16px;min-height:44px;}
+
+:root body .mk :is(h1,h2,h3,h4) {color:var(--mk-fg);}
+body .mk {accent-color:var(--rn-blue);}
+body .mk .mk-brand {color:var(--mk-fg);}
+body .mk .mk-pricing .mk-plan {background:var(--mk-card);box-shadow:0 4px 16px rgb(20 33 61 / 5%);}
+body .mk .mk-pricing .mk-plan.featured {border-color:var(--mk-accent);box-shadow:0 6px 24px rgb(37 99 235 / 10%);}
+body .mk .mk-nav-links a:not(.mk-btn):hover {color:var(--mk-accent);}
+body .mk .mk-field :is(input,textarea,select):focus {border-color:var(--mk-accent);outline:2px solid var(--mk-accent);outline-offset:1px;}
+body .mk-signup .mk-nav {border-bottom:1px solid var(--mk-line);}
+body .mk-signup .mk-form {max-width:560px;overflow-wrap:anywhere;background:var(--mk-card);border:1px solid var(--mk-line);border-radius:16px;padding:clamp(18px,4vw,30px);box-shadow:0 8px 28px rgb(20 33 61 / 6%);}
+body .mk-signup .mk-form .mk-btn-primary {width:100%;min-height:44px;}
+body .mk-signup .mk-form a:not(.mk-btn) {color:var(--mk-accent);text-decoration:underline;text-underline-offset:2px;}
+@media(max-width:600px){
+  body .mk-signup .mk-form {margin:16px auto;padding:18px 14px;}
+  body .mk-signup .mk-nav {min-height:56px;}
+  body .mk-signup .mk-form h1 {font-size:clamp(24px,7vw,32px);}
+}

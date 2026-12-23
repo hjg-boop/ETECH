@@ -45,7 +45,7 @@ const Signup = () => {
   const address = rootDomain ? `${form.slug || "your-college"}.${rootDomain}` : `…?tenant=${form.slug || "your-college"}`;
 
   return (
-    <div className="mk">
+    <div className="mk mk-signup">
       <div className="mk-wrap">
         <nav className="mk-nav"><Link to="/" className="mk-brand">{PLATFORM_NAME}</Link></nav>
 

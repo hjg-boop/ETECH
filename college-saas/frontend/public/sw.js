@@ -1,4 +1,4 @@
-const CACHE = "portal-shell-v2";
+const CACHE = "portal-shell-v3";
 const OFFLINE = "/offline.html";
 
 self.addEventListener("install", (event) => {
