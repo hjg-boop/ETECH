@@ -400,3 +400,40 @@ body .mk :is(.mk-card,.mk-plan,.mk-btn,.mk-cta,.mk-faq details) {border-radius:1
 :root .portal-auth-screen [role="alert"] {color:var(--rn-urgent-text);}
 :root .portal-auth-screen label:has(>input) {display:grid;gap:6px;margin-bottom:14px;}
 :root .campus-entry .login-page .login-card :is(button,.btn) {color-scheme:light;}
+
+/* Account password pages are outside the dashboard. Share the entry palette,
+   but give the password forms their own compact, responsive column layout. */
+:root .portal-auth-screen .password-auth-card {
+  box-sizing:border-box;width:min(100%,460px);padding:clamp(20px,5vw,36px);
+  display:grid;gap:20px;align-content:start;overflow-wrap:anywhere;
+}
+:root .password-auth-heading {display:grid;gap:8px;}
+:root .password-auth-heading h1 {
+  margin:0;font-size:clamp(24px,4vw,30px);line-height:1.2;letter-spacing:-.025em;
+}
+:root .password-auth-heading p {margin:0;font-size:14px;line-height:1.55;}
+:root .password-auth-heading .password-auth-brand {
+  color:var(--rn-link);font-size:13px;font-weight:700;
+}
+:root .password-auth-form {display:grid;gap:16px;min-width:0;}
+:root .password-auth-form .field {display:grid;gap:7px;margin:0;min-width:0;}
+:root .portal-auth-screen .password-auth-form label {
+  color:var(--rn-text);font-weight:600;font-size:14px;line-height:1.45;
+}
+:root .password-auth-form .field input {
+  box-sizing:border-box;width:100%;min-width:0;min-height:48px;padding:12px 14px;border-radius:8px;
+}
+:root .portal-auth-screen .password-auth-form .btn-primary {
+  box-sizing:border-box;width:100%;min-height:48px;border-radius:8px;white-space:normal;
+}
+:root .password-auth-form small,.password-auth-note,.password-auth-back {
+  margin:0;font-size:13px;line-height:1.5;
+}
+:root .password-auth-note,:root .password-auth-back {text-align:center;}
+:root .password-auth-card .form-error {margin:0;overflow-wrap:anywhere;}
+:root .password-auth-card .password-auth-status {
+  margin:0;padding:14px;border:1px solid var(--rn-border);border-radius:8px;background:var(--rn-soft);
+  font-size:14px;line-height:1.55;
+}
+:root .password-auth-status p {margin:0;}
+:root .password-auth-status .password-auth-dev-link {margin-top:10px;font-size:13px;overflow-wrap:anywhere;}

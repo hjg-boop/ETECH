@@ -96,3 +96,30 @@ for(const style of [css,workspace,dashboard,pricing,health]){
   for(const [,key] of style.matchAll(/var\(--rn-([a-z-]+)\)/g)) assert.ok(palette[key],`Undefined Royal Navy token: ${key}`);
 }
 console.log(`Professional UI: Royal Navy palette, ${pairs.length} AA text contrast pairs, 2 control borders, shared panels, mobile login/signup and catalogue-driven pricing contracts verified.`);
+
+for (const [page, endpoint, action] of [
+  ["PasswordChange", 'api.put("/auth/change-password"', "Update password"],
+  ["ForgotPassword", 'api.post("/auth/forgot-password"', "Send reset link"],
+  ["ResetPassword", 'api.post(`/auth/reset-password/${token}`', "Reset password"]
+]) {
+  const text = read("src/pages/" + page + ".jsx");
+  assert.match(text,/className="portal-auth-screen password-auth-screen"/);
+  assert.match(text,/className="card password-auth-card"/);
+  assert.match(text,/className="password-auth-form"/);
+  assert.match(text,/role="alert"/);
+  assert.match(text,/disabled=\{submitting\}/);
+  assert.ok(text.includes(endpoint),page+" preserves its API");
+  assert.ok(text.includes(action));
+  assert.doesNotMatch(text,/style=\{\{/,"Use shared password styles");
+  for (const [, id] of text.matchAll(/<input id="([^"]+)"/g)) {
+    assert.ok(text.includes('htmlFor="'+id+'"'), "Associated label: "+id);
+  }
+}
+const change = read("src/pages/PasswordChange.jsx");
+assert.match(change,/autoComplete="current-password"/);
+assert.match(change,/autoComplete="new-password" minLength=\{12\}/);
+assert.match(change,/await logout\(\);\s*navigate\("\/login", \{ replace: true \}\)/);
+assert.match(css,/\.password-auth-card\s*\{[^}]*width:min\(100%,460px\)/);
+assert.match(css,/\.password-auth-form \.field input\s*\{[^}]*min-height:48px/);
+assert.match(css,/\.password-auth-form \.btn-primary\s*\{[^}]*width:100%;min-height:48px/);
+console.log("Password UI: shared responsive card, input and button sizing, associated labels, password autocomplete and API contracts verified.");

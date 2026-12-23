@@ -14,6 +14,7 @@ const ResetPassword = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setError("");
     if (password !== confirm) {
       setError("Passwords do not match");
@@ -32,39 +33,41 @@ const ResetPassword = () => {
   };
 
   return (
-    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--ink)", padding: 20 }}>
-      <div className="card" style={{ width: "100%", maxWidth: 420, padding: 32 }}>
-        <h2 style={{ marginBottom: 4 }}>Set a new password</h2>
-        <p style={{ marginTop: 0, fontSize: 14 }}>{SITE.shortName}</p>
-        {error && <div className="form-error">{error}</div>}
+    <main className="portal-auth-screen password-auth-screen">
+      <section className="card password-auth-card" aria-labelledby="password-page-title">
+        <header className="password-auth-heading">
+          <p className="password-auth-brand">{SITE.shortName}</p>
+          <h1 id="password-page-title">Set a new password</h1>
+          <p>Enter and confirm your new password.</p>
+        </header>
+        {error && <div className="form-error" role="alert">{error}</div>}
         {done ? (
-          <p>Password reset. Redirecting to login...</p>
+          <p className="password-auth-status" role="status">Password reset. Redirecting to login...</p>
         ) : (
-          <form onSubmit={handleSubmit}>
+          <form className="password-auth-form" onSubmit={handleSubmit} aria-busy={submitting}>
             <div className="field">
-              <label>New password</label>
-              <input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
+              <label htmlFor="reset-new-password">New password</label>
+              <input id="reset-new-password" type="password" autoComplete="new-password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
             </div>
             <div className="field">
-              <label>Confirm new password</label>
-              <input type="password" required minLength={6} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+              <label htmlFor="reset-confirm-password">Confirm new password</label>
+              <input id="reset-confirm-password" type="password" autoComplete="new-password" required minLength={6} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
             </div>
             <button
               className={`btn btn-primary${submitting ? " is-loading" : ""}`}
               type="submit"
               disabled={submitting}
               aria-busy={submitting}
-              style={{ width: "100%" }}
             >
               {submitting ? "Saving..." : "Reset password"}
             </button>
           </form>
         )}
-        <p style={{ textAlign: "center", marginTop: 20, fontSize: 13.5 }}>
+        <p className="password-auth-back">
           <Link to="/login">&larr; Back to login</Link>
         </p>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 };
 

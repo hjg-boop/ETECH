@@ -115,6 +115,41 @@ async function fixture(){
       assert.equal(await loginButton.evaluate(el=>getComputedStyle(el).backgroundColor),await loginButton.isDisabled()?"rgb(219, 234, 254)":"rgb(37, 99, 235)","Mobile sign-in button must use the Royal Navy theme");
       assert.ok(await loginButton.evaluate(el=>el.getBoundingClientRect().height>=44),"Mobile sign-in touch target");
       pages.push({label:scenario.label,page:"/admin/academic-duties",calls:calls.length});
+      // Password screens share the same UI outside the dashboard. Inspect the
+      // real rendered fields without submitting a reset or changing any password.
+      if(scenario.label==="release-guard"){
+        const passwordPages=[
+          ["/change-password","Change password",["Current password","New password"],"Update password"],
+          ["/forgot-password","Reset your password",["Email"],"Send reset link"],
+          ["/reset-password/synthetic-ui-only","Set a new password",["New password","Confirm new password"],"Reset password"]
+        ];
+        for(const [href,heading,labels,action] of passwordPages){
+          await page.goto(origin+href+"?tenant="+slug,{waitUntil:"domcontentloaded"});
+          const card=page.locator(".password-auth-card");
+          await card.getByRole("heading",{name:heading,exact:true}).waitFor();
+          for(const width of [320,390,1280]){
+            await page.setViewportSize({width,height:900});
+            const cardBox=await card.boundingBox();
+            assert.ok(cardBox&&cardBox.width<=461&&cardBox.x>=0&&cardBox.x+cardBox.width<=width+1,"Password card must fit viewport");
+            assert.equal(await card.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(255, 255, 255)");
+            const button=card.getByRole("button",{name:action,exact:true});
+            const buttonBox=await button.boundingBox();
+            assert.ok(buttonBox&&buttonBox.height>=44,"Password submit touch target");
+            assert.equal(await button.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(37, 99, 235)");
+            for(const label of labels){
+              const input=card.getByLabel(label,{exact:true});
+              const field=await input.evaluate(el=>{
+                const r=el.getBoundingClientRect(),l=el.labels[0].getBoundingClientRect();
+                return {height:r.height,width:r.width,x:r.x,top:r.top,labelBottom:l.bottom};
+              });
+              assert.ok(field.height>=44&&field.top>=field.labelBottom,"Password label must be above a touch-friendly input");
+              assert.ok(Math.abs(field.width-buttonBox.width)<=1&&Math.abs(field.x-buttonBox.x)<=1,"Password input and submit alignment");
+            }
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Password page horizontal overflow");
+          }
+          pages.push({label:"password-ui",page:href,calls:0});
+        }
+      }
     }finally{await context.close();}
   }
   if(process.env.SIDEBAR_RELEASE_ONLY==="1"){

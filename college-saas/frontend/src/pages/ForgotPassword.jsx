@@ -12,6 +12,7 @@ const ForgotPassword = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setError("");
     setSubmitting(true);
     try {
@@ -26,45 +27,47 @@ const ForgotPassword = () => {
   };
 
   return (
-    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--ink)", padding: 20 }}>
-      <div className="card" style={{ width: "100%", maxWidth: 420, padding: 32 }}>
-        <h2 style={{ marginBottom: 4 }}>Reset your password</h2>
-        <p style={{ marginTop: 0, fontSize: 14 }}>{SITE.shortName}</p>
+    <main className="portal-auth-screen password-auth-screen">
+      <section className="card password-auth-card" aria-labelledby="password-page-title">
+        <header className="password-auth-heading">
+          <p className="password-auth-brand">{SITE.shortName}</p>
+          <h1 id="password-page-title">Reset your password</h1>
+          <p>Enter your college email to receive a password reset link.</p>
+        </header>
 
-        {error && <div className="form-error">{error}</div>}
+        {error && <div className="form-error" role="alert">{error}</div>}
 
         {sent ? (
-          <div>
+          <div className="password-auth-status" role="status">
             <p>If that email exists in our system, a reset link has been sent to it.</p>
             {devUrl && (
-              <p style={{ fontSize: 13, wordBreak: "break-all" }}>
+              <p className="password-auth-dev-link">
                 Development mode - use this link directly: <Link to={devUrl.replace(window.location.origin, "")}>{devUrl}</Link>
               </p>
             )}
           </div>
         ) : (
-          <form onSubmit={handleSubmit}>
+          <form className="password-auth-form" onSubmit={handleSubmit} aria-busy={submitting}>
             <div className="field">
-              <label>Email</label>
-              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@college.edu" />
+              <label htmlFor="reset-email">Email</label>
+              <input id="reset-email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@college.edu" />
             </div>
             <button
               className={`btn btn-primary${submitting ? " is-loading" : ""}`}
               type="submit"
               disabled={submitting}
               aria-busy={submitting}
-              style={{ width: "100%" }}
             >
               {submitting ? "Sending..." : "Send reset link"}
             </button>
           </form>
         )}
 
-        <p style={{ textAlign: "center", marginTop: 20, fontSize: 13.5 }}>
+        <p className="password-auth-back">
           <Link to="/login">&larr; Back to login</Link>
         </p>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 };
 
